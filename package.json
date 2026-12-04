@@ -1,0 +1,24 @@
+{
+  "name": "abyss-ascii-soulslike",
+  "version": "0.4.0",
+  "scripts": {
+    "dev": "node scripts/serve.mjs",
+    "build": "node scripts/build.mjs",
+    "hero-parts": "node scripts/blender/build-hero-parts.mjs",
+    "test": "node tests/run.mjs ."
+  },
+  "description": "ASCII soulslike demo: a wyvern boss fight in a moonlit forest",
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  },
+  "type": "module",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/eshin087/gcdAbyss.git"
+  },
+  "homepage": "https://gcdabyss.vercel.app"
+}
