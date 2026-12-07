@@ -18,7 +18,7 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/eshin087/avadra.git"
+    "url": "https://github.com/ishatxt/ascii.git"
   },
-  "homepage": "https://avadra.vercel.app"
+  "homepage": "https://ishatxt.github.io/ascii"
 }
