@@ -1,4 +1,4 @@
-# ABYSS — Architecture & Module Contracts
+# AVADRA — Architecture & Module Contracts
 
 Browser game, Three.js 0.180 (WebGL2), plain ES modules, no framework. `npm run dev` serves the
 repo at http://localhost:5173 ; `npm run build` emits a single-file `dist/index.html`.
@@ -105,7 +105,7 @@ ADR-120).
 | `state` | owned by flow: `'title' | 'explore' | 'bossIntro' | 'boss' | 'dead' | 'victory' | 'paused'` |
 | `time`, `realTime`, `dt`, `realDt`, `timeScale`, `fps` | clocks (`dt` / `realDt` / `fxDt`: of the running simulation step) |
 | `frameDt`, `simSteps` | the rendered frame's real time and the number of simulation steps it was cut into (Frame order) |
-| `settings` | `{ quality: 0..2, showFps: bool }`; `applyQuality()` re-applies. A preset (`CONFIG.quality[i]`) is `{ name, grass, dpr, shadow }`: grass blades drawn, max device pixel ratio, moon shadow map size in texels (LOW 1024, MEDIUM / HIGH 2048; `CONFIG.render.shadowSize` 2048 is only the size before the first `applyQuality`). Touch devices start on `CONFIG.defaultQualityTouch` (LOW) unless the player picked one. |
+| `settings` | `{ quality: 0..2, showFps: bool }`; `applyQuality()` re-applies. A preset (`CONFIG.quality[i]`) is `{ name, grass, dpr, shadow }`: grass blades drawn, max device pixel ratio, moon shadow map size in texels (LOW 1024, MEDIUM / HIGH 2048; `CONFIG.render.shadowSize` 2048 is only the size before the first `applyQuality`). Touch devices start on `CONFIG.defaultQualityTouch` (LOW) unless the player picked one. The page may start on a preset from the URL (`?quality=low|medium|high` or `0..2`, main.js `qualityFromSearch`; F2 still cycles; unknown or absent → the default): useful on weak machines and for a repeatable software-WebGL test run. |
 
 Shared combat rules: `src/combat/rules.js` — `TELL`, `RESULT`, `TELL_STYLE`, `DEFENSE`, `POSTURE`,
 `tellDefaults(tell)`, `facingDelta(...)`. Never hard-code these windows in actor code. `DEFENSE.plunge`
@@ -916,14 +916,18 @@ material instances (`{ <HERO_INK name>: { fill?, ink?, emissive?, spec?, rim?, s
 glowK? } }`), never the shared `U.*`. `player.setLoadout` puts the shared per-part ink
 (`U.uHeroPartInk` / `uHeroPartFill` / `uHeroPartRim`, rewritten by every `buildHero`) back as it was
 after the build, also when the build throws: a boss's own part ink (the Starless Lord's red part 19)
-survives a hero rebuild. **Outfit options** (kept for later use: the owner, 2026-11-14, keeps today's look as the default; the URL switch
-`?heroLook=`; the old head switch `?lordLook=` of ADR-084 is gone, and since ADR-122 that name switches
-the Starless Lord's body: STYLE.md "The look switches"): `player/gear/looks.js` `HERO_LOOKS` = id → `{ id, name, loadout, tint, of? }` (`shroud`
-"Wanderer (today)" = `DEFAULT_LOADOUT`, no tint, the default; `robe` "Moonlit Robe", `swallow`
-"Swallow", `warden` "Moon Warden": `gear/moon.js`, `gear/swallow.js`, `gear/warden.js`; each of the
-three also as `<id>-shade`, "<look> (shaded)": the same loadout and tint with the head item's
-`shadowsFace` twin, `of` = the lit look's id, so the owner picks the face from renders), `LOOK_IDS`,
-`DEFAULT_LOOK`, `getLook(id)`, `heroLookFromSearch(search)`, `heroLookUrl(id, href)`. The Player wears
+survives a hero rebuild. **Outfit options** (the URL switch `?heroLook=`; the old head switch `?lordLook=` of ADR-084 is gone,
+and since ADR-122 that name switches the Starless Lord's body: STYLE.md "The look switches"):
+`player/gear/looks.js` `HERO_LOOKS` = id → `{ id, name, loadout, tint, of? }` (`wizard` "Wizard" =
+`WIZARD_LOADOUT` + `WIZARD_TINT` (`gear/wizard.js`), **the default and `DEFAULT_LOOK` since ADR-124**:
+a wide-brimmed pointed hat, a pale beard, a midnight robe with bell sleeves and a long pale-hemmed
+skirt, and **no weapon** — the animator still poses the sword joint, only the mesh is gone; `shroud`
+"Wanderer" = `DEFAULT_LOADOUT`, no tint, the look the game was built with and the reference the
+cost / cloth tests measure against; `robe` "Moonlit Robe", `swallow` "Swallow", `warden` "Moon
+Warden": `gear/moon.js`, `gear/swallow.js`, `gear/warden.js`; each of the three also as
+`<id>-shade`, "<look> (shaded)": the same loadout and tint with the head item's `shadowsFace` twin,
+`of` = the lit look's id, so the owner picks the face from renders), `LOOK_IDS`, `DEFAULT_LOOK`,
+`getLook(id)`, `heroLookFromSearch(search)`, `heroLookUrl(id, href)`. The Player wears
 `game.heroLook` (`player.look`; unknown or absent: the default) and tints its rig with the look's
 `tint`; `player.setLook(id)` wears another one live (its loadout with the equipped weapon kept, through
 `setLoadout`; throws on an unknown id and changes nothing), and every later `setLoadout` keeps the
@@ -2033,7 +2037,7 @@ showTitle() / hideTitle();  showPause(bool);  toggleHelp()
 [string] }] }`; `version: null` is the LATEST release, the work since the last version) and
 `entryId(entry)` (`date|title`). `ui/changelogPanel.js` `ChangelogPanel` (`hud.newsUi`): `open()`,
 `close()` (marks every entry read), `toggle()`, `on`, `unseenCount()`, `onChange(fn)` (after a read),
-`markAllSeen()`, `scroll(px)`. Read ids live in localStorage `abyss.whatsnew.seen`; with none, only the
+`markAllSeen()`, `scroll(px)`. Read ids live in localStorage `avadra.whatsnew.seen`; with none, only the
 newest day's entries are unread. Esc (capture phase, swallowed), the pad's B / Menu / A and BACK close it;
 while it is open `flow._title` does not start the game and the gamepad drives only the panel (the stick /
 D-pad scroll). Badges: the title button's `.ab-news-badge` ("N NEW") and the pause item's value
@@ -2053,7 +2057,7 @@ when on).
 the boss's rows under them, the prompt and banners above the thumbs, the pause panel in the upper half so the pad shows below it, the title's logo and
 lists to the screen's width.
 Desktop (no `.ab-touch`) is unchanged.
-**Gamepad layout:** while a pad is the device in use, `html.abyss-pad` (and `.ab-pad` on the HUD root)
+**Gamepad layout:** while a pad is the device in use, `html.avadra-pad` (and `.ab-pad` on the HUD root)
 hides `kb-only` and `tp-only` elements and shows `pad-only` ones (title "PRESS ANY BUTTON", the
 pause / help pad grid); `ab-nontouch` elements (the title's controls line, the corner hint, the
 CONTROLS item) hide on touch unless a pad is in use. Action chips relabel to the pad's buttons (and
@@ -2100,7 +2104,7 @@ three colours.
 `attempt` (a Map id → { seen, hit, blocked, parried, perfectParry, clashed, dodged, perfectDodge, damage, kills },
 counted in BLOWS; a contact stream is one blow per 1.5 s), `killedBy` ({ attack, tell }; 'burn' when no blow dealt
 the death), `worst(n)`, `commit('death' | 'victory')` (adds the attempt to the level's totals in localStorage
-`abyss.telemetry.v1`: { [level]: { attempts, deaths, wins, killedBy, moves } }), `reset()` on every respawn,
+`avadra.telemetry.v1`: { [level]: { attempts, deaths, wins, killedBy, moves } }), `reset()` on every respawn,
 `table(level, label)` and `totals()` / `clear()`. `flow.moveLabel(id)` names a move (the boss's `attackLabel`, else the
 id spelled out); `flow.deathRecap()` is the death screen's lines ("SLAIN BY …", then up to three moves with "n of m
 blows landed"), shown with `hud.bannerRecap`. The victory record gains "Struck most by". Console:
@@ -2309,7 +2313,7 @@ ok, missing, secs }). It drives the hero only through `game.input.setVirtual` /
 ### Bindings — `src/core/bindings.js` (ADR-067)
 ```
 ACTIONS                     // [{ id, label, kb: [codes] | null, pad: [buttons] | null, fixed? }] — the defaults
-new Bindings(storage = localStorage)   // loads 'abyss.bindings.v2' (ADR-115: a v1 save is not read); storage null = defaults, nothing saved
+new Bindings(storage = localStorage)   // loads 'avadra.bindings.v2' (ADR-115: a v1 save is not read); storage null = defaults, nothing saved
 codes(a) / buttons(a)       // the keyboard-mouse codes / pad button indices bound to action a
 bindKey(a, code) / bindPad(a, i)   // replace a's binding; false when refused (reserved, fixed, wrong device)
 reset(save, 'kb' | 'pad' | null);  isDefault(which);  onChange(fn) → unsubscribe;  version
@@ -2412,7 +2416,7 @@ the nearest tile, and a thumb that **slides** onto another tile releases the fir
 second without lifting (release edge first; it must leave its tile by `stick`, 10 px; a slide that
 wanders further than `reach` from every tile keeps what it holds). Each finger holds its own tile.
 The player places the cluster in the pause menu: PAD POSITION (low / mid / high: `pad.pos`) and
-PAD SIZE (small / medium / large: `pad.size`), kept in `localStorage` (`abyss.touchPad`); the
+PAD SIZE (small / medium / large: `pad.size`), kept in `localStorage` (`avadra.touchPad`); the
 controls show through the pause screen, inert, while they are stepped (`.tc-root.peek`). Screens
 taller than 560 px get everything × `pad.tall`. API: `padPos`, `padSize`, `cyclePad('pos' | 'size')`,
 `padPoint(id)` (the screen point at a tile's middle), `padGeo`.
@@ -2438,7 +2442,7 @@ the stick rests level with it, and the camera takes the upright profile
 (`cameraRig.setMobile(phone, portrait)`). Turning the phone releases every held control.
 **Look** (ADR-097): the controls are drawn on the game, not over it: no filled panels, faint
 outlines and glyphs at rest (stick 40 %, buttons 62 %), full strength under a thumb. Activation
-also: `html.abyss-touch` (touch-action none, no callouts, crisp `image-rendering: pixelated`),
+also: `html.avadra-touch` (touch-action none, no callouts, crisp `image-rendering: pixelated`),
 `.ab-touch` on the HUD, the phone camera profile, and `CONFIG.defaultQualityTouch` when the
 quality is still the default. Pointer Events with multi-touch (each control captures its own
 pointer); long-press menus, iOS gesture zoom and page panning are blocked while active (the Lab
@@ -2695,9 +2699,9 @@ strip and the scars are glyph particles (a wearing crown's in the canopy's dim h
 dull hue; destructibles.js `SHED_LEAF`, `SHED_WOOD`, `SHED_BONE`); the flames of burning wood and logs
 are heat in the fire field.
 
-## Levels and the boss slot (2026-11-12, ADR-058, ADR-060; the Starless level: ADR-068 – ADR-070)
-`src/levels/index.js`: `LEVELS` (Cinderwood `cinderwood`, Ashfall `ash`, the Obsidian Throne
-`starless`), `DEFAULT_LEVEL`,
+## Levels and the boss slot (2026-11-12, ADR-058, ADR-060; the Starless level: ADR-068 – ADR-070; the Grass Field default: 2026-12-04, ADR-123)
+`src/levels/index.js`: `LEVELS` (the Grass Field `field`, Cinderwood `cinderwood`, Ashfall `ash`, the
+Obsidian Throne `starless`), `DEFAULT_LEVEL` (the Grass Field, `field`),
 `withStage(level, search)` (`?stage=lab`: the same level on the training
 room, `world/trainingRoom.js` `createTrainingRoom` / `ROOM_WORLD`; main.js wraps the level with it
 before `applyLevel`; ADR-099), `getLevel(id)` (id or alias, case-insensitive), `levelFromSearch(search)` (`?level=`; unknown → the
@@ -2709,7 +2713,9 @@ A level: `{ id, aliases, name, sub, world, buildSet(U, colliders), createBoss(ga
   thrown: see Destruction above; a set lists those pieces there INSTEAD of merging them into its static
   meshes), `scarInk [r, g, b]` (the colour of cracks in its floor), `ash: true` (atmosphere: falling ash flakes and a
   few embers instead of fireflies, mist and leaves) and `grass: { density(x, z) → 0..1 factor,
-  height (×), ash 0..1 }` (world.js thins / shortens / greys the meadow; grass.js `uAsh`).
+  height (×), ash 0..1, replace }` (world.js thins / shortens / greys the meadow; grass.js `uAsh`).
+  `replace: true` uses the set's `density` on its own instead of multiplying the forest meadow's
+  radial thinning (the Grass Field, ADR-123: a field has no clearing edge to keep).
   A set may also bring its own night and weather (ADR-070; the Obsidian Throne's set does):
   - `sky: { moonColor, moonDir, ambient, fogColor, fogNear, fogFar }` (all optional): world.js writes
     it into the shared uniforms once, right after the set is built.
@@ -2735,6 +2741,17 @@ A level: `{ id, aliases, name, sub, world, buildSet(U, colliders), createBoss(ga
 - `text`: `arrive[]`, `stir`, `phase2`, `phase3`, `phase4` (null / absent: no banner), `victory`,
   `fallen`, `restReset`, `again`, `rise` (GameFlow `_text(key)`; Cinderwood's lines when the game has
   no level).
+- **The Grass Field's set** (`world/field.js`: `createField`, layout `FIELD`; ADR-123). One flat,
+  open meadow: the shared ground, the shared grass and the bonfire, nothing else — no trees, stones,
+  ruins or breakables (`breakables: []`), `nest: null`, an empty `ambience` (no leaves, mist or
+  fireflies) and its own `grass: { replace: true, density }` (full to 62 m, eased out by 72 m; a
+  trodden ring at the bonfire). Its `sky` is a deep blue night with further fog (38–76 m) so the
+  meadow reads as open; the background is the fog colour (there is no skybox). `FIELD_WORLD` puts
+  the player's circle at 58 m and points `dragonSleep` at the empty middle (the title camera's
+  framing only).
+- **No boss.** `createBoss` may return null (a testing ground): `game.dragon` (=== `game.boss`) is
+  then null. The flow explores with `if (d)`, and the HUD, camera, audio, aim, minimap and Lab read
+  the slot with `?.`; main.js's per-step boss update is guarded too.
 - **The boss slot.** `game.dragon` (=== `game.boss`) is the level's boss. Every consumer (player,
   HUD, flow, camera, audio, name tags, minimap, touch aim, Lab) reads the Dragon contract's surface
   below and listens for the `dragon:*` events, so a boss offers: `name` (the HUD splits it at the
@@ -2847,7 +2864,7 @@ a subclass with a few hooks.
     delay with `stats.delays++`.
   - `stats` `{ picks, links, chains, cuts, rests, holds, holdTime, feints, toldFeints, delays, fizzles, floors,
     seeks }`; `guardLog`: a ring of 64 `{ t, kind: 'feint' | 'toldFeint' | 'fade' | 'uncalled', what, with }`
-    (what the guard stepped in for; `ABYSS_PGUARD=1` prints the tally); `ledger` (the `CueLedger`).
+    (what the guard stepped in for; `AVADRA_PGUARD=1` prints the tally); `ledger` (the `CueLedger`).
   - Internals the tests and the Lab read: `_announce` / `_tellRisk` (a blow at risk keeps its
     `combat:tell` until the guard clears it at its cue, then tell and flash go out together; a blow that
     becomes a feint sends neither), `_worldCue(at, ans)` (a world warning grounds his uncued things in
@@ -3127,6 +3144,11 @@ Player → hud/audio/fx/flow:
   `player:plunge {execution}` (the dive starts; also an execution), `player:plungeHit {damage, execution}` (the blade
   meets the head, once per plunge; damage = what onPlunge returned; also a `player:hitDragon` with kind 'plunge' when
   it dealt damage), `player:roll {backstep}`, `player:heal {amount, flasks}`, `player:noFlask`, `player:died`,
+  `player:cast {spell, name}` (a spell's cast state begins, spells.js), `player:spell {spell, name}` (its effect fires,
+  the same beat as the pose's release), `player:spellFail {spell, reason}` (not cast: cooldown today),
+  `player:spellHit {spell, damage, x, z, dead}` (a spell hurt a field test target; dead = that blow ended it),
+  `player:ward {on, duration}` (the Protective Circle rose / ran out), `player:lumos {on}` (the light at the wand tip
+  toggled), `player:broom {state}` (called / arrived; the summoned broom), `player:weapon {weapon}` (the wand / staff swap),
   `player:footstep {x, z, sprint}` (a planted foot's touchdown while moving, and a dash's
   two bounding steps), `player:lockOn {on}`,
   `player:lock {phase}` (the blade lock with a duelist: phase start / push / won / lost),

@@ -36,7 +36,7 @@ const LAB_KEY = /^(?:(?:Digit|Numpad)([1-9])|BracketLeft|BracketRight)$/;
 const REFRESH = 1 / 12; // readout refresh period (real s)
 const ABILITY_POLL = 1.0; // re-read debug.abilities() while open (real s)
 const BADGE_POLL = 0.5; // closed-state badge check (real s)
-const STORE_KEY = 'abyss.lab.v1';
+const STORE_KEY = 'avadra.lab.v1';
 const BAR_CELLS = 30;
 const BAR_SPAN = 0.9; // s before impact covered by the timing bar
 
@@ -719,6 +719,7 @@ export class Lab {
       this._buildLooks(root);
       this._buildFight(root);
       this._buildAbilities(root);
+      this._buildSpells(root);
       this._buildPlayer(root);
       this._buildWorld(root);
       this._buildTime(root);
@@ -858,6 +859,29 @@ export class Lab {
       this._syncAbilities();
     }).title = 're-read dragon.debug.abilities()';
     el('div', 'lab-note', 'click = trigger + select for Loop · chip = tell (white / blue parry / red dodge)', body);
+  }
+
+  /** SPELLS (phase 1C): cast each of the wizard's five spells from the Lab, swap the wand / staff,
+   *  spawn the field's test targets, clear the spell system's own objects. */
+  _buildSpells(root) {
+    const sp = this.game.spells, p = this.game.player;
+    if (!sp || !p) return;
+    const { body } = this._section(root, 'spells', 'SPELLS');
+    const grid = el('div', 'lab-grid c3', null, body);
+    for (const id of sp.order ?? []) {
+      const d = sp.def?.(id);
+      const b = button(grid, d?.name ?? id, () => {
+        sp.cd[id] = 0;
+        p.state = 'idle'; // (the Lab is not a fight: cancel whatever the hero was doing)
+        p._startCast?.(id);
+      });
+      b.title = `${id}: ${d ? `${d.castTime.toFixed(2)} s cast, ${d.cooldown} s cooldown` : 'cast'}`;
+    }
+    const row = el('div', 'lab-row', null, body);
+    button(row, 'swap', () => p.switchWeapon?.()).title = 'the wand / staff swap (X)';
+    button(row, 'targets', () => sp.spawnTargets?.()).title = 'spawn the field test targets (0–3)';
+    button(row, 'clear', () => sp.clear?.()).title = 'remove the targets, broom, light, bolts and ward';
+    el('div', 'lab-note', 'cast = start the real cast (the effect fires at its release); swap keeps the pose out of a swing', body);
   }
 
   /** WORLD (ADR-107): try the destruction by hand: fire, a piece felled at the hero, a blast, the reset. */

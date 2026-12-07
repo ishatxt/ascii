@@ -650,6 +650,20 @@ Spec: `docs/specs/ash-disciple.md`.
 - [ ] Party, chat panel (the log tabs become real channels), co-op boss fights
 - [ ] Accounts, persistence
 
+## M5 — Wizard RPG (the new direction; phase 1A: the ground, 1B: the wizard, 1C: the caster kit)
+- [x] The Grass Field: a flat, open, bossless grass testing ground as the default level (walkable,
+      flat collision, existing ASCII ground/grass/bonfire, night sky from the fog)
+- [x] Movement pass on the flat field (1B: the wizard walks facing his direction, sprints, dodges,
+      turns smoothly; roll / death / grass checks green in LOOKS)
+- [x] The wizard's look (1B: hat, beard, robe, bell sleeves, six-panel skirt, `?heroLook=` keeps the
+      older outfits; ADR-124)
+- [x] A caster kit (1C: a wand and a switchable staff, a `cast` state, five data-driven spells with
+      cooldowns, effects and the HUD `SP` strip; ADR-124)
+- [x] Test targets on the field (1C: three wicker dummies owned by the spell system, hit by the
+      destructive spell and the bolt, sink and respawn)
+- [ ] A resource meter (mana) and a spellbook / progression UI (phase 2)
+- [ ] Regular enemies on the field (reuse the duelist engine)
+
 ## Tech debt / ideas
 - [ ] Front-on reach: at ×1.25 the wyrm's chest sits above sword height, so only the overhead
       combo hit lands from straight ahead (flanks/behind are fine) — consider a lunge or hitbox lift

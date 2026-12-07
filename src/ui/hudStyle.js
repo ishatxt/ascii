@@ -177,6 +177,16 @@ const CSS = `
   100% { opacity: 0; filter: grayscale(1); transform: none; }
 }
 
+/* the wizard's spell strip (phase 1C): key chips and each spell's ready / cooling / active mark */
+.ab-spells { display: none; gap: 1ch; }
+.ab-spells.on { display: flex; }
+.ab-spell { display: inline-flex; align-items: center; gap: 0.15ch; font-size: 0.85em; }
+.ab-spell .ab-key { font-size: 0.85em; }
+.ab-spell .mark { width: 1.2ch; text-align: center; font-weight: 800; color: ${CYAN}; text-shadow: 0 0 6px ${rgba(CYAN, 0.55)}; }
+.ab-spell.cd .mark { color: #6a7386; text-shadow: none; }
+.ab-spell.active .mark { color: var(--ab-gold); text-shadow: 0 0 8px rgba(216, 184, 106, 0.8); }
+.ab-spell.casting .mark { animation: ab-crit-glow 0.4s ease-in-out infinite alternate; }
+
 /* ---------- minimap (top-right) ---------- */
 .ab-map {
   position: absolute;
@@ -762,9 +772,9 @@ const CSS = `
 .ab-btn .v { color: var(--ab-gold); }
 .ab-sep { height: 1px; margin: 14px 0 12px; background: var(--ab-line); }
 
-/* ---------- gamepad in use (src/ui/gamepad.js adds html.abyss-pad) ---------- */
-html:not(.abyss-pad) .pad-only { display: none !important; }
-html.abyss-pad .kb-only, html.abyss-pad .tp-only { display: none !important; }
+/* ---------- gamepad in use (src/ui/gamepad.js adds html.avadra-pad) ---------- */
+html:not(.avadra-pad) .pad-only { display: none !important; }
+html.avadra-pad .kb-only, html.avadra-pad .tp-only { display: none !important; }
 .ab-touch:not(.ab-pad) .ab-nontouch { display: none !important; }
 .ab-btn.pad-focus { color: #fff; border-color: var(--ab-ember); background: rgba(255, 138, 61, 0.12); box-shadow: 0 0 0 1px rgba(255, 138, 61, 0.35); }
 .ab-stage .ab-btn.pad-focus { color: #f2e7d2; border-color: var(--ab-ember); }

@@ -2,14 +2,14 @@
 // AudioEngine and Lab (+ real LightPool, GlyphParticles, CameraRig, Events), wired exactly like
 // src/main.js (construction order, frame order, debugTimeScale in dt). World is a light mock built on
 // the real Colliders. A bot drives the input: it moves, attacks, blocks, parries and dodges.
-// usage: node integ.mjs <repoRoot> [scenario]   (env: ABYSS_SEED=n reseeds the AI, ABYSS_TRACE=1 logs combat events)
+// usage: node integ.mjs <repoRoot> [scenario]   (env: AVADRA_SEED=n reseeds the AI, AVADRA_TRACE=1 logs combat events)
 //   scenario: gate | hero | batch | breath | parry | block | reach | red | plunge | flurry | deflect | lab | strings | plungeReact | terrain |
 //             timing | fire | music | herolook | wyrmface | herolife | herohand | heroweight | heroarms | herostance | looks | win | die | touch | pad | remap | all (default all)
 //             or a comma list of them (hero,looks,...)
-//   (timing: ABYSS_TM=name,name... probes only those attacks; ABYSS_TMV=1 prints its per-placement map;
-//    ABYSS_TM_SHARD=k/n probes every n-th attack of the list, starting at the k-th: n runs cover it all)
-//   ABYSS_WYRMFACE=old|skull|loong|demon builds every wyrm with that head (?wyrmFace=; e.g. a timing run per head)
-//   ABYSS_SKIP=name,name... leaves those scenarios out of `all` (tests/run.mjs runs `timing` beside it, in parts)
+//   (timing: AVADRA_TM=name,name... probes only those attacks; AVADRA_TMV=1 prints its per-placement map;
+//    AVADRA_TM_SHARD=k/n probes every n-th attack of the list, starting at the k-th: n runs cover it all)
+//   AVADRA_WYRMFACE=old|skull|loong|demon builds every wyrm with that head (?wyrmFace=; e.g. a timing run per head)
+//   AVADRA_SKIP=name,name... leaves those scenarios out of `all` (tests/run.mjs runs `timing` beside it, in parts)
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { ui, fireWin, AUDIO, resetWindow, El } from './shim.mjs';
@@ -32,10 +32,11 @@ const { BREAK } = await imp('src/world/breakTuning.js');
 const { buildDeadTree, buildBoulder, buildStump, geosHeight, createForest } = await imp('src/world/forest.js');
 const { TELL, TELL_STYLE, RESULT, DEFENSE, POSTURE, GUARD } = await imp('src/combat/rules.js');
 const { Player, TUNE: TUNE_P } = await imp('src/entities/player/player.js');
+const { Spellbook, SPELLS, SPELL_ORDER } = await imp('src/entities/player/spells.js');
 const { DIM: HERO_DIM, setHeroGlyphScale } = await imp('src/entities/player/model.js');
 const { Dragon } = await imp('src/entities/dragon/dragon.js');
-// ABYSS_WYRMFACE: every wyrm built in this run wears that head (?wyrmFace=, heads.js)
-if (process.env.ABYSS_WYRMFACE && !(await imp('src/entities/dragon/heads.js')).setWyrmFace(process.env.ABYSS_WYRMFACE)) { process.stdout.write(`ABYSS_WYRMFACE: unknown head '${process.env.ABYSS_WYRMFACE}'\n`); process.exit(2); }
+// AVADRA_WYRMFACE: every wyrm built in this run wears that head (?wyrmFace=, heads.js)
+if (process.env.AVADRA_WYRMFACE && !(await imp('src/entities/dragon/heads.js')).setWyrmFace(process.env.AVADRA_WYRMFACE)) { process.stdout.write(`AVADRA_WYRMFACE: unknown head '${process.env.AVADRA_WYRMFACE}'\n`); process.exit(2); }
 const { TUNING, SCALE } = await imp('src/entities/dragon/tuning.js');
 const { ATTACKS } = await imp('src/entities/dragon/attacks.js');
 const { attackWeight } = await imp('src/entities/dragon/ai.js');
@@ -62,7 +63,7 @@ const near = (a, b, eps) => Number.isFinite(a) && Number.isFinite(b) && Math.abs
 
 // Deterministic runs: the AI picks attacks with Math.random; every scenario reseeds it.
 const mulberry32 = (a) => () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const SEED = Number(process.env.ABYSS_SEED ?? 1337);
+const SEED = Number(process.env.AVADRA_SEED ?? 1337);
 
 // ---- event catalogue, read from the contract (docs/ARCHITECTURE.md → "Event catalogue")
 const CATALOGUE = (() => {
@@ -270,6 +271,8 @@ function build(opts = {}) {
     fx: { alpha: mkParticles({ max: 3000, additive: false }), add: mkParticles({ max: 7000, additive: true }), fire: mkFire() },
     time: 0, realTime: 0, timeScale: 1, debugTimeScale: 1, hitstopTimer: 0, hitstopScale: 1,
     mouseGround: new THREE.Vector3(), state: 'title', settings: { quality: CONFIG.defaultQuality, showFps: false },
+    // the level (`?level=`; levels/index.js): only the id matters here (the field spawns its test targets)
+    level: opts.level ?? { id: 'test' },
     hitstop(seconds, scale = 0.04) { this.hitstopTimer = Math.max(this.hitstopTimer, seconds); this.hitstopScale = Math.min(this.hitstopScale, scale); },
     shake(a) { if (!Number.isFinite(a)) throw new Error('NaN shake'); this.cameraRig.addTrauma(a); },
     punch(m) { if (!Number.isFinite(m)) throw new Error('NaN punch'); this.cameraRig.punch(m); },
@@ -286,7 +289,7 @@ function build(opts = {}) {
     if (schema) for (const k in schema) if (!typeOk(schema[k], d?.[k])) payloadErrors.add(`${n}.${k}=${JSON.stringify(d?.[k])}`);
     if (!/footstep|step|wingFlap|hurt|hitDragon|attack|windup|fireball|explosion|roll|dodge|posture$/.test(n) || n === 'dragon:hurt') G.evLog.push(`${game.time.toFixed(1)} ${n}${d && n === 'state' ? ' ' + d.from + '->' + d.to : ''}`);
     G.watch?.(n, d);
-    if (process.env.ABYSS_TRACE && game.player && game.dragon && /combat:|player:(parry|block|perfectDodge|dodge|roll|guardBreak|hurt)|dragon:(parried|windup|phase2)/.test(n)) {
+    if (process.env.AVADRA_TRACE && game.player && game.dragon && /combat:|player:(parry|block|perfectDodge|dodge|roll|guardBreak|hurt)|dragon:(parried|windup|phase2)/.test(n)) {
       out('     TRACE', game.time.toFixed(3), n, JSON.stringify(d ?? null).slice(0, 120), 'p', game.player.state, game.player.stateT.toFixed(2), 'dist', Math.hypot(game.player.position.x - game.dragon.position.x, game.player.position.z - game.dragon.position.z).toFixed(2));
     }
     G.defend?.onEvent(n, d);
@@ -297,6 +300,7 @@ function build(opts = {}) {
   if (opts.terrain) addTerrain(game, world, opts.terrain); // pieces to lift and throw (scenarios TERRAIN, LAB)
   game.audio = new AudioEngine(game);
   game.player = new Player(game);
+  game.spells = new Spellbook(game, game.player);
   game.dragon = new Dragon(game);
   game.hud = new Hud(game);
   game.gamepad = new GamepadControls(game); // inert without navigator.getGamepads (the pad scenario fakes one)
@@ -361,6 +365,7 @@ function build(opts = {}) {
     safe('lab', () => game.lab.update(realDt));
     safe('flow', () => game.flow.update(dt, realDt));
     safe('player', () => game.player.update(dt));
+    safe('spells', () => game.spells?.update(dt));
     safe('dragon', () => game.dragon.update(dt));
     safe('lab', () => game.lab.postUpdate?.()); // hitbox overlay matches this frame
     safe('camera', () => updateCameraFocus(realDt));
@@ -613,7 +618,7 @@ function warnTrace(G, name, seconds, stop = null) {
 // (combo links), ambient fire, time airborne, time with fire on the field, the least safe ground the
 // hero had (free spots of 17 within a roll of him that no blast due within 0.6 s, a roll, covers), and pairs of blows
 // needing different answers (dodge vs parry / block) landing within 0.3 s of each other. Seeds: three
-// (ABYSS_PSEEDS=a,b,c; ABYSS_PSECS=s per phase). It asserts the ramp (each phase busier than the
+// (AVADRA_PSEEDS=a,b,c; AVADRA_PSECS=s per phase). It asserts the ramp (each phase busier than the
 // last), a longest gap under a stated maximum, and that every category a phase has is seen.
 // The meter's defender: a player who survives without punishing (the measure of the wyrm's own
 // pressure: a parried last blow recoils it and a perfect dodge plunges onto its head, both cut a chain
@@ -671,8 +676,8 @@ async function scenarioPressure() {
   out('\n== scenario PRESSURE (defender bot in god mode vs the AI, per phase: cues, gaps, mix, chains, fire) ==');
   const aiMod = await imp('src/entities/dragon/ai.js');
   const P = TUNING.pressure ?? null;
-  const SECS = Number(process.env.ABYSS_PSECS ?? 120);
-  const SEEDS = (process.env.ABYSS_PSEEDS ?? '1337,7,4242').split(',').map(Number).filter(Number.isFinite);
+  const SECS = Number(process.env.AVADRA_PSECS ?? 120);
+  const SEEDS = (process.env.AVADRA_PSEEDS ?? '1337,7,4242').split(',').map(Number).filter(Number.isFinite);
   const ROLL = TUNE_P.roll?.dist ?? 4.2;
   // the director's own categories when it has them (a build without it: a plain derivation, for the
   // "before" numbers only)
@@ -775,7 +780,7 @@ async function scenarioPressure() {
         if (n === 'combat:flash' && e?.source === 'dragon') flashes.push([game.time, e.tell, e.attack]);
         if (n === 'dragon:windup') { winds.push([game.time, e.name]); const c = catOf(e.name); cats[c] = (cats[c] || 0) + 1; tellsOf[e.name] = (tellsOf[e.name] || 0) + 1; }
         if (n === 'player:hurt') hurt++;
-        if (process.env.ABYSS_PDBG && /dragon:windup|combat:flash|combat:tell|dragon:takeoff|dragon:land|dragon:attack/.test(n)) dbgLog.push([game.time, `${n.split(':')[1]} ${e?.name ?? e?.attack ?? ''}${n === 'combat:tell' ? ` ${e.tell} in ${e.impactIn?.toFixed(2)}` : ''} [${d.brain.action?.name ?? 'idle'} ${d.brain.action?.phase ?? ''} amb${d.brain.stats.ambient} dist ${d.sense.dist.toFixed(1)}]`]);
+        if (process.env.AVADRA_PDBG && /dragon:windup|combat:flash|combat:tell|dragon:takeoff|dragon:land|dragon:attack/.test(n)) dbgLog.push([game.time, `${n.split(':')[1]} ${e?.name ?? e?.attack ?? ''}${n === 'combat:tell' ? ` ${e.tell} in ${e.impactIn?.toFixed(2)}` : ''} [${d.brain.action?.name ?? 'idle'} ${d.brain.action?.phase ?? ''} amb${d.brain.stats.ambient} dist ${d.sense.dist.toFixed(1)}]`]);
       };
       const H = d.hazards.list;
       const pr = game.player.radius ?? 0.45;
@@ -812,7 +817,7 @@ async function scenarioPressure() {
         if (d.hp < pin) d.hp = pin;
         if (d.brain.pendingPhase > ph) d.brain.pendingPhase = 0;
         frames++;
-        if (process.env.ABYSS_PATT) {
+        if (process.env.AVADRA_PATT) {
           const an = d.brain.action?.name ?? 'idle';
           spent[an] = (spent[an] || 0) + DT;
           // where the hero is as a move ends (what its links can ask for): bearing f / s / b, distance n / m / f
@@ -872,7 +877,7 @@ async function scenarioPressure() {
       if (streamT.length) { ts.push(...streamT); ts.sort((a, b) => a - b); }
       for (let i = 1; i < ts.length; i++) {
         const g = ts[i] - ts[i - 1];
-        if (g > gapMax && process.env.ABYSS_PDBG) { out(`      gap ${g.toFixed(2)} from ${(ts[i - 1] - t0).toFixed(1)}: ${dbgLog.filter((x) => x[0] > ts[i - 1] - 1 && x[0] < ts[i] + 0.2).map((x) => `${(x[0] - t0).toFixed(1)} ${x[1]}`).join(' | ')}`); }
+        if (g > gapMax && process.env.AVADRA_PDBG) { out(`      gap ${g.toFixed(2)} from ${(ts[i - 1] - t0).toFixed(1)}: ${dbgLog.filter((x) => x[0] > ts[i - 1] - 1 && x[0] < ts[i] + 0.2).map((x) => `${(x[0] - t0).toFixed(1)} ${x[1]}`).join(' | ')}`); }
         if (g > gapMax) { gapMax = g; gapAt = `${(ts[i - 1] - t0).toFixed(0)} s after ${streamT.includes(ts[i - 1]) ? 'breath (its stream)' : flashes.findLast((f) => f[0] <= ts[i - 1])?.[2] ?? 'start'}: ${winds.filter((w) => w[0] > ts[i - 1] - 0.5 && w[0] < ts[i]).map((w) => w[1]).join(', ') || 'no move'}`; }
       }
       for (let i = 0; i < flashes.length; i++) {
@@ -880,7 +885,7 @@ async function scenarioPressure() {
           if (answerOf(flashes[i][1]) === answerOf(flashes[j][1])) continue;
           // (within one pattern, e.g. a torrent's red orb inside its ember stream: the pattern's own
           // design, counted apart; between two sources: the director's composition)
-          if (flashes[i][2] === flashes[j][2]) { inner++; innerAt.push(flashes[i][2]); if (process.env.ABYSS_PDBG) out(`      INNER ${flashes[i][2]} ${(flashes[i][0] - t0).toFixed(2)} ${flashes[i][1]} / ${(flashes[j][0] - t0).toFixed(2)} ${flashes[j][1]} (P${ph}) :: ${dbgLog.filter((x) => x[0] > flashes[i][0] - 1.5 && x[0] < flashes[j][0] + 0.3).map((x) => `${(x[0] - t0).toFixed(2)} ${x[1]}`).join(" | ")}`); } else { conflicts++; conflictAt.push(`${flashes[i][2]}/${flashes[j][2]}`); if (process.env.ABYSS_PDBG) out(`      CLASH at ${(flashes[i][0] - t0).toFixed(2)}: ${dbgLog.filter((x) => x[0] > flashes[i][0] - 4 && x[0] < flashes[j][0] + 0.5).map((x) => `${(x[0] - t0).toFixed(2)} ${x[1]}`).join(' | ')}`); }
+          if (flashes[i][2] === flashes[j][2]) { inner++; innerAt.push(flashes[i][2]); if (process.env.AVADRA_PDBG) out(`      INNER ${flashes[i][2]} ${(flashes[i][0] - t0).toFixed(2)} ${flashes[i][1]} / ${(flashes[j][0] - t0).toFixed(2)} ${flashes[j][1]} (P${ph}) :: ${dbgLog.filter((x) => x[0] > flashes[i][0] - 1.5 && x[0] < flashes[j][0] + 0.3).map((x) => `${(x[0] - t0).toFixed(2)} ${x[1]}`).join(" | ")}`); } else { conflicts++; conflictAt.push(`${flashes[i][2]}/${flashes[j][2]}`); if (process.env.AVADRA_PDBG) out(`      CLASH at ${(flashes[i][0] - t0).toFixed(2)}: ${dbgLog.filter((x) => x[0] > flashes[i][0] - 4 && x[0] < flashes[j][0] + 0.5).map((x) => `${(x[0] - t0).toFixed(2)} ${x[1]}`).join(' | ')}`); }
         }
       }
       const picks = Object.values(cats).reduce((a, b) => a + b, 0) || 1;
@@ -890,8 +895,8 @@ async function scenarioPressure() {
         air: air / frames, fire: fire / frames, idle: idle / frames, minSafe, safeLow, conflicts, conflictAt, inner, innerAt, hurt, tellsOf,
         holds: d.brain.stats?.holds ?? 0, seeks: d.brain.stats?.seeks ?? 0, gapAt, safeAt, minSky, avail, idleProbe,
       });
-      // ABYSS_PATT=1: where the phase's time went, move by move (s, picks, its cues, cues a second)
-      if (process.env.ABYSS_PATT) {
+      // AVADRA_PATT=1: where the phase's time went, move by move (s, picks, its cues, cues a second)
+      if (process.env.AVADRA_PATT) {
         const fl = {};
         for (const f of flashes) fl[f[2]] = (fl[f[2]] || 0) + 1;
         out(`      P${ph} seed ${seed} time: ${Object.entries(spent).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v.toFixed(0)}s/${tellsOf[k] ?? 0}x/${fl[k] ?? 0}c (${((fl[k] ?? 0) / v).toFixed(2)})`).join(' · ')}`);
@@ -958,7 +963,7 @@ async function scenarioPressure() {
 // each piece (the wyrm's move at the time, 'idle' = walking / turning between moves). The tuning
 // (tuning.js `world`, breakTuning.js) aims at a clearing that changes through a fight without being
 // flattened: between a third and two thirds standing at the end, and pieces left for the terrain moves
-// in phase 3. ABYSS_WSEEDS=a,b,c, ABYSS_WSECS=s per phase (the report's: three seeds, 80 s: a 4-minute
+// in phase 3. AVADRA_WSEEDS=a,b,c, AVADRA_WSECS=s per phase (the report's: three seeds, 80 s: a 4-minute
 // fight); the suite runs one seed.
 // (the wall report: its front rows out to WALL_FRONT m, the ring cut in WALL_SECTORS; a stretch is a run
 // of sectors at least WALL_HURT damaged (torn) or at most WALL_WHOLE (standing))
@@ -975,8 +980,8 @@ function wallStretches(sec) {
 }
 async function scenarioWreckage() {
   out('\n== scenario WRECKAGE (a whole AI fight on the real clearing: what stands, what burns, what felled it) ==');
-  const SECS = Number(process.env.ABYSS_WSECS ?? 80);
-  const SEEDS = (process.env.ABYSS_WSEEDS ?? '1337').split(',').map(Number).filter(Number.isFinite);
+  const SECS = Number(process.env.AVADRA_WSECS ?? 80);
+  const SEEDS = (process.env.AVADRA_WSEEDS ?? '1337').split(',').map(Number).filter(Number.isFinite);
   const BOUND = CONFIG.world.playerBound ?? 31;
   const rows = [];
   let lastG = null;
@@ -1134,12 +1139,12 @@ async function scenarioWreckage() {
 // Per seed: the peak of the fire field (it holds 6000 blobs), of both glyph pools (alpha 3000, add
 // 7000), and the worst and the mean frame time of dragon.update + world.update (headless node: the
 // CPU side only). Desktop settings, then the phone's (the world's LOW budget). It asserts the fire
-// field's peak stays under BUDGET_FIRE. ABYSS_BSEEDS=a,b,c ABYSS_BSECS=s for the full measurement
+// field's peak stays under BUDGET_FIRE. AVADRA_BSEEDS=a,b,c AVADRA_BSECS=s for the full measurement
 // (the report's: three seeds, 180 s); the suite runs one seed for 60 s.
 async function scenarioBudget() {
   out('\n== scenario BUDGET (a phase-3 fight, everything on: fire field, glyph pools, frame time of dragon + world) ==');
-  const SECS = Number(process.env.ABYSS_BSECS ?? 60);
-  const SEEDS = (process.env.ABYSS_BSEEDS ?? '4242').split(',').map(Number).filter(Number.isFinite);
+  const SECS = Number(process.env.AVADRA_BSECS ?? 60);
+  const SEEDS = (process.env.AVADRA_BSEEDS ?? '4242').split(',').map(Number).filter(Number.isFinite);
   const BUDGET_FIRE = 4500;
   const rows = [];
   let lastG = null;
@@ -1293,11 +1298,11 @@ async function scenarioWin() {
 }
 
 // ================================================================== scenario: probe (difficulty, opt-in)
-// Not part of 'all': `node tests/integration/integ.mjs . probe` (env ABYSS_SKILL = the share of tells
-// the bot answers, default 0.8; ABYSS_SEED reseeds). A mortal bot with the win scenario's habits
+// Not part of 'all': `node tests/integration/integ.mjs . probe` (env AVADRA_SKILL = the share of tells
+// the bot answers, default 0.8; AVADRA_SEED reseeds). A mortal bot with the win scenario's habits
 // fights until it wins or dies: a rough read of the fight's length and danger for tuning.
 async function scenarioProbe() {
-  const skill = Number(process.env.ABYSS_SKILL ?? 0.8);
+  const skill = Number(process.env.AVADRA_SKILL ?? 0.8);
   out(`
 == scenario PROBE (mortal bot, answers ${Math.round(skill * 100)} % of tells) ==`);
   const G = build();
@@ -1658,11 +1663,11 @@ async function scenarioAsciiHud() {
   assert(text(P) === '---======---', `half posture: the middle half ("${text(P)}")`);
   P.snap(1);
   assert(text(P) === '============', 'full posture: the whole row');
-  // block letters: six rows, every letter as wide on each of them; ABYSS is the title logo
+  // block letters: six rows, every letter as wide on each of them; AVADRA is the title logo
   const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const ragged = [...abc, ',', '.', '-', "'", '!', ' '].filter((ch) => { const r = blockLines(ch); return r.length !== 6 || new Set(r.map((x) => x.length)).size !== 1 || r[0].length < 3; });
   assert(!ragged.length, `every block letter is six rows of one width (${ragged.join('') || 'all'})`);
-  assert(blockLines('ABYSS')[0] === ' █████╗ ██████╗ ██╗   ██╗███████╗███████╗' && blockLines('abyss')[5] === '╚═╝  ╚═╝╚═════╝    ╚═╝   ╚══════╝╚══════╝', 'ABYSS in block letters is the title logo');
+  assert(blockLines('AVADRA')[0] === ' █████╗ ██╗   ██╗ █████╗ ██████╗ ██████╗  █████╗ ' && blockLines('avadra')[5] === '╚═╝  ╚═╝  ╚═══╝  ╚═╝  ╚═╝╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝', 'AVADRA in block letters is the title logo');
   const one = blockText('ASHFALL COURTYARD', { maxCols: 400 }), two = blockText('ASHFALL COURTYARD', { maxCols: 90 });
   assert(one.lines.length === 6 && two.lines.length === 13 && two.lines[6] === '' && two.cols <= 90 && two.lines.every((l) => l.length <= 90), `a long name stacks word by word on a narrow screen (${one.cols} cols → ${two.cols})`);
   // the HUD's own meters
@@ -2199,7 +2204,7 @@ async function scenarioPlunge() {
       // (the vanish is invisible: the camera only has to have him once he reappears)
       if (p.plungeAnim.phase > 0 && (!ndc(G, p.position.x, p.position.y + 1.1, p.position.z).ok || !ndc(G, head.x, head.y, head.z).ok)) {
         tr.offscreen++;
-        if (process.env.ABYSS_TRACE) out('     OFF', p.plungeAnim.phase, p.plungeAnim.u.toFixed(2), JSON.stringify(ndc(G, p.position.x, p.position.y + 1.1, p.position.z)), JSON.stringify(ndc(G, head.x, head.y, head.z)));
+        if (process.env.AVADRA_TRACE) out('     OFF', p.plungeAnim.phase, p.plungeAnim.u.toFixed(2), JSON.stringify(ndc(G, p.position.x, p.position.y + 1.1, p.position.z)), JSON.stringify(ndc(G, head.x, head.y, head.z)));
       }
       if (i === 5) {
         const hp = p.hp;
@@ -2366,7 +2371,7 @@ async function scenarioPlunge() {
   let airAtDodge = false;
   const hF0 = G.hits.length;
   const rF = forceAttack(G, 'skyStrafe', { answer: 'dodge', settle: 1, max: 7 });
-  if (process.env.ABYSS_TRACE) out('     strafe hits', JSON.stringify(G.hits.slice(hF0)), 'pressLead', rF.pressLead, 'flashT', rF.flashT, 'impactT', rF.impactT, 'hero', p.position.x.toFixed(1), p.position.z.toFixed(1), 'hz', d.hazards.count());
+  if (process.env.AVADRA_TRACE) out('     strafe hits', JSON.stringify(G.hits.slice(hF0)), 'pressLead', rF.pressLead, 'flashT', rF.flashT, 'impactT', rF.impactT, 'hero', p.position.x.toFixed(1), p.position.z.toFixed(1), 'hz', d.hazards.count());
   airAtDodge = d.state === 'airborne' || d.rig.s.alt > 1;
   const plungedF = p.state === 'plunge';
   const trF = ride(6);
@@ -2653,7 +2658,7 @@ async function scenarioTraining() {
     while (T.ph !== 'done' && frames < Math.round(40 / DT)) { G.tick(DT); frames++; }
     const r = T.lastResult;
     const ok = T.ph === 'done' && r?.id === s.id && r.ok;
-    if (!ok || process.env.ABYSS_TRACE) out(`   ${ok ? 'ok ' : 'BAD'} ${s.cat} · ${s.name}: ${T.ph} in ${(frames * DT).toFixed(1)} s · missing ${JSON.stringify(r?.missing ?? '?')} · hero ${game.player.state} streak ${game.player.streak} · boss ${game.dragon.state}`);
+    if (!ok || process.env.AVADRA_TRACE) out(`   ${ok ? 'ok ' : 'BAD'} ${s.cat} · ${s.name}: ${T.ph} in ${(frames * DT).toFixed(1)} s · missing ${JSON.stringify(r?.missing ?? '?')} · hero ${game.player.state} streak ${game.player.streak} · boss ${game.dragon.state}`);
     if (!ok) bad.push(s.id);
   }
   T.stop();
@@ -7134,7 +7139,7 @@ async function scenarioLooks() {
   {
     const f = heroLookFromSearch;
     const u1 = new URL(heroLookUrl('robe', 'http://x/?level=ash&lab'));
-    const u2 = new URL(heroLookUrl('shroud', u1.toString()));
+    const u2 = new URL(heroLookUrl('wizard', u1.toString()));
     assert(f('?heroLook=robe') === 'robe' && f('?level=ash&heroLook=SWALLOW&lab') === 'swallow' && f('?herolook=warden') === 'warden' && f('?heroLook=Warden-Shade') === 'warden-shade'
       && ['?heroLook=nope', '', undefined, '%%%'].every((s) => f(s) === DEFAULT_LOOK)
       && u1.searchParams.get('heroLook') === 'robe' && u1.searchParams.get('level') === 'ash' && u1.searchParams.has('lab') && !u2.searchParams.has('heroLook') && u2.searchParams.get('level') === 'ash',
@@ -7150,7 +7155,7 @@ async function scenarioLooks() {
       const L = HERO_LOOKS[id];
       if (L.id !== id) bad.push(`${id}: id`);
       try { resolveLoadout(L.loadout); } catch (e) { bad.push(`${id}: ${e.message}`); }
-      if (L.loadout.weapon !== DEFAULT_LOADOUT.weapon) bad.push(`${id}: weapon ${L.loadout.weapon}`);
+      if (L.loadout.weapon !== DEFAULT_LOADOUT.weapon && L.loadout.weapon !== null) bad.push(`${id}: weapon ${L.loadout.weapon}`);
       // a shaded-face twin: its lit look's loadout and colours, the head item's `shadowsFace` twin
       if (L.of) {
         const B = HERO_LOOKS[L.of], h = getItem(L.loadout.head), h0 = getItem(B?.loadout.head);
@@ -7166,16 +7171,22 @@ async function scenarioLooks() {
         for (const k of ['rim', 'sub', 'inkGlow', 'glowK']) if (t[k] != null && !Number.isFinite(t[k])) bad.push(`${id}: ${name}.${k}`);
       }
     }
-    assert(!bad.length && HERO_LOOKS.shroud.loadout === DEFAULT_LOADOUT && HERO_LOOKS.shroud.tint === null && LOOK_IDS.join() === 'shroud,robe,robe-shade,swallow,swallow-shade,warden,warden-shade' && DEFAULT_LOOK === 'shroud',
+    assert(!bad.length && HERO_LOOKS.shroud.loadout === DEFAULT_LOADOUT && HERO_LOOKS.shroud.tint === null && LOOK_IDS.join() === 'wizard,shroud,robe,robe-shade,swallow,swallow-shade,warden,warden-shade' && DEFAULT_LOOK === 'wizard',
       `the outfit options: ${LOOK_IDS.map((id) => `${id} "${HERO_LOOKS[id].name}"`).join(', ')}; every loadout resolves and every tint is a cloth / metal part (${bad.join('; ') || 'ok'})`);
   }
 
   let n0 = 0, offKeys0 = '', cape0 = null;
   const rates = {}, headSlot = {};
-  for (const id of LOOK_IDS) {
-    const L = HERO_LOOKS[id], isNew = id !== DEFAULT_LOOK;
+  // the Shrouded wanderer first: it is the reference the cost / hand / mantle budgets were measured
+  // on (the default look is the wizard now, and it has no mantle to measure against)
+  const ORDER = ['shroud', ...LOOK_IDS.filter((id) => id !== 'shroud')];
+  for (const id of ORDER) {
+    // "new" = a look other than the old default's loadout (the Shrouded wanderer, the reference the
+    // cloth / cost budgets were measured on): every new look must meet them
+    const L = HERO_LOOKS[id], isNew = L.loadout !== DEFAULT_LOADOUT;
     const G = setup(id);
     const { game } = G, p = game.player, r = p.rig, M = r.materials;
+    const hasBlade = !!p.loadout.weapon;
     // (C) built as asked: the look's loadout, its colours on this rig's own materials, no shared
     // uniform written, its cost, the hands
     {
@@ -7344,6 +7355,21 @@ async function scenarioLooks() {
         'warden: the pauldron rides the free upper arm (none on the right shoulder joint), the splinted free forearm, a lit face, its own boots');
       const ds = sprint(() => sprintEnds(rib));
       assert(ds > 0.15, `warden sprinting: the ribbon streams ${ds.toFixed(2)} m behind its root (> 0.15)`);
+    } else if (id === 'wizard') {
+      const lows = r.coat.map((C) => hemLow(p, C));
+      let hatCoat = 0, hatBand = 0, hatBuckle = 0, beard = 0;
+      r.head.traverse((o) => {
+        if (!o.isMesh || o.userData.slot !== 'head') return;
+        if (o.material === M.coat) hatCoat++;
+        if (o.material === M.facing) hatBand++;
+        if (o.material === M.trim) hatBuckle++;
+        if (o.material === M.hem) beard++;
+      });
+      out(`   wizard: hems ${lows.map((x) => x.toFixed(2)).join(' / ')} m; the hat ${hatCoat} crown/brim / ${hatBand} band / ${hatBuckle} buckle meshes, ${beard} beard meshes, ${r.slots.weapon.length} wand meshes`);
+      assert(r.coat.length === 6 && strips === 0 && lows.every((x) => x >= 0.2 && x <= 0.5),
+        `wizard: the long robe: 6 panels, no strips, every hem ${Math.min(...lows).toFixed(2)}-${Math.max(...lows).toFixed(2)} m (0.20-0.50)`);
+      assert(hatCoat >= 1 && hatBand >= 1 && hatBuckle >= 1 && beard >= 1 && r.slots.weapon.length >= 4 && !!r.gem && !r.slots.back.length && !r.slots.shoulders.length,
+        `wizard: a pointed hat (${hatCoat} crown/brim, ${hatBand} band, ${hatBuckle} buckle), a beard (${beard}), a wand (${r.slots.weapon.length} meshes, gem ${!!r.gem}) / no back / shoulders`);
     }
 
     p.debug.fightStance = null;
@@ -7438,12 +7464,13 @@ async function scenarioLooks() {
           if (dep > plate) { plate = dep; plateAt = `${phase}, ${p.state} t ${(p.atk?.t ?? p.stateT ?? 0).toFixed(2)}`; }
         }
       }
-      // (5) the blade through the skirt, on the loco frames
-      const c = coatCrossOf(r, tip, sheetOffset, v, w);
+      // (5) the blade through the skirt, on the loco frames (a weaponless look has no blade mesh:
+      // the wizard, until the wand — the animator's hit segment is not drawn, so it cannot cut cloth)
+      const c = hasBlade ? coatCrossOf(r, tip, sheetOffset, v, w) : null;
       if (c) cross++;
       if (p.state === 'idle' || p.state === 'run' || p.state === 'sprint') { loco++; if (c) locoCross++; }
       // (6) the blade against the sheets through the charge
-      if (phase === 'charge') { charge++; if (sheetHit(r, m, v)) chargeHit++; }
+      if (hasBlade && phase === 'charge') { charge++; if (sheetHit(r, m, v)) chargeHit++; }
       // (H) the free hand clear of every streamer sheet (not on the grip)
       if (p.anim.cur[45] > 0.6 || !r.streamers.length) return;
       hand++;
@@ -7529,7 +7556,7 @@ async function scenarioLooks() {
     }
     if (shoulderCloth.length) {
       out(`   ${id}: the cloth over the sword shoulder in the right upper arm: ${(capeIdle * 100).toFixed(1)} cm standing, deepest ${(capeWorst * 100).toFixed(1)} cm (${capeAt}), ${capeDeep} of ${counted} frames > 2 cm`);
-      if (id === DEFAULT_LOOK) cape0 = { worst: capeWorst, deep: capeDeep };
+      if (id === 'shroud') cape0 = { worst: capeWorst, deep: capeDeep };
     }
     if (id === 'warden') {
       out(`   warden: the drawn blade ${(plate * 100).toFixed(1)} cm into the cuirass's plates at most (${plateAt || 'never'})`);
@@ -7918,7 +7945,7 @@ async function scenarioPad() {
   const tap = (i, hold = 0.05, after = 0.1) => { btn(i); frames(hold); btn(i, false); frames(after); };
   const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, START: 9, L3: 10, R3: 11, UP: 12, DOWN: 13 };
 
-  assert(gp && gp.active === false && !html().contains('abyss-pad'), 'no pad: inert, no pad class');
+  assert(gp && gp.active === false && !html().contains('avadra-pad'), 'no pad: inert, no pad class');
   frames(0.8);
   pads = [null, pad];
   frames(0.2);
@@ -7927,7 +7954,7 @@ async function scenarioPad() {
   const roll0 = c('player:roll');
   btn(B.A);
   frames(0.5);
-  assert(gp.active && html().contains('abyss-pad') && cls('ab-root')?.classList.contains('ab-pad'), 'first press → pad active (html.abyss-pad, HUD .ab-pad)');
+  assert(gp.active && html().contains('avadra-pad') && cls('ab-root')?.classList.contains('ab-pad'), 'first press → pad active (html.avadra-pad, HUD .ab-pad)');
   assert(game.state === 'explore', `title: A → explore (got ${game.state})`);
   assert(c('player:roll') === roll0 && !input.act('dodge'), 'the A that closed the title, still held, does not roll');
   btn(B.A, false);
@@ -8041,11 +8068,11 @@ async function scenarioPad() {
   frames(0.05);
   fireWin('keyup', { code: 'KeyW' });
   frames(0.05);
-  assert(!gp.active && !html().contains('abyss-pad') && !input.act('block'), 'a key press → keyboard in use: pad hints off, the pad\'s held guard released');
+  assert(!gp.active && !html().contains('avadra-pad') && !input.act('block'), 'a key press → keyboard in use: pad hints off, the pad\'s held guard released');
   btn(B.LB, false);
   pad.axes[0] = 0.9;
   frames(0.1);
-  assert(gp.active && html().contains('abyss-pad'), 'the stick → the pad is the device in use again');
+  assert(gp.active && html().contains('avadra-pad'), 'the stick → the pad is the device in use again');
   // non-finite axes read as centred
   pad.axes = [NaN, Infinity, -Infinity, NaN];
   frames(0.1);
@@ -8065,7 +8092,7 @@ async function scenarioPad() {
   // a disconnect mid-fight pauses and hands the screen back to the keyboard hints
   pads = [];
   frames(0.1);
-  assert(!gp.connected && !gp.active && game.state === 'paused' && !html().contains('abyss-pad'), `pad unplugged mid-fight → paused (${game.state})`);
+  assert(!gp.connected && !gp.active && game.state === 'paused' && !html().contains('avadra-pad'), `pad unplugged mid-fight → paused (${game.state})`);
   game.flow.resume();
   frames(0.1);
   delete nav.getGamepads;
@@ -8094,15 +8121,15 @@ async function scenarioRemap() {
   assert(b2.codes('dodge').join() === 'KeyF' && b2.codes('flask').join() === 'KeyQ' && b2.buttons('attack').join() === '0', 'saved: a new Bindings on the same storage loads them');
   b2.reset(true, 'pad');
   assert(b2.buttons('attack').join() === '5' && b2.codes('dodge').join() === 'KeyF', 'reset the pad tab only: the keyboard keeps its remap');
-  mem.set('abyss.bindings.v2', '{ not json');
+  mem.set('avadra.bindings.v2', '{ not json');
   assert(new Bindings(storage).isDefault(), 'corrupt storage → defaults');
-  mem.set('abyss.bindings.v2', JSON.stringify({ kb: { dodge: ['KeyF'], flask: ['KeyF'], attack: ['Escape', 7] }, pad: { attack: [5, 99, 9] } }));
+  mem.set('avadra.bindings.v2', JSON.stringify({ kb: { dodge: ['KeyF'], flask: ['KeyF'], attack: ['Escape', 7] }, pad: { attack: [5, 99, 9] } }));
   const b3 = new Bindings(storage);
   assert(b3.isDefault('kb') && b3.buttons('attack').join() === '5' && b3.buttons('block').join() === '4,6',
     `stored clash that would leave the flask unbound → keyboard defaults; pad junk (99, Menu) dropped (attack ${b3.buttons('attack')})`);
   {
     // (a v1 save put the guard on the right click, now the heavy's: it is not read)
-    const m1 = new Map([['abyss.bindings.v1', JSON.stringify({ kb: { block: ['Mouse2'] } })]]);
+    const m1 = new Map([['avadra.bindings.v1', JSON.stringify({ kb: { block: ['Mouse2'] } })]]);
     const b4 = new Bindings({ getItem: (k) => m1.get(k) ?? null, setItem: (k, v) => m1.set(k, String(v)) });
     assert(b4.isDefault() && b4.codes('block').join() === 'Mouse1' && b4.codes('heavy').join() === 'Mouse2', 'a v1 save (the guard on RMB) is not read: the new defaults stand');
   }
@@ -8225,12 +8252,12 @@ async function scenarioTiming() {
   const { attackWeight } = await imp('src/entities/dragon/ai.js');
   const lead = TUNING.flashLead, TOL = 0.085;
   // the strings, plus the single melee attacks they share performances with (unchanged numbers)
-  let names = (process.env.ABYSS_TM || 'clawCombo,rendingFlurry,hesitantMaw,wingBuffet,tailLash,pounce,frenzy,blackMaw,stormFlurry,wingRend,pivotLash,rearGuard,skyHammer,furnaceMaw,cinderRake,cataclysm,bite,swipe,tail,stomp').split(',');
+  let names = (process.env.AVADRA_TM || 'clawCombo,rendingFlurry,hesitantMaw,wingBuffet,tailLash,pounce,frenzy,blackMaw,stormFlurry,wingRend,pivotLash,rearGuard,skyHammer,furnaceMaw,cinderRake,cataclysm,bite,swipe,tail,stomp').split(',');
   // one part of the list (tests/run.mjs runs the n parts side by side): every n-th name from the k-th
-  if (process.env.ABYSS_TM_SHARD) {
-    const m = /^(\d+)\/(\d+)$/.exec(process.env.ABYSS_TM_SHARD);
+  if (process.env.AVADRA_TM_SHARD) {
+    const m = /^(\d+)\/(\d+)$/.exec(process.env.AVADRA_TM_SHARD);
     const k = m ? +m[1] : 0, n = m ? +m[2] : 0;
-    if (!(n >= 1 && k >= 1 && k <= n)) { assert(false, `ABYSS_TM_SHARD is k/n with 1 <= k <= n (${process.env.ABYSS_TM_SHARD})`); return G; }
+    if (!(n >= 1 && k >= 1 && k <= n)) { assert(false, `AVADRA_TM_SHARD is k/n with 1 <= k <= n (${process.env.AVADRA_TM_SHARD})`); return G; }
     names = names.filter((_, i) => i % n === k - 1);
     out(`   part ${k} of ${n}: ${names.join(', ')}`);
   }
@@ -8296,7 +8323,7 @@ async function scenarioTiming() {
         const nb = flashes.length ? Math.max(...flashes.map((f) => f.hit)) + 1 : 0;
         for (let h = 0; h < nb; h++) (R.hits[h] ||= { n: 0, lo: Infinity, hi: -Infinity, bad: [] }).tried = (R.hits[h].tried ?? 0) + 1;
         if (!seen.has(0)) { firstMiss++; if (R.miss1.length < 6) R.miss1.push(`P${phase} ${dist}@${ang.toFixed(1)}`); }
-        if (process.env.ABYSS_TMV) (R.map ||= []).push(`P${phase} ${String(dist).padStart(4)}@${ang.toFixed(1).padStart(4)}: ${[...seen].sort().join('')}/${nb} ${hits.filter((h, i, A) => A.findIndex((x) => x.hit === h.hit) === i).map((h) => { const f = flashes.find((x) => x.hit === h.hit); return f ? Math.round((h.t - f.t - lead) * 1000) : '?'; }).join(',')}`);
+        if (process.env.AVADRA_TMV) (R.map ||= []).push(`P${phase} ${String(dist).padStart(4)}@${ang.toFixed(1).padStart(4)}: ${[...seen].sort().join('')}/${nb} ${hits.filter((h, i, A) => A.findIndex((x) => x.hit === h.hit) === i).map((h) => { const f = flashes.find((x) => x.hit === h.hit); return f ? Math.round((h.t - f.t - lead) * 1000) : '?'; }).join(',')}`);
       }
     }
     if (R.map) out(R.map.map((l) => `      ${l}`).join('\n'));
@@ -9800,7 +9827,7 @@ async function scenarioTerrain() {
     // of the seed: 0 to 4 over four seeds, on this code and on the code before it)
     for (let i = 0; i < Math.round(300 / DT); i++) {
       bot(G, { god: true, defend: true });
-      if (process.env.ABYSS_TRACE2 && !d.brain.action && d.state === 'combat') { for (const n of ['hurl', 'tailBat', 'fireBrand']) { const w = attackWeight(ATTACKS[n], n, d, d.sense); dbg[n] = (dbg[n] || 0) + (w > 0 ? 1 : 0); dbg[n + 'cd'] = (dbg[n + 'cd'] || 0) + ((d.brain.cooldowns[n] ?? 0) > 0 ? 1 : 0); } dbg.idle = (dbg.idle || 0) + 1; dbg.dist = (dbg.dist || 0) + d.sense.dist; }
+      if (process.env.AVADRA_TRACE2 && !d.brain.action && d.state === 'combat') { for (const n of ['hurl', 'tailBat', 'fireBrand']) { const w = attackWeight(ATTACKS[n], n, d, d.sense); dbg[n] = (dbg[n] || 0) + (w > 0 ? 1 : 0); dbg[n + 'cd'] = (dbg[n + 'cd'] || 0) + ((d.brain.cooldowns[n] ?? 0) > 0 ? 1 : 0); } dbg.idle = (dbg.idle || 0) + 1; dbg.dist = (dbg.dist || 0) + d.sense.dist; }
       G.tick(DT);
       // 50 s in each phase: the gates are reached by hand, and the wyrm is kept alive between them
       if (i === 3000) d.debug.setHp(0.6);
@@ -9812,7 +9839,7 @@ async function scenarioTerrain() {
     }
     G.watch = null;
     G.defend = null;
-    if (process.env.ABYSS_TRACE2) out('   ' + JSON.stringify(dbg) + ' ' + JSON.stringify(picks));
+    if (process.env.AVADRA_TRACE2) out('   ' + JSON.stringify(dbg) + ' ' + JSON.stringify(picks));
     const total = Object.values(picks).reduce((a, b) => a + b, 0);
     const mine = (picks.hurl || 0) + (picks.tailBat || 0) + (picks.fireBrand || 0);
     out(`   300 s with the AI on: ${total} attacks, terrain moves ${mine} (hurl ${picks.hurl || 0}, tail bat ${picks.tailBat || 0}, firebrand ${picks.fireBrand || 0}); phase ${d.phase}; tells ${tells}, flashes ${flashes}`);
@@ -9820,6 +9847,101 @@ async function scenarioTerrain() {
     assert(flashes <= tells && tells - flashes <= 2 && errors.length === e0, `a fight: their tells get their flashes (${flashes} of ${tells}; an interrupted one has none), no errors`);
     return G;
   }
+}
+
+// ========================================================================== scenario: spells (phase 1C)
+// The wizard's five spells, headless: the wand / staff swap, the ward's timer and damage cut, the
+// destructive spell on the field's test targets (cooldown, aim snap), the bolt's flight and hit, the
+// Lumos toggle, the broom's flight and stop, and the cleanup. Real player state machine + Spellbook.
+async function scenarioSpells() {
+  out('\n== scenario SPELLS (phase 1C: wand / staff, ward, destructive spell, bolt, Lumos, broom) ==');
+  const G = build({ level: { id: 'field' } });
+  const { game, counters } = G;
+  const p = game.player, sp = game.spells;
+  game.state = 'explore'; // (no flow: the player is controllable and the field is live)
+  game.mouseGround.set(0, 0, 0);
+  run(G, 0.4, { passive: true });
+
+  // the wand in hand, the staff one swap away (gear/wizard.js WIZARD_TOOLS)
+  assert(p.loadout.weapon === 'wizard.wand' && p.rig.slots.weapon.length >= 4 && !!p.rig.gem, `the wizard starts with the wand (${p.rig.slots.weapon.length} meshes, gem ${!!p.rig.gem})`);
+  assert(p.switchWeapon() && p.loadout.weapon === 'wizard.staff', 'X swaps the wand for the staff');
+  assert(p.switchWeapon() && p.loadout.weapon === 'wizard.wand', 'X swaps the staff back');
+
+  // the field's three wicker targets (prop art, spells.js)
+  const n = sp.spawnTargets();
+  assert(n === 3 && sp.targets.length === 3 && sp.targets.every((T) => T.group.visible && Number.isFinite(T.x + T.z)), `the field spawns ${n} test targets`);
+
+  // 1) Protective Circle: the cast, the timer, and the damage cut
+  p.hp = p.maxHp;
+  p.state = 'idle';
+  assert(p._startCast('ward'), 'the ward cast starts');
+  run(G, SPELLS.ward.castTime + 0.2, { passive: true });
+  assert(sp.ward.t > 0 && sp.ward.reduce === SPELLS.ward.reduce && sp.cd.ward > 0, `the ward is up (${sp.ward.t.toFixed(1)} s, ${(sp.ward.reduce * 100).toFixed(0)} % cut) and cooling (${sp.cd.ward.toFixed(1)} s)`);
+  const hp0 = p.hp;
+  p.state = 'idle';
+  p.takeHit({ damage: 100, kind: 'test', tell: TELL.NORMAL, from: { x: p.position.x + 1, z: p.position.z } });
+  const cut = p.hp === hp0 ? 0 : 1 - (hp0 - p.hp) / 100;
+  assert(Math.abs(cut - SPELLS.ward.reduce) < 0.02, `a 100 blow inside the circle costs ${Math.round(hp0 - p.hp)} (${(cut * 100).toFixed(0)} % cut)`);
+  assert(sp.ready('ward') === false, 'the ward is not ready while cooling');
+  sp.cd.ward = 0;
+
+  // 2) Destructive Spell: the aim point snaps to a target, the blast hurts it, the cooldown starts
+  const T0 = sp.targets[0];
+  p.hp = p.maxHp;
+  p.position.set(T0.x - 6, 0, T0.z);
+  game.mouseGround.set(T0.x, 0, T0.z);
+  p.state = 'idle';
+  const hpT = T0.hp;
+  assert(p._startCast('destruct'), 'the destructive cast starts');
+  run(G, SPELLS.destruct.castTime + 0.2, { passive: true });
+  assert(T0.hp < hpT, `the blast hurts the target (${hpT} → ${T0.hp.toFixed(0)} hp)`);
+  assert(sp.cd.destruct > 0 && !sp.ready('destruct'), `the destructive spell cools down (${sp.cd.destruct.toFixed(1)} s)`);
+  sp.cd.destruct = 0;
+
+  // 3) Attack Spell: the bolt flies at the aimed target and hits it
+  const T1 = sp.targets[1];
+  T1.hp = T1.maxHp;
+  p.position.set(T1.x - 7, 0, T1.z);
+  p.yaw = Math.atan2(T1.x - p.position.x, T1.z - p.position.z);
+  game.mouseGround.set(T1.x, 0, T1.z);
+  p.state = 'idle';
+  const hpB = T1.hp;
+  assert(p._startCast('bolt'), 'the bolt cast starts');
+  run(G, SPELLS.bolt.range / SPELLS.bolt.speed + 1.2, { passive: true });
+  assert(T1.hp < hpB && sp.projectiles.length === 0, `the bolt hits the target (${hpB} → ${T1.hp.toFixed(0)} hp) and is gone`);
+  sp.cd.bolt = 0;
+
+  // 4) Lumos: on, the light at the crystal, then off
+  p.state = 'idle';
+  assert(p._startCast('lumos'), 'the Lumos cast starts');
+  run(G, SPELLS.lumos.castTime + 0.2, { passive: true });
+  assert(sp.lumos.on && !!sp.lumos.light, 'Lumos lights the wand tip');
+  sp.cd.lumos = 0;
+  p.state = 'idle';
+  assert(p._startCast('lumos'), 'the second Lumos cast starts');
+  run(G, SPELLS.lumos.castTime + 0.2, { passive: true });
+  assert(!sp.lumos.on && !sp.lumos.light, 'Lumos toggles off');
+
+  // 5) Broom Summoning: it flies in and stops beside him
+  p.state = 'idle';
+  p.position.set(0, 0, 0);
+  assert(p._startCast('broom'), 'the broom call starts');
+  run(G, SPELLS.broom.castTime + 2.2, { passive: true });
+  const b = sp.broom;
+  assert(!!b && b.arrived && b.group.visible, 'the broom arrives and stops beside him');
+  if (b) {
+    const d = Math.hypot(b.group.position.x - p.position.x, b.group.position.z - p.position.z);
+    assert(d > 0.4 && d < 2.4 && Number.isFinite(b.group.position.y), `the broom stands ${d.toFixed(2)} m from him (0.4–2.4)`);
+  }
+  assert(counters.spawns > 0, `the spells drew ${counters.spawns} fire / glyph particles`);
+
+  // cleanup: everything the spells own goes
+  sp.clear();
+  assert(sp.targets.length === 0 && !sp.broom && !sp.lumos.on && sp.projectiles.length === 0 && sp.ward.t === 0, 'clear() removes the targets, broom, light, bolts and ward');
+  const e0 = errors.length;
+  run(G, 0.5, { passive: true });
+  assert(errors.length === e0, 'the field runs clean after the cleanup');
+  return G;
 }
 
 async function scenarioMusic() {
@@ -10121,6 +10243,7 @@ const SCENARIOS = {
   heroarms: scenarioHeroArms,
   herostance: scenarioHeroStance,
   looks: scenarioLooks,
+  spells: scenarioSpells,
   music: scenarioMusic,
   flight: scenarioFlight,
   tongues: scenarioTongues,
@@ -10133,10 +10256,10 @@ const SCENARIOS = {
 };
 const runs = [];
 const OPT_IN = new Set(['probe', 'strategy']); // run only when named
-// ABYSS_SKIP: scenarios left out of `all` because the caller runs them beside this process
-const SKIP = new Set((process.env.ABYSS_SKIP || '').split(',').filter(Boolean));
-for (const name of SKIP) if (!SCENARIOS[name]) { out(`ABYSS_SKIP: unknown scenario '${name}'`); process.exit(2); }
-if (SCEN === 'all' && SKIP.size) out(`\n(not run here, ABYSS_SKIP: ${[...SKIP].join(', ')})`);
+// AVADRA_SKIP: scenarios left out of `all` because the caller runs them beside this process
+const SKIP = new Set((process.env.AVADRA_SKIP || '').split(',').filter(Boolean));
+for (const name of SKIP) if (!SCENARIOS[name]) { out(`AVADRA_SKIP: unknown scenario '${name}'`); process.exit(2); }
+if (SCEN === 'all' && SKIP.size) out(`\n(not run here, AVADRA_SKIP: ${[...SKIP].join(', ')})`);
 // a scenario, `all`, or a comma list of scenarios (run in the order of SCENARIOS, as `all` does)
 const WANT = SCEN === 'all' ? [] : SCEN.split(',');
 if (WANT.length > 1) for (const name of WANT) if (!SCENARIOS[name]) { out(`unknown scenario '${name}' in '${SCEN}'`); process.exit(2); }

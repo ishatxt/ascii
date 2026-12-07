@@ -22,6 +22,13 @@ export const ACTIONS = [
   { id: 'sprint', label: 'sprint', kb: ['ShiftLeft', 'ShiftRight'], pad: [1, 10] },
   { id: 'flask', label: 'drink flask', kb: ['KeyF'], pad: [2] },
   { id: 'lockOn', label: 'lock-on', kb: ['Tab'], pad: [11] },
+  // the wizard's tools and spells (phase 1C): the wand / staff swap, and the five spells on 1–5
+  { id: 'swap', label: 'wand / staff', kb: ['KeyX'], pad: null },
+  { id: 'spell1', label: 'spell 1 · protective circle', kb: ['Digit1'], pad: null },
+  { id: 'spell2', label: 'spell 2 · destructive', kb: ['Digit2'], pad: null },
+  { id: 'spell3', label: 'spell 3 · attack bolt', kb: ['Digit3'], pad: null },
+  { id: 'spell4', label: 'spell 4 · lumos', kb: ['Digit4'], pad: null },
+  { id: 'spell5', label: 'spell 5 · summon broom', kb: ['Digit5'], pad: null },
   { id: 'interact', label: 'rest · fight again', kb: ['KeyE', 'KeyR'], pad: [3] },
   { id: 'help', label: 'help', kb: ['KeyH'], pad: [8] },
   { id: 'mute', label: 'mute', kb: ['KeyM'], pad: null },
@@ -42,7 +49,7 @@ export const STICK_CLICKS = new Set([10, 11]);
 
 // (v2, 2026-11-15: the heavy button came and the guard moved to the middle click. A v1 save had the
 // guard on the right click, now the heavy's: it is not read, every player starts on the new defaults)
-const STORE_KEY = 'abyss.bindings.v2';
+const STORE_KEY = 'avadra.bindings.v2';
 
 // ---------------------------------------------------------------- labels
 const KEY_NAMES = {

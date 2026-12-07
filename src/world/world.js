@@ -57,11 +57,13 @@ export class World {
     applySky(U, this.forest.sky);
     this.scorch = new Scorch(U, game);
     const extent = 150;
-    const meadow = meadowDensity(this.colliders, this.forest.treeSpots, this.forest.bare, extent, this.forest.slabs);
-    // a set may thin and shorten its grass (`grass: { density(x, z) → 0..1 factor, height, ash }`):
-    // the Ashfall courtyard's burned hillside
     const G = this.forest.grass ?? null;
-    const density = typeof G?.density === 'function' ? (x, z) => meadow(x, z) * G.density(x, z) : meadow;
+    // a set may thin and shorten its grass (`grass: { density(x, z) → 0..1 factor, height, ash }`):
+    // the Ashfall courtyard's burned hillside. `replace: true` uses the set's density on its own
+    // (the Grass Field: the forest meadow's radial thinning is Cinderwood's layout, not a field's).
+    const replace = !!G?.replace && typeof G.density === 'function';
+    const meadow = replace ? null : meadowDensity(this.colliders, this.forest.treeSpots, this.forest.bare, extent, this.forest.slabs);
+    const density = replace ? G.density : typeof G?.density === 'function' ? (x, z) => meadow(x, z) * G.density(x, z) : meadow;
     const hk = Number.isFinite(G?.height) ? G.height : 1;
     const height = hk === 1 ? meadowHeight : (x, z, rng) => meadowHeight(x, z, rng) * hk;
     const q = CONFIG.quality[CONFIG.quality.length - 1];

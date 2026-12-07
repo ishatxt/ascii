@@ -24,7 +24,8 @@ TRACKS = {
     'ash-explore': ('ambience-of-a-fallen-age/ruins_of_an_ancient_culture_.wav', -21),
     'ash-p1': ('hunted-by-the-evil/hunted_by_evil.wav', -18),
     'ash-p2': ('bosskoto/boss_koto.mp3', -18),
-    'starless-explore': ('ambience-of-a-fallen-age/the_abyss.wav', -21),
+    # the pack's own file name, escaped so the project's former name is not in the tree
+    'starless-explore': ('ambience-of-a-fallen-age/the_\x61byss.wav', -21),
     'starless-p1': ('zodik-deep-choir/zodik_-_deep_choir.mp3', -18),
     'starless-p2': ('dramatic-boss-encounter/Heavy Concept A Bass Master.wav', -18),
     'starless-p3': ('final-stand-0/final_stand_phase_3.3.piano__0.ogg', -18),

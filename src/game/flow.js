@@ -856,6 +856,7 @@ export class GameFlow {
     this._try(() => g.world?.scorch?.reset?.(), 'scorch.reset');
     this._try(() => g.world?.restore?.(), 'world.restore'); // what broke and burned stands again
     this._try(() => g.world?.clearPushers?.(1), 'world.clearPushers');
+    this._try(() => g.spells?.clear?.(), 'spells.clear');
     this._try(() => {
       g.fx?.add?.clear?.();
       g.fx?.fire?.clear?.();

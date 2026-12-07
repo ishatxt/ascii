@@ -18,7 +18,7 @@ const root = resolve(args.find((a, i) => !a.startsWith('--') && (jobsAt < 0 || i
 
 // integ's TIMING scenario (a grid of placements per wyrm attack) is about two thirds of that suite,
 // so it runs beside the rest of integ, in TIMING_PARTS parts: integ.mjs takes every n-th attack of
-// its own list (ABYSS_TM_SHARD), so an attack added there is covered without a change here.
+// its own list (AVADRA_TM_SHARD), so an attack added there is covered without a change here.
 const TIMING_PARTS = 3;
 const INTEG = 'tests/integration/integ.mjs';
 // The rest of integ is still the longest task, so these scenarios (the hero's model and the world:
@@ -29,9 +29,9 @@ const INTEG_2 = ['hero', 'herolife', 'herolook', 'herohand', 'heroweight', 'hero
 // [name, node args, env]. Slowest first, so the long ones start at once when there are fewer cores
 // than tasks.
 const TASKS = [
-  ['integ', [INTEG, '.', 'all'], { ABYSS_SKIP: ['timing', ...INTEG_2].join(',') }],
+  ['integ', [INTEG, '.', 'all'], { AVADRA_SKIP: ['timing', ...INTEG_2].join(',') }],
   ['integ hero + world', [INTEG, '.', INTEG_2.join(',')], {}],
-  ...Array.from({ length: TIMING_PARTS }, (_, i) => [`integ timing ${i + 1}/${TIMING_PARTS}`, [INTEG, '.', 'timing'], { ABYSS_TM_SHARD: `${i + 1}/${TIMING_PARTS}` }]),
+  ...Array.from({ length: TIMING_PARTS }, (_, i) => [`integ timing ${i + 1}/${TIMING_PARTS}`, [INTEG, '.', 'timing'], { AVADRA_TM_SHARD: `${i + 1}/${TIMING_PARTS}` }]),
   ['lord', ['tests/integration/lord.mjs', '.', 'all'], {}],
   ['duel', ['tests/integration/duel.mjs', '.', 'all'], {}],
   ['world', ['tests/integration/world.mjs', '.', 'all'], {}],
@@ -39,7 +39,7 @@ const TASKS = [
   ['changelogcheck', ['tests/changelogcheck.mjs', '.'], {}],
 ];
 // what a task must not inherit from the caller's shell: these narrow what a suite runs
-const NARROWING = ['ABYSS_SKIP', 'ABYSS_TM', 'ABYSS_TM_SHARD'];
+const NARROWING = ['AVADRA_SKIP', 'AVADRA_TM', 'AVADRA_TM_SHARD'];
 
 const asked = jobsAt >= 0 ? Number(args[jobsAt + 1]) : NaN;
 const jobs = flag('--serial') ? 1 : Math.max(1, Math.min(TASKS.length, Number.isFinite(asked) && asked > 0 ? Math.floor(asked) : availableParallelism()));

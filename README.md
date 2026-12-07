@@ -1,4 +1,4 @@
-# ABYSS — ASCII action RPG demo: *The Cinder Wyrm*
+# AVADRA — ASCII action RPG demo: *The Cinder Wyrm*
 
 A playable vertical slice of a long-term browser action RPG: a black-coat swordsman, a moonlit forest
 clearing, a ring of broken standing stones, and a sleeping wyvern curled in the bones of the last ones
@@ -8,7 +8,7 @@ stamina — see [docs/COMBAT.md](docs/COMBAT.md).
 
 ## Play it
 
-**Online:** https://gcdabyss.vercel.app
+**Online:** https://avadra.vercel.app
 
 **Offline:** open `dist/index.html` in Chrome or Edge (double-click; it's one self-contained file).
 

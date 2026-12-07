@@ -217,9 +217,9 @@ const CSS = `
   .lab-badge { min-width: 64px; min-height: 36px; padding: 0 14px; font-size: 11px; }
   .lab-head .lab-close { min-width: 36px; min-height: 36px; font-size: 18px; }
 }
-html.abyss-touch .lab-badge { min-width: 64px; min-height: 36px; padding: 0 14px; font-size: 11px; }
-html.abyss-touch .lab-head .lab-close { min-width: 36px; min-height: 36px; font-size: 18px; }
-html.abyss-touch .lab-hint { display: none; }
+html.avadra-touch .lab-badge { min-width: 64px; min-height: 36px; padding: 0 14px; font-size: 11px; }
+html.avadra-touch .lab-head .lab-close { min-width: 36px; min-height: 36px; font-size: 18px; }
+html.avadra-touch .lab-hint { display: none; }
 
 /* small screens (phones in landscape): compact panel that always fits, scrolling inside */
 @media (max-height: 560px), (max-width: 700px) {
@@ -227,11 +227,11 @@ html.abyss-touch .lab-hint { display: none; }
   .lab-sec-h { padding: 6px 8px; }
   .lab-btn { padding: 4px 4px; font-size: 10px; }
   .lab-hint { display: none; }
-  html.abyss-touch .lab-root { left: 6px; top: 86px; max-height: calc(100% - 92px); }
+  html.avadra-touch .lab-root { left: 6px; top: 86px; max-height: calc(100% - 92px); }
 }
 `;
 
-const STYLE_ID = 'abyss-lab-style';
+const STYLE_ID = 'avadra-lab-style';
 
 export function injectLabStyle() {
   if (typeof document === 'undefined') return;

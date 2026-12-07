@@ -1802,6 +1802,33 @@ function healPose(p, A) {
   p[P.flask] = smoothstep(0.0, 0.1, t) * (1 - smoothstep(0.74, 0.85, t));
 }
 
+/** Cast (spells.js): the legs keep walking, the weapon arm comes up and points at the aim, the free
+ *  hand draws a sigil beside him. The release beat is the spell's own `castAt`, so the wand's thrust
+ *  and the effect start together (the pose reads the same data the cast state fires). */
+function castPose(p, A) {
+  loco(p, A);
+  const pl = A.player;
+  const def = pl?.game?.spells?.def?.(pl.castId);
+  const t = A.t, at = fin(def?.castAt, 0.5), dur = fin(def?.castTime, 0.9);
+  const raise = smoothstep(0.03, Math.min(0.36, at * 0.9), t) * (1 - smoothstep(dur - 0.2, dur + 0.04, t));
+  const release = smoothstep(at - 0.16, at + 0.04, t) * (1 - smoothstep(at + 0.1, Math.min(dur, at + 0.38), t));
+  // the weapon hand: up before the chest, then thrust toward the aim at the release
+  to3(p, P.rH, -0.04, -0.2, 0.22, raise);
+  to3(p, P.rH, 0.04, -0.1, 0.5, release);
+  to3(p, P.rP, -0.75, -0.55, -0.25, raise);
+  dirTo(p, P.swD, 0, 0.32, 0.95, raise);
+  dirTo(p, P.swD, 0.02, 0.02, 1, release);
+  dirTo(p, P.swF, 0.15, 0.05, 1, raise);
+  // the free hand: out and up, a sigil in the air (the palm open)
+  to3(p, P.lH, 0.21, -0.16, 0.3, raise);
+  to3(p, P.lP, 0.9, -0.18, -0.35, raise);
+  to3(p, P.lD, 0.42, 0.28, 0.86, raise);
+  to3(p, P.lN, 0.5, 0.3, 0.8, raise);
+  freeLimp(p, raise * 0.85);
+  // the head tracks the aim instead of bowing
+  p[P.hdX] = lerp(p[P.hdX], 0.02, raise);
+}
+
 /** A reaction entered mid-turn (struck in the whirl) finishes the turn over a third of a second
  *  instead of snapping square in the cross-fade's few frames (ADR-083). */
 function carryYaw(p, A) {
@@ -2548,6 +2575,7 @@ const POSES = {
   roll: rollPose,
   backstep: backstepPose,
   heal: healPose,
+  cast: castPose,
   stagger: staggerPose,
   knockdown: knockdownPose,
   dead: deathPose,
@@ -2556,7 +2584,7 @@ const POSES = {
 // clips that lay him on the ground (the cloth obeys gravity there instead of wrapping the body)
 const LYING_KEYS = new Set(['knockdown', 'dead', 'deadDown']);
 // clips whose feet the foot planner holds on the ground (and whose touchdowns are footsteps)
-const WALK_KEYS = new Set(['loco', 'heal', 'block', 'charge', 'parry']);
+const WALK_KEYS = new Set(['loco', 'heal', 'cast', 'block', 'charge', 'parry']);
 
 
 // ---------------------------------------------------------------- IK

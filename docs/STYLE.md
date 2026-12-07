@@ -1,6 +1,6 @@
-# ABYSS — Visual Style Bible
+# AVADRA — Visual Style Bible
 
-ABYSS draws everything in characters. This document sets out the look and how this codebase
+AVADRA draws everything in characters. This document sets out the look and how this codebase
 produces it.
 
 ## The house style: the dragon look (read this first)
@@ -106,7 +106,7 @@ ember, a spark, dust, a chip of debris) are glyph particles, about one letter ce
 shards (2026-11-15: digits were picked); a typed lattice ground and a
 "terminal" post-process finish (2026-11-14: "scrap everything"); large bold symbols on the wyrm
 (ADR-092: "way too flashy ... too big"); carved glyphs filled to every cell on pillars and floors
-(2026-11-15); one character grid over the whole frame in the manner of the owner's gcdAtlas project
+(2026-11-15); one character grid over the whole frame in the manner of the owner's earlier whole-frame grid project
 (2026-11-15: feasible and no slower on a desktop GPU, but the fighters shrink to ~9 character rows
 and lose their poses; the owner chose the dragon look).
 
@@ -146,7 +146,7 @@ straight on the game with a dark halo.
   posture is a run of `=` growing from the middle of a row of `-`. Colour says which meter it is
   (red HP, steel guard, cyan crit, gold posture); the characters say how much.
 - **Big words are block letters** (`ui/blockText.js`): YOU DIED, the victory line, area names and
-  phase calls are built from the same six-row letterforms as the ABYSS title logo, sized to the
+  phase calls are built from the same six-row letterforms as the AVADRA title logo, sized to the
   screen and stacked word by word on a narrow one. Names that are too long for that (the boss's)
   are wide-spaced capitals in the game's monospace. There is no serif font in the HUD.
 - **No name plate** (name, level, class): it was decoration. **The minimap** is a small faint disc

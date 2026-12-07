@@ -18,6 +18,32 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-07',
+        title: 'The game is AVADRA',
+        notes: [
+          'The game has a new name: AVADRA. The title screen, the page tab and everything inside the game say it.',
+          'Settings saved under the old name are not carried over: keybinds, the Lab setup and the read marks on this list start fresh once. Nothing about how the game plays changed.',
+        ],
+      },
+      {
+        date: '2026-12-07',
+        title: 'The wizard learns five spells — and carries a wand and a staff',
+        notes: [
+          'The hero is a storm-wizard now: wide-brimmed hat, beard and a long midnight robe. He faces where he walks.',
+          'Two tools, one key apart: an ash wand and an ironwood staff. Press X to swap them.',
+          'Five spells on 1–5. 1: a protective circle that cuts damage for 8 seconds. 2: a destructive blast at the cursor that burns the grass. 3: a violet bolt. 4: Lumos, a light on the wand tip. 5: call a broom that flies in and waits beside you (it does not fly you).',
+          'Wicker dummies stand on the field to practice on. The HUD shows each spell key, its cooldown and when it is active.',
+        ],
+      },
+      {
+        date: '2026-12-04',
+        title: 'A flat grass field to build the wizard on',
+        notes: [
+          'The game opens on the Grass Field now: a flat, open meadow under the moon, grass to the fog in every direction, with the bonfire for rest and respawn and nothing else to bump into.',
+          'It is the testing ground for the wizard work that follows: open space to walk, measure and, soon, cast in. The three boss fights are still one click away on the title screen.',
+        ],
+      },
+      {
         date: '2026-11-16',
         title: 'The Ash Disciple and the Starless Lord fight harder, in arenas that break',
         notes: [

@@ -12,9 +12,9 @@
 // its damage always counts, but it is counted as one blow per STREAM_GAP s.
 //
 // Two tables: `attempt` (since the last respawn: the death screen reads it) and the stored totals
-// per level (`commit` adds the attempt to them; localStorage 'abyss.telemetry.v1').
+// per level (`commit` adds the attempt to them; localStorage 'avadra.telemetry.v1').
 
-const STORE_KEY = 'abyss.telemetry.v1';
+const STORE_KEY = 'avadra.telemetry.v1';
 const STREAM_GAP = 1.5; // s
 const fin = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const FIELDS = ['seen', 'hit', 'blocked', 'parried', 'perfectParry', 'clashed', 'dodged', 'perfectDodge', 'damage', 'kills'];

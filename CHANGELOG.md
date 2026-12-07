@@ -4,7 +4,32 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Fifty-one pieces of work since 0.4.0:
+Fifty-four pieces of work since 0.4.0:
+- **The game is AVADRA** (2026-12-07, ADR-125). *Changed:* the game is called **AVADRA** everywhere:
+  the title screen's block-letter logo, the page title, the WHAT'S NEW panel, the docs and the online
+  address. The internal names moved with it (the test environment switches, the saved-settings keys,
+  the touch and pad classes, the npm package and the repo). *Note:* settings saved under the old name
+  — keybinds, Lab state, the telemetry tallies and the WHAT'S NEW read marks — are not carried over;
+  they start fresh once. Nothing about how the game plays changed.
+- **The wizard learns five spells — and carries a wand and a staff** (2026-12-07, ADR-124). *Added:* the
+  playable hero is a storm-wizard with a wide-brimmed hat, a beard, a midnight robe and long panels,
+  and he faces where he walks. Two magical tools hang in his hand: an ash **wand** and an ironwood
+  **staff**, one key apart. Five spells are bound to 1–5: **Protective Circle** (a violet ring for 8 s
+  that cuts incoming damage 45 %), **Destructive Spell** (a targeted blast that sets the grass alight
+  and cracks the ground), **Attack Spell** (a violet bolt aimed at the cursor), **Lumos** (a light at
+  the wand tip that toggles) and **Broom Summoning** (a straw broom flies in and waits beside him).
+  Wicker practice dummies stand on the field to test the spells on. The HUD shows each spell's key,
+  cooldown and active state; the Lab can cast them. *Changed:* the field's hero is a wizard by default
+  (the older outfits remain behind `?heroLook=`).
+- **A flat grass field to build the wizard on** (2026-12-04, ADR-123). *Added:* the game now opens
+  on the Grass Field, a flat, open meadow under the same moonlit night: grass to the fog in every
+  direction, the bonfire for rest and respawn, and nothing else — no trees, stones, ruins, story or
+  boss. It is the testing ground for the wizard RPG work that follows (movement, then spells). The
+  three fights are one stage-picker click away and load exactly as before. *Changed:* the level list
+  now has four entries and the Grass Field is the default (`?level=field`, `?level=grass`); the
+  world's grass can take a set's own density map instead of the forest clearing's radial thinning
+  (`grass.replace`, world/field.js). The game runs without a boss: the flow explores, and every
+  system that reads the boss slot already tolerated an empty one.
 - **The Ash Disciple and the Starless Lord fight harder, in arenas that break** (2026-11-16, ADR-122). *Changed:* both human bosses give far fewer pauses and
   their moves flow into each other, at the same damage per hit: against a hero who only defends,
   Shen Hui gives about 78 / 92 / 99 tells a minute by phase (60 / 76 before, in two
@@ -264,7 +289,7 @@ Fifty-one pieces of work since 0.4.0:
     characters (`HP [################........] 104 / 160`), drawn straight on the game with no
     panel behind them. The piece you just lost shows pale for a moment before it drains.
   - **Big words are block letters.** YOU DIED, the victory line, area names and phase calls are
-    built from characters in the style of the ABYSS title logo, and stack word by word on a narrow
+    built from characters in the style of the AVADRA title logo, and stack word by word on a narrow
     screen. The serif font is gone from the HUD.
   - *Removed:* the name / "Lv 12" / class lines of the player frame (they were decoration).
   - **The minimap barely exists:** a small faint disc (72 px on desktop, 40 px on phones) with no
@@ -643,7 +668,7 @@ Fifty-one pieces of work since 0.4.0:
 - **`npm test` runs its suites side by side** (2026-11-15): `tests/run.mjs` starts the four
   integration suites and the two static checks as separate processes, with `integ` in five parts
   (its TIMING scenario in three), and prints each task's output whole and a summary of times. The
-  same checks run. `integ.mjs` takes a comma list of scenarios, `ABYSS_SKIP` and `ABYSS_TM_SHARD`.
+  same checks run. `integ.mjs` takes a comma list of scenarios, `AVADRA_SKIP` and `AVADRA_TM_SHARD`.
   CI cancels a PR's superseded run.
 - **The sword arc** (ADR-074): `PlayerFx.trail` draws an edge line, a faint veil and motes, gated
   by how far the blade turned in the frame (was 4–5 rows of bright strokes under `A` / `8` letters

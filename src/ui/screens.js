@@ -4,15 +4,15 @@ import { button, controlsGrid, el, fillKeyText, tellLegend, touchGrid } from './
 
 // Full-screen / panel UI: title, pause menu, help panel, victory record.
 
-// "ABYSS" in a block/box-drawing figlet face. The <pre> uses a font stack that has the box glyphs
+// "AVADRA" in a block/box-drawing figlet face. The <pre> uses a font stack that has the box glyphs
 // itself (JetBrains Mono from Google Fonts is subset without them, which would misalign columns).
 const LOGO = [
-  ' █████╗ ' + '██████╗ ' + '██╗   ██╗' + '███████╗' + '███████╗',
-  '██╔══██╗' + '██╔══██╗' + '╚██╗ ██╔╝' + '██╔════╝' + '██╔════╝',
-  '███████║' + '██████╔╝' + ' ╚████╔╝ ' + '███████╗' + '███████╗',
-  '██╔══██║' + '██╔══██╗' + '  ╚██╔╝  ' + '╚════██║' + '╚════██║',
-  '██║  ██║' + '██████╔╝' + '   ██║   ' + '███████║' + '███████║',
-  '╚═╝  ╚═╝' + '╚═════╝ ' + '   ╚═╝   ' + '╚══════╝' + '╚══════╝',
+  ' █████╗ ' + '██╗   ██╗' + ' █████╗ ' + '██████╗ ' + '██████╗ ' + ' █████╗ ',
+  '██╔══██╗' + '██║   ██║' + '██╔══██╗' + '██╔══██╗' + '██╔══██╗' + '██╔══██╗',
+  '███████║' + '██║   ██║' + '███████║' + '██║  ██║' + '██████╔╝' + '███████║',
+  '██╔══██║' + '╚██╗ ██╔╝' + '██╔══██║' + '██║  ██║' + '██╔══██╗' + '██╔══██║',
+  '██║  ██║' + ' ╚████╔╝ ' + '██║  ██║' + '██████╔╝' + '██║  ██║' + '██║  ██║',
+  '╚═╝  ╚═╝' + '  ╚═══╝  ' + '╚═╝  ╚═╝' + '╚═════╝ ' + '╚═╝  ╚═╝' + '╚═╝  ╚═╝',
 ];
 const LOGO_W = LOGO[0].length;
 const SHIMMER_HZ = 12;

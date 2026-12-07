@@ -1,13 +1,13 @@
-# gcdAbyss — instructions for Claude agents
+# AVADRA — instructions for Claude agents
 
-ABYSS is a long-term browser game: a **wuxia skill boss rush** in the vein of Phantom Blade Zero,
+AVADRA is a long-term browser game: a **wuxia skill boss rush** in the vein of Phantom Blade Zero,
 with some exploring and RPG elements and fixed rewards (techniques, weapons, abilities; ADR-059),
 rendered in its own ASCII look. Today: three levels, each its own
 page load (`?level=`): Cinderwood Hollow (the Cinder Wyrm), the Ashfall Courtyard (the Ash Disciple,
 a three-phase human duelist) and the Obsidian Throne (the Starless Lord, a four-form duelist with Void spells).
 Read this file first, every session.
 
-- Repo: https://github.com/eshin087/gcdAbyss · Live: https://gcdabyss.vercel.app (auto-deploys `main`)
+- Repo: https://github.com/eshin087/avadra · Live: https://avadra.vercel.app (auto-deploys `main`)
 - Stack: Three.js 0.180 (WebGL2), plain ES modules, no framework, esbuild only for the release bundle.
 
 ## Start-of-session checklist
@@ -27,7 +27,7 @@ npm run dev      # http://localhost:5173 (zero-dependency static server, no buil
 npm test         # headless integration sims (real game modules, mocked DOM/WebGL) + glyph check,
                  # side by side (tests/run.mjs; --serial or --jobs N after `npm test --`)
                  # (one suite: node tests/integration/lord.mjs . <scenario>, also integ.mjs / duel.mjs / world.mjs;
-                 #  `duel.mjs . pace` / `lord.mjs . pace`: the duelists' pressure meter, ABYSS_PSEEDS / ABYSS_PSECS)
+                 #  `duel.mjs . pace` / `lord.mjs . pace`: the duelists' pressure meter, AVADRA_PSEEDS / AVADRA_PSECS)
 npm run build    # single-file dist/index.html (what Vercel serves)
 npm run hero-parts  # regenerate src/entities/player/heroParts.js (needs Blender 4.2+; ADR-037)
 ```
@@ -42,7 +42,7 @@ parameter draws the owner's picks, `?looks=old` the looks before that pass, one 
 (Lab: LOOKS); the table is STYLE.md → "The look switches". In the dev server: append `?lab` to the URL (or press **F1**) for the **Lab** — trigger any boss
 ability / phase / transition, god mode, time scale, hitbox overlay. Console: `__game` (everything),
 `__tick(dt, frames)` (step the sim even when the tab is hidden), `__inspect(x, y, w, h)` (magnify).
-In Claude Code the preview config is `.claude/launch.json` (`abyss-dev`).
+In Claude Code the preview config is `.claude/launch.json` (`avadra-dev`).
 
 ## Rules
 - **Contracts first.** Cross-module APIs and event names live in `docs/ARCHITECTURE.md`. If you
@@ -94,7 +94,7 @@ In Claude Code the preview config is `.claude/launch.json` (`abyss-dev`).
   required check `test-and-build` = `npm test` + `npm run build` on an up-to-date branch; linear
   history, squash/rebase merge, branches auto-delete). Flow: branch → push → `gh pr create` → CI +
   Vercel preview deployment on the PR → squash-merge → Vercel deploys `main` to production
-  (gcdabyss.vercel.app). Never bypass the protection. The squash commit takes the PR's title and
+  (avadra.vercel.app). Never bypass the protection. The squash commit takes the PR's title and
   description, so write them as the commit message. Auto-merge is allowed on the repo; set it on a
   PR only when the owner asks.
 - **Deployment hygiene (Vercel storage):** the project keeps deployments 30 days (preview,

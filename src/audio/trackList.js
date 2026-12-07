@@ -40,7 +40,7 @@ export const SCORE = {
       ],
     },
     starless: {
-      explore: T('starless-explore', { xfade: 3 }), // Ambience of a Fallen Age: The Abyss, Umplix
+      explore: T('starless-explore', { xfade: 3 }), // Ambience of a Fallen Age, Umplix
       phases: [
         T('starless-p1', { xfade: 3 }), // Zodik - Deep Choir, Zodik
         T('starless-p2', { xfade: 1.5 }), // Dramatic Boss Encounter, cynicmusic

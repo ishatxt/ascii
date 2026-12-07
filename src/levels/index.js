@@ -1,4 +1,5 @@
 import { CONFIG } from '../core/config.js';
+import { FIELD } from './field.js';
 import { CINDERWOOD } from './cinderwood.js';
 import { ASHFALL } from './ashfall.js';
 import { STARLESS } from './starless.js';
@@ -6,17 +7,20 @@ import { createTrainingRoom, ROOM_WORLD } from '../world/trainingRoom.js';
 
 // Levels (docs/specs/ash-disciple.md §1, ARCHITECTURE.md → Levels). One level is built per page
 // load; `?level=<id>` picks it and switching level reloads the page, so nothing is ever torn down.
+// The default is the Grass Field (phase 1A: a flat testing ground with no boss); the three fights
+// are one `?level=` away.
 // A level definition:
 //   id, aliases        URL ids (`?level=ash`)
 //   name, sub          the area banner (and the title screen's picker)
 //   world              overrides merged into CONFIG.world at boot, before any module is built
 //   buildSet(U, colliders)  the static environment (world.js; createForest's shape)
-//   createBoss(game)   the boss that fills the boss slot (game.dragon === game.boss)
+//   createBoss(game)   the boss that fills the boss slot (game.dragon === game.boss); null for a
+//                      testing ground (the flow explores with no boss)
 //   text               the flow's lines: arrive[], stir, phase2, phase3, victory, fallen, restReset,
 //                      phase4, again, rise (GameFlow falls back to Cinderwood's)
 
-export const LEVELS = Object.freeze([CINDERWOOD, ASHFALL, STARLESS]);
-export const DEFAULT_LEVEL = CINDERWOOD;
+export const LEVELS = Object.freeze([FIELD, CINDERWOOD, ASHFALL, STARLESS]);
+export const DEFAULT_LEVEL = FIELD;
 
 /** The level with this id or alias (case-insensitive), or null. */
 export function getLevel(id) {

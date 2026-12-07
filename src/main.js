@@ -14,6 +14,7 @@ import { FireField } from './render/fireField.js';
 import { ShedDigits } from './render/shedDigits.js';
 import { World } from './world/world.js';
 import { Player } from './entities/player/player.js';
+import { Spellbook } from './entities/player/spells.js';
 import { LEVELS, levelFromSearch, applyLevel, levelUrl, withStage } from './levels/index.js';
 import { HERO_LOOKS, LOOK_IDS, heroLookFromSearch, heroLookUrl } from './entities/player/gear/looks.js';
 import { Hud } from './ui/hud.js';
@@ -25,6 +26,23 @@ import { Lab } from './dev/lab.js';
 
 // Boot + main loop. Builds the shared `game` context every module receives (see ARCHITECTURE.md).
 
+/** `?quality=low|medium|high` (or 0..2): the preset the page starts on; F2 cycles it at any time.
+ *  For weak machines and for a repeatable headless run (software WebGL). Unknown → the default. */
+function qualityFromSearch(search) {
+  let raw = null;
+  try {
+    raw = new URLSearchParams(search ?? '').get('quality');
+  } catch {
+    raw = null;
+  }
+  if (raw == null) return CONFIG.defaultQuality;
+  const k = String(raw).trim().toLowerCase();
+  const i = ['low', 'medium', 'high'].indexOf(k);
+  if (i >= 0) return i;
+  const n = Number(k);
+  return Number.isInteger(n) && n >= 0 && n < CONFIG.quality.length ? n : CONFIG.defaultQuality;
+}
+
 async function boot() {
   await loadFonts();
   // the level (`?level=ash`; levels/index.js): its world overrides land in CONFIG.world before any
@@ -32,7 +50,8 @@ async function boot() {
   // (`?stage=lab`: the same boss on the training room, the lab stage)
   const level = withStage(levelFromSearch(location.search), location.search);
   applyLevel(level);
-  // the hero's outfit option (`?heroLook=robe`; gear/looks.js: kept for later use, today's look is the default)
+  // the hero's look (`?heroLook=shroud`; gear/looks.js): the wizard by default, the four older
+  // outfits one parameter away
   const heroLook = heroLookFromSearch(location.search);
 
   const canvas = document.getElementById('game');
@@ -94,7 +113,7 @@ async function boot() {
     hitstopScale: 1,
     mouseGround: new THREE.Vector3(),
     state: 'title',
-    settings: { quality: CONFIG.defaultQuality, showFps: false },
+    settings: { quality: qualityFromSearch(location.search), showFps: false },
     /** Freeze-frame on impacts: time runs at `scale` for `seconds` of real time. The fighters hold
      *  the impact's pose; sparks and lights run on at CONFIG.render.fxLive of real time (fxDt). */
     hitstop(seconds, scale = 0.04) {
@@ -122,6 +141,8 @@ async function boot() {
   game.world = new World(game);
   game.audio = new AudioEngine(game);
   game.player = new Player(game);
+  // the wizard's five spells, their cooldowns, effects and the field's test targets (spells.js)
+  game.spells = new Spellbook(game, game.player);
   pipeline.setSeenThrough(game.player.object3d); // he prints through what covers him (ADR-106)
   // the boss slot (ARCHITECTURE.md → Levels): the wyrm or the level's own boss; game.boss is the same
   game.dragon = level.createBoss(game);
@@ -307,7 +328,8 @@ async function boot() {
     safe('lab', () => game.lab.update(stepDt));
     safe('flow', () => game.flow.update(dt, stepDt));
     safe('player', () => game.player.update(dt));
-    safe('dragon', () => game.dragon.update(dt));
+    safe('spells', () => game.spells.update(dt));
+    safe('dragon', () => game.dragon?.update?.(dt)); // no boss on a testing ground (the Grass Field)
     safe('world', () => game.world.update(dt));
     game.lights.update(fxDt, lightsAt ?? game.player.position);
     game.fx.alpha.update(fxDt, game.time);
@@ -406,6 +428,6 @@ boot().catch((err) => {
   console.error(err);
   const el = document.createElement('pre');
   el.style.cssText = 'position:fixed;inset:0;margin:0;padding:24px;color:#f88;background:#000;font:14px monospace;white-space:pre-wrap;z-index:99';
-  el.textContent = `ABYSS failed to start:\n\n${err?.stack || err}`;
+  el.textContent = `AVADRA failed to start:\n\n${err?.stack || err}`;
   document.body.appendChild(el);
 });

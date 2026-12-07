@@ -2,7 +2,7 @@ import { DEFENSE, GUARD, POSTURE } from '../combat/rules.js';
 import { GlyphBar, GlyphPosture } from './glyphBar.js';
 import { Banner } from './banner.js';
 import { Callouts } from './callouts.js';
-import { el, fillKeyText, flashClass, num, relabelChips, safeDt, setChipSource } from './dom.js';
+import { el, actionChip, fillKeyText, flashClass, num, relabelChips, safeDt, setChipSource } from './dom.js';
 import { CombatFeed } from './feed.js';
 import { injectHudStyle } from './hudStyle.js';
 import { LogPanel } from './logPanel.js';
@@ -188,6 +188,19 @@ export class Hud {
     this.streakEmpty = el('span', 'empty', '', sp);
     this.streakVal = el('span', 'sval', '', this.streakRow);
     this._streak = 0;
+
+    // the wizard's spells (phase 1C): key chips and each spell's state (ready / cooling / active);
+    // shown only while a wand or staff is in hand (gear/wizard.js WIZARD_TOOLS)
+    this.spellRow = el('div', 'ab-row ab-spells', null, pf);
+    el('span', 'lbl', 'SP', this.spellRow);
+    this.spellCells = [];
+    for (let i = 0; i < 5; i++) {
+      const cell = el('span', 'ab-spell', null, this.spellRow);
+      actionChip(cell, `spell${i + 1}`);
+      this.spellCells.push({ cell, mark: el('span', 'mark', '', cell), txt: null });
+    }
+    this._spellsOn = null;
+    this._spellTxt = [];
 
     const foot = el('div', 'ab-pf-foot', null, pf);
     const fl = el('span', '', null, foot);
@@ -433,6 +446,37 @@ export class Hud {
     }
     this.hpBar.update(dt);
     this.guardBar.update(dt);
+    this._updateSpells();
+  }
+
+  /** The wizard's spell strip: each key chip, the spell's mark (W D A L B), a cooldown count, and an
+   *  active mark for the ward / Lumos (phase 1C). Only while a wand / staff is in hand. */
+  _updateSpells() {
+    const p = this.game.player, sp = this.game.spells;
+    const w = p?.rig?.loadout?.weapon;
+    const on = !!sp?.order && (w === 'wizard.wand' || w === 'wizard.staff');
+    if (on !== this._spellsOn) {
+      this._spellsOn = on;
+      this.spellRow.classList.toggle('on', on);
+    }
+    if (!on) return;
+    const G = { ward: 'W', destruct: 'D', bolt: 'A', lumos: 'L', broom: 'B' };
+    const cast = p.state === 'cast' ? p.castId : null;
+    for (let i = 0; i < this.spellCells.length; i++) {
+      const id = sp.order[i];
+      if (!id) continue;
+      const c = this.spellCells[i];
+      const cd = Math.max(0, num(sp.cd?.[id], 0));
+      const active = (id === 'ward' && sp.ward?.t > 0) || (id === 'lumos' && sp.lumos?.on);
+      const txt = cd > 0 ? String(Math.ceil(cd)) : G[id] ?? '?';
+      if (txt !== c.txt) {
+        c.txt = txt;
+        c.mark.textContent = txt;
+      }
+      c.cell.classList.toggle('cd', cd > 0);
+      c.cell.classList.toggle('active', !!active);
+      c.cell.classList.toggle('casting', cast === id);
+    }
   }
 
   _updateBoss(dt) {

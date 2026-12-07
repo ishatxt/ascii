@@ -10,6 +10,7 @@ import { HeroAnimator, ROLL_SLIDE } from './anim.js';
 import { LIGHT, HEAVY, heavyAfter, SPRINT_ATK, ROLL_ATK, THRUST, CLEAVE, CHARGE, REACH, HIT_FEEL, feel, chargeStats, bandHit, SwordSweep } from './combat.js';
 import { PlayerFx, EDGE_GLINT } from './fx.js';
 import { DEFAULT_LOADOUT, swordFromUrl } from './gear/index.js';
+import { WIZARD_TOOLS } from './gear/wizard.js';
 import { CLASH, clashBurst, clashGrind, closestOnSegments } from '../../combat/clashFx.js';
 import { CUT_LOOK } from '../../combat/cutFx.js';
 import { Flurry } from './flurry.js';
@@ -154,6 +155,15 @@ const PART_UNIFORMS = ['uHeroPartInk', 'uHeroPartFill', 'uHeroPartRim'];
 
 const GHOST_PTS = 420; // points of his body an afterimage is drawn from (_sampleBody)
 
+// The wizard's five spells (spells.js SPELL_ORDER): the remappable action → the spell id.
+const SPELL_ACTIONS = [
+  ['spell1', 'ward'],
+  ['spell2', 'destruct'],
+  ['spell3', 'bolt'],
+  ['spell4', 'lumos'],
+  ['spell5', 'broom'],
+];
+
 export class Player {
   constructor(game) {
     this.game = game;
@@ -185,7 +195,7 @@ export class Player {
     this.time = 0;
     this.control = false;
     this.intent = { x: 0, z: 0, len: 0, sprint: false };
-    this.buf = { action: null, t: 0 };
+    this.buf = { action: null, t: 0, spell: null, spellT: 0 };
     // the HEAVY button's press (game time held): held past CHARGE.hold it is the charge (ADR-115; it
     // was the attack button's until the heavy button came: a light no longer waits to see if it is held)
     this.hb = { held: false, t: 0 };
@@ -228,6 +238,9 @@ export class Player {
     this.rollBack = false;
     this.rollDir = { x: 0, z: -1 };
     this.healApplied = false;
+    // the spell being cast (spells.js): its id, whether its effect has fired yet
+    this.castId = null;
+    this.castFired = false;
     this.burnT = 0;
     this.burnAcc = 0;
     this.burnGlow = 0;
@@ -433,7 +446,9 @@ export class Player {
       return RESULT.DODGED;
     }
 
-    const dmg = Math.max(0, fin(hit.damage, 0));
+    const ward = this.game.spells?.ward;
+    const wardK = ward && fin(ward.t, 0) > 0 ? 1 - clamp(fin(ward.reduce, 0), 0, 0.9) : 1;
+    const dmg = Math.max(0, fin(hit.damage, 0)) * wardK;
     const kb = clamp(fin(hit.knockback, 0), 0, 14);
     const burn = clamp(fin(hit.burn, 0), 0, 15);
     const knockdown = !!hit.knockdown;
@@ -862,6 +877,18 @@ export class Player {
     if (inp.actPressed('dodge')) this._buffer('roll');
     if (inp.actPressed('flask')) this._buffer('heal');
     if (inp.actPressed('lockOn')) this._toggleLock();
+    // the wizard's tools: swap the wand / staff, and the five spells (phase 1C; bindings.js)
+    if (inp.actPressed('swap')) this.switchWeapon();
+    for (const [action, id] of SPELL_ACTIONS) {
+      if (!inp.actPressed(action)) continue;
+      const sp = this.game.spells;
+      if (sp?.ready?.(id)) {
+        this.buf.spell = id;
+        this.buf.spellT = this.time;
+      } else {
+        sp?.fail?.(id, 'cooldown');
+      }
+    }
 
     // attack (LMB / R1 / ATTACK): a press starts a light attack at once. heavy (RMB / R2 / HEAVY): a
     // press starts the chain's heavy branch (combat.js heavyAfter); held past CHARGE.hold it is the
@@ -1021,6 +1048,9 @@ export class Player {
   _interrupt() {
     this.atk = null;
     this.buf.action = null; // inputs mashed before the hit don't fire after the flinch
+    this.buf.spell = null;
+    this.castId = null;
+    this.castFired = false;
     this.chargeK = 0;
     this.blockStunT = 0;
   }
@@ -1056,6 +1086,9 @@ export class Player {
         break;
       case 'heal':
         this._tickHeal(dt);
+        break;
+      case 'cast':
+        this._tickCast(dt);
         break;
       case 'ghostep':
         this._tickGhostep();
@@ -1103,6 +1136,14 @@ export class Player {
   /** Start whatever is buffered (or a held charge), if allowed. Returns true if a new action began.
    *  An attack press near a posture-broken wyrm's head is the plunge execution instead. */
   _tryAction(allowRoll = true, allowAttack = true, allowHeal = true) {
+    if (allowAttack && this.buf.spell) {
+      if (this.time - this.buf.spellT > TUNE.buffer) this.buf.spell = null;
+      else {
+        const id = this.buf.spell;
+        this.buf.spell = null;
+        return this._startCast(id);
+      }
+    }
     if (allowAttack && this.hb.held && this.hb.t >= CHARGE.hold) return this._startCharge();
     const a = this.buf.action;
     if (!a) return false;
@@ -1145,7 +1186,9 @@ export class Player {
     this.want.x = I.x * sp;
     this.want.z = I.z * sp;
     const moveYaw = moving ? Math.atan2(I.x, I.z) : this.yaw;
-    const target = sprint ? moveYaw : this._aimYaw(moveYaw);
+    // he faces where he walks (phase 1B, the wizard): the mouse aims attacks, not the walk. A locked
+    // target still wins, and standing still he keeps turning toward the cursor as before.
+    const target = this.lockOn ? this._aimYaw(moveYaw) : moving ? moveYaw : this._aimYaw(this.yaw);
     this.yaw = dampAngle(this.yaw, target, sprint ? 10 : TUNE.turnRate, dt);
   }
 
@@ -2766,6 +2809,61 @@ export class Player {
     if (t >= H.dur) this._toLoco(0.15);
   }
 
+  // --- cast (the wizard's spells, spells.js) ---------------------------------
+  /** Begin `id` (spells.js SPELLS): the effect fires at the spell's `castAt`, the state ends at
+   *  `castTime`. A dodge (roll) cancels it; walking keeps working at the spell's `moveScale`. */
+  _startCast(id) {
+    const sp = this.game.spells;
+    const def = sp?.def?.(id);
+    if (!def) return false;
+    if (!sp.ready(id)) {
+      sp.fail?.(id, 'cooldown');
+      return false;
+    }
+    this.atk = null;
+    this.chargeK = 0;
+    this.castId = id;
+    this.castFired = false;
+    this._emit('player:cast', { spell: id, name: def.name });
+    this._enter('cast', 'cast', 0.1);
+    return true;
+  }
+
+  _tickCast(dt) {
+    const sp = this.game.spells, id = this.castId, def = sp?.def?.(id);
+    if (!def) {
+      this._toLoco(0.12);
+      return;
+    }
+    const I = this.intent;
+    const spd = TUNE.runSpeed * clamp(fin(def.moveScale, 0.5), 0, 1);
+    this.want.x = I.x * spd;
+    this.want.z = I.z * spd;
+    this.yaw = dampAngle(this.yaw, this._aimYaw(I.len > 0.1 ? Math.atan2(I.x, I.z) : this.yaw), 10, dt);
+    if (!this.castFired && this.stateT >= fin(def.castAt, 0.3)) {
+      this.castFired = true;
+      sp.fire(id);
+    }
+    // a roll out of the cast (the buffered dodge), but no attack / flask / recast
+    if (this._tryAction(true, false, false)) return;
+    if (this.stateT >= fin(def.castTime, 0.6)) this._toLoco(0.14);
+  }
+
+  // --- wand / staff ---------------------------------------------------------
+  /** Cycle the wizard's tools (gear/wizard.js WIZARD_TOOLS). Idle / walking only: rebuilding the rig
+   *  mid-swing would restart the pose under it. */
+  switchWeapon() {
+    if (!this.alive) return false;
+    if (!['idle', 'run', 'sprint'].includes(this.state)) return false;
+    const lo = this.rig.loadout, cur = lo.weapon;
+    const i = WIZARD_TOOLS.indexOf(cur);
+    if (i < 0) return false;
+    const next = WIZARD_TOOLS[(i + 1) % WIZARD_TOOLS.length];
+    this.setLoadout({ ...lo, weapon: next });
+    this._emit('player:weapon', { weapon: next });
+    return true;
+  }
+
   // --- down / dead -------------------------------------------------------
   _tickKnockdown(dt) {
     const t = this.stateT, p = this.position;
@@ -2899,6 +2997,9 @@ export class Player {
         lambda = 10;
         break;
       case 'heal':
+        lambda = 12;
+        break;
+      case 'cast':
         lambda = 12;
         break;
       default:

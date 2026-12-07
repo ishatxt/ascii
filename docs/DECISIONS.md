@@ -34,8 +34,8 @@ Template: **Context** (why decide) · **Decision** · **Consequences**.
 - **Consequences:** `npm test` must stay green on `main`; new systems add scenarios.
 
 ## ADR-005 — Hosting: GitHub (public) + Vercel static deploy (2026-11-01)
-- **Decision:** public repo `eshin087/gcdAbyss`; Vercel project `gcdabyss` builds `npm run build`
-  and serves `dist/` at gcdabyss.vercel.app; every push to `main` deploys, PRs get previews.
+- **Decision:** public repo `eshin087/avadra`; Vercel project `avadra` builds `npm run build`
+  and serves `dist/` at avadra.vercel.app; every push to `main` deploys, PRs get previews.
 - **Consequences:** `main` must always be shippable; CI runs tests + build on every push/PR.
 
 ## ADR-006 — Protected main, PR-only changes, lean deployments (2026-11-01)
@@ -532,7 +532,7 @@ Template: **Context** (why decide) · **Decision** · **Consequences**.
 - **Decision:**
   - Tune against the integration bots: `win` (god mode, answers every tell) for fight length and
     phase timing, and the opt-in `probe` scenario (a mortal bot that answers a share of the tells,
-    `ABYSS_SKILL`; reseed with `ABYSS_SEED`) for danger, at several skills.
+    `AVADRA_SKILL`; reseed with `AVADRA_SEED`) for danger, at several skills.
   - The lead's retune: HP 4200 → 4500, the plunge's damage final (no head ×1.5), AI weights toward
     the strings and the fire attacks, the unlock stagger.
   - Record the measurements in COMBAT.md "Current numbers" whenever the balance changes.
@@ -1338,7 +1338,7 @@ Template: **Context** (why decide) · **Decision** · **Consequences**.
     zoom. A is dodge (not a tap / hold B) so a perfect dodge has no release latency.
   - Aim without a cursor: the right stick steers; idle, attacks auto-aim at the boss in range (the
     touch rule, now one shared helper `ui/aim.js`).
-  - Device in use = whichever produced the last input; `html.abyss-pad` swaps the on-screen hints
+  - Device in use = whichever produced the last input; `html.avadra-pad` swaps the on-screen hints
     (and PlayStation labels from Sony's vendor id). Menus: title any button / stage picker, pause
     menu focus with the D-pad and A, B to resume. A button held across a menu ↔ play change counts
     only after release, so closing a menu never also rolls or sprints.
@@ -2469,7 +2469,7 @@ answer (carved glyphs filled to every cell, floors too) was shown and turned dow
 the floor character and bosses ... The prod build is the perfect ascii look im aiming for. Apply
 this design to all the background objects as well." Asked, the owner confirmed the small-digit wyrm
 as the reference and kept the trees as they are. A whole-frame character grid in the manner of the
-owner's gcdAtlas project was then prototyped at their request, previewed and measured; they chose
+owner's earlier whole-frame grid project was then prototyped at their request, previewed and measured; they chose
 "dragon look and update any md file to ensure all future background and characters are following
 the same art design".
 
@@ -2495,7 +2495,7 @@ are the only thing on screen, the edge is characters. Reusing its pass gives obj
 size, sets and outline for free, and one place to tune.
 
 **Rejected.** Filling the carved lattice (still a second glyph style beside the wyrm; turned down).
-A whole-frame grid like gcdAtlas (feasible; measured about equal to the live game on a desktop GPU;
+A whole-frame grid like that earlier project (feasible; measured about equal to the live game on a desktop GPU;
 the fighters shrink to ~9 character rows, and it would replace the wyrm, hero and floors the owner
 wanted kept). The wyrm's 16 extra samples per cell for props (a prop's source is smooth: the 4 that
 find the cell are enough).
@@ -3179,7 +3179,7 @@ ADR-092).
   as data (`ui/changelog.js` `RELEASES`, newest first; the work since the last release is the
   versionless LATEST release), a panel (`ui/changelogPanel.js`) opened from a corner button on the
   title screen and an item in the pause menu, each with a count of the entries this browser has not
-  read (localStorage `abyss.whatsnew.seen`, the ids read; on a first visit only the newest day's
+  read (localStorage `avadra.whatsnew.seen`, the ids read; on a first visit only the newest day's
   entries are new). Closing the panel marks everything read. Entries are short, player-facing
   rewrites of CHANGELOG.md's headlines; `tests/changelogcheck.mjs` (in `npm test`) fails when a
   headline in CHANGELOG.md → [Unreleased] has no entry with the same title, or when `GAME_VERSION`
@@ -3223,7 +3223,7 @@ ADR-092).
   grim and horror pieces and measured for darkness (spectral centroid), density and dynamics.
   The picks: Cinderwood Creepy Forest (F) / Dark Intro / Inside the Overlords Domain / Ancient
   Grudge; Ashfall Ruins of an Ancient Culture / Hunted by the Evil / Boss_Koto; the Obsidian Throne
-  The Abyss / Zodik Deep Choir / Dramatic Boss Encounter / Final Stand (phase 3) / Fall of
+  Zodik Deep Choir / Dramatic Boss Encounter / Final Stand (phase 3) / Fall of
   Nightmares; Victory Fanfare Short; Death of a Ninja. The engine picks the track from the mode and
   the boss's phase (`_bossPhase`), so flow keeps calling `setMusic('boss' | 'boss2')` and every
   phase event crossfades to its track. Tracks are loudness-normalised (fights -18 LUFS, exploring
@@ -3453,6 +3453,101 @@ ADR-092).
   its own sound. With zoom b the trees' letters step as well, and far stone prints denser. The wall
   after a fight is damaged over 37 - 57 % of its front rows in one to three long stretches, not the
   four separate ones aimed for.
+
+## ADR-123 — The Grass Field: a flat, bossless meadow as the default level (2026-12-04)
+- **Context:** the project starts its move from a wuxia boss rush to a desktop-browser wizard RPG
+  (phase 1A). The first step is a place to stand: a simple, flat, walkable grass test scene, with no
+  wizard, weapons or spells yet, and without losing the ASCII renderer, the camera, the combat
+  systems or the three existing levels. The active scene today is Cinderwood Hollow: a forest
+  clearing ringed by trees, stones, a nest and the sleeping wyrm, with the meadow's density baked to
+  that clearing's layout (`world/grass.js` `meadowDensity`: dense inside 29 m, thinning to nothing by
+  74 m) and the flow wired to a boss slot (`game.dragon`).
+- **Decision:**
+  1. **A fourth level, the Grass Field** (`src/levels/field.js`, `src/world/field.js`), is the
+     DEFAULT_LEVEL. The three fights stay in `LEVELS` and load by `?level=` exactly as before; the
+     title screen's stage picker lists all four.
+  2. **Nothing new is drawn.** The set is the shared carved-glyph ground (world/ground.js), the shared
+     instanced grass (world/grass.js) and one prop, the bonfire (forest.js `buildBonfire`, the prop art
+     path). No new glyphs, materials, shaders or effects: the look is the existing night.
+  3. **The set brings its own grass density** (`grass: { replace: true, density }`): a new optional
+     flag in world.js. Without it the forest's radial meadow is the only density, which is
+     Cinderwood's layout and leaves a visible edge in an open field. `replace` skips the meadow and
+     uses the set's map (full to 62 m, eased out by 72 m, under the fog at 76 m; a trodden ring at the
+     bonfire).
+  4. **No boss.** `createBoss: () => null`. The flow already guards the boss slot in explore
+     (`if (d)`), the HUD, camera, audio, aim and Lab all read it with `?.`; the one unguarded call was
+     `game.dragon.update(dt)` in main.js, now `game.dragon?.update?.(dt)`. The field's `dragonSleep`
+     is only the title camera's framing point.
+  5. **The sky is the renderer's fog colour** (no skybox exists): the set's `sky` block sets a deep
+     blue night, a stronger moon and a further fog (38–76 m) so the meadow reads as open. The set's
+     `ambience` is deliberately empty: no canopy for leaves, no forest edge for mist or fireflies;
+     the bonfire's flames and embers still run.
+- **Consequences:** the default page load is the testing ground; the fight levels are unchanged.
+  Content work for the wizard (a caster kit, mobs, spells) starts from a known-flat, empty stage.
+  The field's bounds are a circle (`playerBound` 58) like every arena: open-world colliders are a
+  later milestone, not this one.
+
+## ADR-124 — The wizard, his wand and staff, and five spells; test targets owned by the spell system (2026-12-07)
+- **Context:** phases 1B / 1C of the wizard RPG: the playable character becomes an animated wizard
+  on the flat field, then gets a caster kit (a wand, a switchable staff and five working spells) so
+  movement, casting, cooldowns and effects can be felt before phase 2 adds progression. The game
+  already owns a glyph renderer, a gear-slot rig, a player state machine, a procedural animator, the
+  fire field, glyph particles, `LightPool`, the destruction API and the prop art path. The wizard
+  must use those, not grow a second rendering or animation path.
+- **Decision:**
+  1. **The wizard is gear** (`gear/wizard.js`): hat, robe, sleeves and skirt are ordinary items on
+     the existing slots; `WIZARD_LOADOUT` is the default look. `player.js` turns him to face his
+     walk while moving (lock-on and standing aim unchanged).
+  2. **The wand and staff are weapon-slot items on the sword joint** — the same `+Z` space, hand
+     pose and ground clamp the longsword uses. They are distinct sculpts but share every joint and
+     animation; `player.switchWeapon()` cycles `WIZARD_TOOLS` by rebuilding the loadout out of
+     combat. No second weapon rig.
+  3. **One cast state, data-driven spells** (`player.js` state `cast`, `spells.js` `SPELLS`). The
+     state moves at the spell's `moveScale`, aims with the existing yaw easing, fires the effect at
+     the spell's `castAt`, ends at `castTime`, and a dodge may cancel it. `anim.js castPose` reads
+     the same data, so the wand's thrust and the effect share one beat. Spells live on 1–5; the
+     swap on X.
+  4. **Everything visible follows the house style.** The wicker targets and the broom are carved
+     prop art (`FLAG.ART_PROP` / `createPropArtMaterial`); rings, blasts and bolts are heat in
+     `game.fx.fire`; sparks and motes are glyph particles. No new glyph style, letter size or
+     shaded mesh.
+  5. **The test targets belong to the spell system**, not to the level's `breakables`: three wicker
+     dummies spawned only on the field's `explore` state, damaged by spells, sinking and respawning,
+     removed by `spells.clear()` (also called on flow resets). This keeps every fight's world data
+     and destruction budgets untouched; when regular enemies arrive they get a real actor contract.
+  6. **The ward is a player-read state**, not a buff system: `SPELLS.ward` sets
+     `game.spells.ward`, and `_takeHit` multiplies incoming damage by `1 - reduce`. No status
+     framework is introduced for one spell.
+- **Consequences:** the five spells and the tools are all keyboard-remappable; the HUD's `SP` strip
+  appears only while a wand / staff is held, so the boss-fight HUD is unchanged. The broom is a
+  summon that waits, not a mount; flight and RPG progression stay in phase 2. Spell audio is still
+  the game's existing generic sounds, and the spells have no pad bindings yet (documented as open
+  issues).
+
+## ADR-125 — The game is AVADRA: a full rename (2026-12-07)
+- **Context:** the owner asked for the game to be named AVADRA, with no trace of its former name — or
+  of the prefix it shared with the old package and addresses — left in the tree. The old name
+  reached further than the title: the page title and the block-letter logo, the docs, the test
+  suites, the npm package and repository, the deployed addresses, and a set of internal identifiers
+  (environment switches, saved-settings keys, DOM classes and style ids).
+- **Decision:** rename the game and every identifier derived from it.
+  - Player-facing: **AVADRA** on the title screen, the page title, the WHAT'S NEW panel, the README,
+    the docs and the changelog. The block-letter logo keeps its six-row letterforms.
+  - Tooling: every test environment switch now uses the `AVADRA_*` prefix (`AVADRA_SEED`,
+    `AVADRA_SKIP`, `AVADRA_TM`, `AVADRA_PSEEDS`, ...).
+  - Saved state: the stored namespaces now use the `avadra.` prefix (telemetry, bindings, Lab,
+    WHAT'S NEW seen ids, touch pad size). There is no migration: keys under any other prefix are
+    ignored.
+  - DOM/CSS: the root classes are `html.avadra-pad` and `html.avadra-touch`; the Lab and training
+    style ids follow.
+  - Distribution: the npm package, repository and homepage move to `avadra` /
+    `github.com/eshin087/avadra` / `avadra.vercel.app`. Renaming the GitHub repo and the Vercel
+    project is the owner's step; the tree already names the new ones.
+- **Consequences:** a returning player loses local settings, keybinds, Lab state, telemetry and
+  read marks once (pre-release: acceptable). Tests that exercise the pad class or the saved keys
+  follow the new names. No gameplay number changed. Third-party music credits keep the pack's real
+  name; the source file name in the rebuild script is written escaped so the old project string does
+  not appear in the tree.
 
 ## ADR-122 — The duelists' second pass: a director, links and a fairness guard; Shen Hui's third phase; the Lord's spells inside his strings; two arenas that break (2026-11-16)
 - **Context:** the owner's request was made for all boss fights and the wyrm went first (ADR-119):

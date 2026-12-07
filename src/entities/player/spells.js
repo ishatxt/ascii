@@ -1,0 +1,572 @@
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clamp, damp, lerp, smoothstep, TAU } from '../../core/math.js';
+import { createPropArtMaterial } from '../../render/materials.js';
+import { markCaster } from '../../render/pipeline.js';
+import { carve } from '../../world/forest.js';
+import { BLOW } from '../../world/breakTuning.js';
+
+// The wizard's spells (phase 1C). Five spells, one shared cast pipeline:
+//
+//   1 ward      Protective Circle  a violet ring round the hero for 8 s: blows cost 45 % less
+//   2 destruct  Destructive Spell  a targeted blast at the aim point (22 m): fire, shards, a test target
+//   3 bolt      Attack Spell       a violet bolt thrown along the aim, colliding with the test targets
+//   4 lumos     Lumos              toggles a light at the crystal and lights the grass round him
+//   5 broom     Broom Summoning    calls a broom: it flies in from the field and stops beside him
+//
+// The cast itself lives in player.js (state 'cast', anim.js castPose): this module owns the data,
+// the cooldowns, the effects and the field's temporary test targets. Everything visible is drawn
+// through the house style: heat in the fire field (render/fireField.js) for the rings, the blast
+// and the bolts, glyph particles for sparks and motes, and prop art (FLAG.ART_PROP) for the wicker
+// targets and the broom. No meshes for fire, no plain shaded props.
+//
+// Events (docs/ARCHITECTURE.md): player:cast {spell, name}, player:spell {spell, name},
+// player:spellFail {spell, reason}, player:spellHit {spell, damage, x, z, dead},
+// player:ward {on, duration}, player:weapon {weapon}, player:broom {state}.
+
+export const SPELLS = Object.freeze({
+  ward: {
+    id: 'ward', name: 'Protective Circle', castTime: 0.85, castAt: 0.5, cooldown: 16,
+    duration: 8, reduce: 0.45, moveScale: 0.55,
+  },
+  destruct: {
+    id: 'destruct', name: 'Destructive Spell', castTime: 1.15, castAt: 0.75, cooldown: 7,
+    range: 22, radius: 3.4, damage: 55, moveScale: 0.45,
+  },
+  bolt: {
+    id: 'bolt', name: 'Attack Spell', castTime: 0.5, castAt: 0.3, cooldown: 1.2,
+    speed: 26, range: 30, damage: 16, radius: 0.85, moveScale: 0.6,
+  },
+  lumos: { id: 'lumos', name: 'Lumos', castTime: 0.45, castAt: 0.22, cooldown: 1, moveScale: 0.7 },
+  broom: { id: 'broom', name: 'Broom Summoning', castTime: 1.2, castAt: 0.6, cooldown: 18, moveScale: 0.45 },
+});
+export const SPELL_ORDER = Object.freeze(['ward', 'destruct', 'bolt', 'lumos', 'broom']);
+
+// cosmetic noise from this module's own stream (the seeded sims replay the AI's Math.random)
+let seed = 0x7f4a1c33;
+const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+const rr = (a, b) => a + (b - a) * rnd();
+
+const WOOD = [0.15, 0.1, 0.065];
+const STRAW = [0.44, 0.31, 0.12];
+const STONE = [0.19, 0.2, 0.23];
+const RED = [0.52, 0.06, 0.045];
+const SILVER = [0.55, 0.57, 0.64];
+const TARGET_SHED = { ink: [0.32, 0.23, 0.12], rim: [0.86, 0.62, 0.3], ember: [1.3, 0.65, 0.22], embers: 0.3, rims: 0.7 };
+
+const _v = new THREE.Vector3();
+const _q = new THREE.Quaternion();
+
+/** The temporary test targets: a wicker man on a post, drawn as prop art (FLAG.ART_PROP). Built once
+ *  and cloned per dummy. */
+function dummyGeometry() {
+  const parts = [];
+  const add = (g, col, ao = 0.9) => {
+    parts.push(carve(g, { col, ao, edge: 0.32 }));
+  };
+  add(new THREE.CylinderGeometry(0.4, 0.46, 0.12, 8).translate(0, 0.06, 0), STONE, 0.75);
+  add(new THREE.CylinderGeometry(0.055, 0.07, 1.12, 6).translate(0, 0.66, 0), WOOD, 0.85);
+  add(new THREE.BoxGeometry(0.96, 0.08, 0.08).translate(0, 1.2, 0), WOOD, 0.95);
+  add(new THREE.SphereGeometry(1, 8, 6).scale(0.33, 0.43, 0.23).translate(0, 1.1, 0), STRAW, 0.95);
+  add(new THREE.SphereGeometry(0.17, 8, 6).translate(0, 1.63, 0), STRAW, 1);
+  add(new THREE.TorusGeometry(0.17, 0.028, 4, 12).translate(0, 1.1, 0.225), RED, 1);
+  add(new THREE.TorusGeometry(0.09, 0.022, 4, 10).translate(0, 1.1, 0.235), STRAW, 1);
+  return mergeGeometries(parts);
+}
+
+/** The summoned broom: a straw besom on an ironwood handle, prop art like the dummies. */
+function broomGeometry() {
+  const parts = [];
+  const add = (g, col, ao = 0.9) => {
+    parts.push(carve(g, { col, ao, edge: 0.38 }));
+  };
+  add(new THREE.CylinderGeometry(0.024, 0.03, 1.16, 6).translate(0, 0.75, 0), WOOD, 0.95);
+  add(new THREE.CylinderGeometry(0.035, 0.19, 0.42, 9).translate(0, 0.21, 0), STRAW, 0.9);
+  add(new THREE.TorusGeometry(0.04, 0.012, 4, 8).rotateX(Math.PI / 2).translate(0, 0.43, 0), SILVER, 1);
+  add(new THREE.CylinderGeometry(0.018, 0.018, 0.05, 6).translate(0, 1.34, 0), SILVER, 1);
+  return mergeGeometries(parts);
+}
+
+export class Spellbook {
+  constructor(game, player) {
+    this.game = game;
+    this.player = player;
+    this.order = SPELL_ORDER;
+    this.cd = Object.fromEntries(SPELL_ORDER.map((id) => [id, 0]));
+    this.pending = null;
+    this.pendingT = -Infinity;
+    // the protective circle (player._takeHit reads this) and Lumos's light
+    this.ward = { t: 0, max: 1, reduce: 0 };
+    this.lumos = { on: false, light: null };
+    this.projectiles = [];
+    this.targets = [];
+    this.broom = null;
+    this.ringT = 0;
+    this.tipT = 0;
+    this.spawned = false;
+    this.time = 0;
+    this._aim = { x: 0, z: 0 };
+    this.group = new THREE.Group();
+    this.group.name = 'spells';
+    game.scene?.add(this.group);
+    this._mat = null;
+    this._dummyGeo = null;
+    this._broomGeo = null;
+  }
+
+  _emit(name, data) {
+    this.game.events?.emit?.(name, data);
+  }
+
+  /** The spell's data (spells.js SPELLS), or null. */
+  def(id) {
+    return SPELLS[id] ?? null;
+  }
+
+  /** The spell could not start (the HUD / audio may answer). */
+  fail(id, reason = 'cooldown') {
+    this._emit('player:spellFail', { spell: id, reason });
+    return false;
+  }
+
+  _propMat() {
+    if (!this._mat) this._mat = createPropArtMaterial(this.game.U, { fadeNearPlayer: true });
+    return this._mat;
+  }
+
+  /** The crystal's world position (the bolt's and Lumos's origin). */
+  tip(out = _v) {
+    const g = this.player.rig?.gem;
+    if (g?.getWorldPosition) return g.getWorldPosition(out);
+    const p = this.player.position;
+    out.set(p.x + Math.sin(this.player.yaw) * 0.5, 1.2, p.z + Math.cos(this.player.yaw) * 0.5);
+    return out;
+  }
+
+  ready(id) {
+    return !!SPELLS[id] && this.cd[id] <= 0;
+  }
+
+  /** Ask for a spell (input): the cast state starts on the next tick if it is ready. */
+  request(id) {
+    if (!SPELLS[id]) return false;
+    if (this.cd[id] > 0) {
+      this._emit('player:spellFail', { spell: id, reason: 'cooldown' });
+      return false;
+    }
+    this.pending = id;
+    this.pendingT = this.game.time ?? this.time;
+    return true;
+  }
+
+  takeRequest() {
+    const id = this.pending;
+    this.pending = null;
+    return id;
+  }
+
+  /** The cast's effect, at the pose's release (player._tickCast). */
+  fire(id) {
+    const def = SPELLS[id];
+    if (!def) return false;
+    if (this.cd[id] > 0) return false;
+    this.cd[id] = def.cooldown;
+    this._emit('player:spell', { spell: id, name: def.name });
+    switch (id) {
+      case 'ward': this._ward(); break;
+      case 'destruct': this._destruct(); break;
+      case 'bolt': this._bolt(); break;
+      case 'lumos': this._lumos(); break;
+      case 'broom': this._summonBroom(); break;
+      default: break;
+    }
+    return true;
+  }
+
+  // ------------------------------------------------------------------ the spells
+  _ward() {
+    const p = this.player.position, def = SPELLS.ward;
+    this.ward.t = def.duration;
+    this.ward.max = def.duration;
+    this.ward.reduce = def.reduce;
+    this.ringT = 0;
+    this._emit('player:ward', { on: true, duration: def.duration });
+    this._ring(p.x, p.z, 1.15, 'void', 1.15, 34);
+    this._light(p.x, 0.7, p.z, [0.55, 0.72, 1.3], 2.6, 8, 0.7);
+    this._spark(p.x, 1.1, p.z, 10, [1.4, 1.7, 2.6]);
+  }
+
+  _destruct() {
+    const def = SPELLS.destruct, p = this.player.position;
+    const a = this._aimPoint(def.range), x = a.x, z = a.z;
+    let hit = 0;
+    for (const T of this.targets) {
+      if (T.dead) continue;
+      const d = Math.hypot(T.x - x, T.z - z);
+      if (d > def.radius) continue;
+      const fall = 1 - 0.45 * clamp(d / def.radius, 0, 1);
+      this._damage(T, def.damage * fall, x, z, 'destruct');
+      hit++;
+    }
+    // the world answers: grass catches, wood breaks, the floor cracks
+    this.game.world?.impact?.(x, z, def.radius, 1.5, { kind: BLOW.BLAST, by: 'player', fire: 0.8 });
+    this.game.world?.ignite?.(x, z, def.radius * 0.8, 0.8);
+    this._blast(x, z, def.radius);
+    this.game.shake?.(0.45);
+    this.game.punch?.(3.2);
+    this._light(x, 1.4, z, [1.6, 0.55, 0.12], 5.5, 12, 0.8);
+    if (!hit) this._spark(x, 1.2, z, 14, [1.9, 0.9, 0.3]);
+  }
+
+  _bolt() {
+    const def = SPELLS.bolt, p = this.player.position;
+    const t = this.tip(new THREE.Vector3());
+    let dx = Math.sin(this.player.yaw), dz = Math.cos(this.player.yaw);
+    // the cursor's ground point is the aim (the cast's yaw eases toward it, so at the release the
+    // wand may still be a frame behind: the bolt itself flies at the point)
+    const mx = this.game.mouseGround?.x, mz = this.game.mouseGround?.z;
+    if (Number.isFinite(mx + mz)) {
+      const l = Math.hypot(mx - p.x, mz - p.z);
+      if (l > 0.5) {
+        dx = (mx - p.x) / l;
+        dz = (mz - p.z) / l;
+      }
+    }
+    this.projectiles.push({
+      x: t.x + dx * 0.25, y: Math.max(0.9, t.y), z: t.z + dz * 0.25,
+      vx: dx * def.speed, vz: dz * def.speed, life: def.range / def.speed, dist: 0, trail: 0,
+    });
+    this._spark(t.x, t.y, t.z, 6, [1.2, 1.5, 2.6]);
+    this._light(t.x, t.y, t.z, [0.6, 0.7, 1.5], 1.6, 5, 0.25);
+  }
+
+  _lumos() {
+    const L = this.lumos, t = this.tip(new THREE.Vector3());
+    if (L.on) {
+      L.on = false;
+      L.light?.kill?.();
+      L.light = null;
+      this._emit('player:lumos', { on: false });
+      this._spark(t.x, t.y, t.z, 5, [0.9, 1.1, 1.8]);
+      return;
+    }
+    L.on = true;
+    L.light = this.game.lights?.add?.({ x: t.x, y: t.y, z: t.z, color: [0.72, 0.82, 1.15], intensity: 2.4, radius: 9, life: Infinity, fade: 0.35, flicker: 0.12 }) ?? null;
+    this._emit('player:lumos', { on: true });
+    this._ring(t.x, t.z, 0.5, 'steel', 0.7, 16);
+    this._spark(t.x, t.y, t.z, 8, [1.5, 1.8, 2.6]);
+  }
+
+  _summonBroom() {
+    const p = this.player.position;
+    if (this.broom) this._clearBroom(false);
+    const side = this.player.yaw + Math.PI / 2;
+    const to = { x: p.x + Math.sin(side) * 1.35, z: p.z + Math.cos(side) * 1.35 };
+    const from = { x: p.x + Math.sin(side + 0.9) * 13, z: p.z + Math.cos(side + 0.9) * 13, y: 5.5 };
+    const group = new THREE.Group();
+    if (!this._broomGeo) this._broomGeo = broomGeometry();
+    const mesh = new THREE.Mesh(this._broomGeo, this._propMat());
+    group.add(mesh);
+    group.rotation.order = 'YXZ';
+    this.group.add(group);
+    markCaster(group);
+    this.broom = { group, from, to, t: 0, dur: 1.5, yaw: Math.atan2(to.x - from.x, to.z - from.z), arrived: false, bob: rr(0, TAU) };
+    this._emit('player:broom', { state: 'called' });
+  }
+
+  _clearBroom(remove = true) {
+    const b = this.broom;
+    if (!b) return;
+    if (remove) this.group.remove(b.group);
+    this.broom = null;
+  }
+
+  // ------------------------------------------------------------------ the field's test targets
+  /** Spawn the three wicker targets on the meadow (the destructive spell's and the bolt's test). */
+  spawnTargets() {
+    if (this.targets.length) return this.targets.length;
+    if (!this._dummyGeo) this._dummyGeo = dummyGeometry();
+    for (const [x, z] of [[5.5, 6], [-6.5, 2], [9, -7]]) this._addTarget(x, z);
+    return this.targets.length;
+  }
+
+  _addTarget(x, z) {
+    const group = new THREE.Group();
+    group.position.set(x, 0, z);
+    const mesh = new THREE.Mesh(this._dummyGeo, this._propMat());
+    group.add(mesh);
+    markCaster(group);
+    this.group.add(group);
+    this.targets.push({ group, mesh, x, z, yaw: Math.atan2(-x, -z), hp: 70, maxHp: 70, dead: false, deadT: 0, respawn: 0, hitT: 0, lean: 0, leanV: 0 });
+  }
+
+  /** Damage one target; the spell's own hit. */
+  _damage(T, amount, x, z, spell) {
+    if (!T || T.dead || !(amount > 0)) return;
+    T.hp -= amount;
+    T.hitT = 0.22;
+    T.leanV += 2.4 + amount * 0.03;
+    const dx = Math.sin(T.yaw + Math.PI), dz = Math.cos(T.yaw + Math.PI);
+    this.game.fx?.shed?.burst?.(x, 1.15, z, dx, dz, 10, TARGET_SHED);
+    this._spark(x, 1.15, z, 7, [1.6, 1.1, 0.5]);
+    this._light(x, 1.2, z, [1.5, 0.7, 0.3], 1.8, 4, 0.25);
+    const dead = T.hp <= 0;
+    this._emit('player:spellHit', { spell, damage: Math.round(amount), x, z, dead });
+    if (dead) {
+      T.dead = true;
+      T.deadT = 0;
+      T.respawn = 6;
+      this.game.fx?.shed?.burst?.(T.x, 1.3, T.z, 0, 1, 28, TARGET_SHED);
+      this._spark(T.x, 1.3, T.z, 16, [1.7, 1.2, 0.55]);
+      this._light(T.x, 1.3, T.z, [1.8, 0.75, 0.3], 2.4, 6, 0.5);
+    }
+  }
+
+  // ------------------------------------------------------------------ per frame
+  update(dt) {
+    dt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    this.time += dt;
+    for (const id of SPELL_ORDER) if (this.cd[id] > 0) this.cd[id] = Math.max(0, this.cd[id] - dt);
+    if (this.pending && this.time - this.pendingT > 0.45) this.pending = null;
+
+    // the protective circle: its timer, the ring that follows him, and the ring's fade
+    if (this.ward.t > 0) {
+      this.ward.t = Math.max(0, this.ward.t - dt);
+      const p = this.player.position;
+      this.ringT -= dt;
+      if (this.ringT <= 0 && this.player.alive !== false) {
+        this.ringT = 0.1;
+        this._ring(p.x, p.z, 1.55, 'void', 0.42, 22);
+      }
+      if (this.ward.t <= 0) {
+        this.ward.reduce = 0;
+        this._emit('player:ward', { on: false, duration: 0 });
+      }
+    }
+
+    // Lumos: the light rides the crystal, and a faint glint gathers on it
+    if (this.lumos.on) {
+      const t = this.tip(new THREE.Vector3());
+      const L = this.lumos.light;
+      if (L) {
+        L.x = t.x; L.y = t.y; L.z = t.z;
+      }
+      this.tipT -= dt;
+      if (this.tipT <= 0) {
+        this.tipT = 0.09;
+        this.game.fx?.fire?.spawn?.({ x: t.x, y: t.y, z: t.z, vx: rr(-0.15, 0.15), vy: rr(0.05, 0.35), vz: rr(-0.15, 0.15), life: 0.28, size: 0.22, sizeEnd: 0.06, heat: 0.9, heatEnd: 0.1, kind: 'steel', drag: 1.5 });
+        if (rnd() < 0.3) this._mote(t.x, t.y, t.z, [1.2, 1.4, 2.0]);
+      }
+    }
+
+    // the field's test targets: appear once the meadow is being played
+    if (!this.spawned && this.game.level?.id === 'field' && this.game.state !== 'title' && this.game.state !== 'bossIntro') {
+      this.spawned = true;
+      this.spawnTargets();
+    }
+    this._updateTargets(dt);
+    this._updateProjectiles(dt);
+    this._updateBroom(dt);
+  }
+
+  _updateTargets(dt) {
+    for (const T of this.targets) {
+      T.hitT = Math.max(0, T.hitT - dt);
+      if (T.dead) {
+        T.deadT += dt;
+        const k = smoothstep(0, 0.7, T.deadT);
+        T.group.scale.setScalar(Math.max(0.02, 1 - k));
+        T.group.position.y = -0.55 * k;
+        T.group.rotation.z = 0.55 * k;
+        if (T.deadT > 0.9) T.group.visible = false;
+        T.respawn -= dt;
+        if (T.respawn <= 0) {
+          T.dead = false;
+          T.deadT = 0;
+          T.hp = T.maxHp;
+          T.lean = T.leanV = 0;
+          T.group.visible = true;
+          T.group.scale.setScalar(1);
+          T.group.position.y = 0;
+          T.group.rotation.z = 0;
+          this._ring(T.x, T.z, 0.7, 'steel', 0.8, 18);
+          this._light(T.x, 0.9, T.z, [0.8, 0.9, 1.2], 1.4, 4, 0.4);
+        }
+        continue;
+      }
+      // the blow rocks him and he springs back
+      T.leanV += (-T.lean * 34 - T.leanV * 7) * dt;
+      T.lean = clamp(T.lean + T.leanV * dt, -0.5, 0.7);
+      if (!Number.isFinite(T.lean + T.leanV)) T.lean = T.leanV = 0;
+      T.group.rotation.x = -T.lean * 0.22;
+      T.group.rotation.z = T.lean * 0.1;
+      T.group.rotation.y = T.yaw + T.lean * 0.12;
+    }
+  }
+
+  _updateProjectiles(dt) {
+    const def = SPELLS.bolt;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const b = this.projectiles[i];
+      const sx = b.x, sz = b.z;
+      b.x += b.vx * dt;
+      b.z += b.vz * dt;
+      b.life -= dt;
+      b.dist += Math.hypot(b.x - sx, b.z - sz);
+      b.trail -= dt;
+      if (b.trail <= 0) {
+        b.trail = 0.018;
+        this.game.fx?.fire?.spawn?.({ x: b.x, y: b.y, z: b.z, vx: b.vx * 0.03, vy: rr(-0.1, 0.25), vz: b.vz * 0.03, life: 0.24, size: 0.5, sizeEnd: 0.12, heat: 1.45, heatEnd: 0.12, kind: 'void', drag: 1.4 });
+        if (rnd() < 0.35) this._mote(b.x, b.y, b.z, [1.1, 1.3, 2.2]);
+      }
+      let hit = null;
+      for (const T of this.targets) {
+        if (T.dead) continue;
+        if (Math.hypot(T.x - b.x, T.z - b.z) <= def.radius) { hit = T; break; }
+      }
+      if (hit) {
+        this._damage(hit, def.damage, b.x, b.z, 'bolt');
+        this._spark(b.x, b.y, b.z, 12, [1.4, 1.1, 2.4]);
+        this.game.shake?.(0.1);
+      }
+      if (hit || b.life <= 0 || b.dist > def.range) {
+        if (!hit) this._spark(b.x, b.y, b.z, 7, [1.2, 1.1, 2.0]);
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  _updateBroom(dt) {
+    const b = this.broom;
+    if (!b) return;
+    if (!b.arrived) {
+      b.t = Math.min(1, b.t + dt / b.dur);
+      const u = b.t * b.t * (3 - 2 * b.t);
+      const x = lerp(b.from.x, b.to.x, u);
+      const z = lerp(b.from.z, b.to.z, u);
+      const y = lerp(b.from.y, 0.35, u) + Math.sin(u * Math.PI) * 3.2;
+      b.group.position.set(x, y, z);
+      // it flies handle-first, level, and levels out as it comes in
+      b.group.rotation.y = b.yaw;
+      b.group.rotation.x = Math.PI / 2 * (1 - smoothstep(0.72, 1, b.t));
+      b.group.rotation.z = Math.sin(u * Math.PI) * 0.25;
+      if (rnd() < 0.35) this._mote(x, y, z, [1.0, 1.2, 1.7]);
+      if (b.t >= 1) {
+        b.arrived = true;
+        b.bob = 0;
+        this._emit('player:broom', { state: 'arrived' });
+        this._ring(b.to.x, b.to.z, 0.55, 'steel', 0.8, 18);
+        this._light(b.to.x, 0.8, b.to.z, [0.7, 0.8, 1.1], 1.6, 4.5, 0.45);
+        this.game.fx?.shed?.burst?.(b.to.x, 1.0, b.to.z, 0, 1, 6, TARGET_SHED);
+      }
+      return;
+    }
+    // it waits beside him, leaning a little, bobbing on its own
+    b.bob += dt;
+    const p = this.player.position;
+    const side = this.player.yaw + Math.PI / 2;
+    const tx = p.x + Math.sin(side) * 1.35, tz = p.z + Math.cos(side) * 1.35;
+    b.to.x = damp(b.to.x, tx, 4, dt);
+    b.to.z = damp(b.to.z, tz, 4, dt);
+    b.group.position.set(b.to.x, 0.32 + Math.sin(b.bob * 2.1) * 0.05, b.to.z);
+    b.group.rotation.y = damp(b.group.rotation.y, this.player.yaw + 0.6, 3, dt);
+    b.group.rotation.x = 0.18;
+    b.group.rotation.z = Math.sin(b.bob * 1.4) * 0.04;
+  }
+
+  /** The broom leaves (a level change / a reset). */
+  clear() {
+    for (const b of this.projectiles) this.game.fx?.fire?.spawn?.({ x: b.x, y: b.y, z: b.z, life: 0.3, size: 0.5, heat: 0.8, kind: 'void' });
+    this.projectiles.length = 0;
+    this._clearBroom(true);
+    this.lumos.on = false;
+    this.lumos.light?.kill?.();
+    this.lumos.light = null;
+    this.ward.t = 0;
+    this.ward.reduce = 0;
+    for (const T of this.targets) this.group.remove(T.group);
+    this.targets.length = 0;
+    this.spawned = false;
+  }
+
+  // ------------------------------------------------------------------ helpers
+  _aimPoint(range) {
+    const p = this.player.position, g = this.game, a = this._aim;
+    let x = Number.isFinite(g.mouseGround?.x) ? g.mouseGround.x : NaN;
+    let z = Number.isFinite(g.mouseGround?.z) ? g.mouseGround.z : NaN;
+    const d = g.dragon;
+    if (!Number.isFinite(x + z) && d && typeof d.lockPoint === 'function' && d.isTargetable?.()) {
+      d.lockPoint(_v);
+      x = _v.x; z = _v.z;
+    }
+    if (!Number.isFinite(x + z)) {
+      x = p.x + Math.sin(this.player.yaw) * range;
+      z = p.z + Math.cos(this.player.yaw) * range;
+    }
+    let dx = x - p.x, dz = z - p.z;
+    const len = Math.hypot(dx, dz);
+    if (len > range) { x = p.x + (dx / len) * range; z = p.z + (dz / len) * range; }
+    if (len < 1.2) { x = p.x + Math.sin(this.player.yaw) * 1.6; z = p.z + Math.cos(this.player.yaw) * 1.6; }
+    // a target near the aim point takes the blow (the field's test targets)
+    let best = null, bd = 2.6;
+    for (const T of this.targets) {
+      if (T.dead) continue;
+      const dd = Math.hypot(T.x - x, T.z - z);
+      if (dd < bd) { bd = dd; best = T; }
+    }
+    if (best) { x = best.x; z = best.z; }
+    a.x = x; a.z = z;
+    return a;
+  }
+
+  _ring(x, z, r, kind, heat, n) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      this.game.fx?.fire?.spawn?.({
+        x: x + Math.cos(a) * r, y: 0.08, z: z + Math.sin(a) * r,
+        vx: Math.cos(a) * 0.15, vy: rr(0.05, 0.3), vz: Math.sin(a) * 0.15,
+        life: rr(0.22, 0.4), size: 0.26, sizeEnd: 0.1, heat, heatEnd: 0.12, kind, drag: 2.2,
+      });
+    }
+  }
+
+  _blast(x, z, r) {
+    for (let i = 0; i < 46; i++) {
+      const a = rnd() * TAU, rad = r * Math.sqrt(rnd());
+      this.game.fx?.fire?.spawn?.({
+        x: x + Math.cos(a) * rad, y: rr(0.1, 0.6), z: z + Math.sin(a) * rad,
+        vx: Math.cos(a) * rr(0.5, 3.5), vy: rr(1.5, 6.5), vz: Math.sin(a) * rr(0.5, 3.5),
+        life: rr(0.45, 0.95), size: rr(0.7, 1.4), sizeEnd: rr(0.2, 0.5),
+        heat: rr(0.9, 1.8), heatEnd: 0.15, kind: 'fire', drag: 1.6, gravity: 2.2,
+      });
+    }
+    this._ring(x, z, r * 0.55, 'fire', 1.2, 40);
+    this._ring(x, z, r, 'steel', 1.4, 30);
+    for (let i = 0; i < 18; i++) this._mote(x + rr(-r, r) * 0.7, rr(0.4, 1.8), z + rr(-r, r) * 0.7, [2.0, 1.0, 0.35]);
+  }
+
+  _spark(x, y, z, n, color) {
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * TAU, sp = rr(0.5, 2.6);
+      this.game.fx?.add?.spawn?.({
+        x, y, z, vx: Math.cos(a) * sp, vy: rr(0.4, 2.2), vz: Math.sin(a) * sp,
+        life: rr(0.25, 0.55), size: rr(0.1, 0.2), sizeEnd: 0.02,
+        glyph: '.*+', color, colorEnd: [0.3, 0.25, 0.4], alpha: 0.9, alphaEnd: 0,
+        drag: 2.4, gravity: -1.2, spin: rr(-4, 4),
+      });
+    }
+  }
+
+  _mote(x, y, z, color) {
+    this.game.fx?.add?.spawn?.({
+      x, y, z, vx: rr(-0.4, 0.4), vy: rr(0.15, 0.7), vz: rr(-0.4, 0.4),
+      life: rr(0.4, 0.9), size: rr(0.06, 0.12), sizeEnd: 0.01,
+      glyph: '.·', color, colorEnd: [0.2, 0.2, 0.3], alpha: 0.8, alphaEnd: 0,
+      drag: 1.4, gravity: -0.5, spin: rr(-3, 3),
+    });
+  }
+
+  _light(x, y, z, color, intensity, radius, life) {
+    return this.game.lights?.add?.({ x, y, z, color, intensity, radius, life, fade: 0.3, flicker: 0.08 }) ?? null;
+  }
+}

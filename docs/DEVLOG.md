@@ -5,6 +5,155 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-07 — Session 66: the game is AVADRA (full rename)
+
+**Owner:** rename the game to AVADRA; nothing of its former name — or of the prefix its old package
+and addresses shared — is to remain.
+
+**What changed** (ADR-125).
+- Every player-facing mention: the title-screen logo (already in AVADRA letterforms), the page title,
+  the in-game WHAT'S NEW panel, README, CHANGELOG, the docs and the music credits.
+- Every internal identifier: the test environment switches (now `AVADRA_*`); the saved-settings
+  namespaces (now `avadra.*`: telemetry, bindings, Lab, WHAT'S NEW seen, touch pad); the pad and touch
+  root classes (now `html.avadra-*`); the Lab/training style ids; the Blender temp file name.
+- Distribution metadata: npm package, repository, homepage, Vercel/README/CLAUDE addresses, the
+  preview-config name, the copyright line.
+- The block-letter logo test now spells AVADRA (the title logo is that font's output).
+- Old saved state is not migrated, so keybinds / Lab / telemetry / read marks reset once.
+
+**Verification:** `npm test` (glyph check, changelog check, the four headless suites) and
+`npm run build`; a case-insensitive search for the former name over the tree returns only random byte
+sequences inside the MP3 frames (no text, no metadata).
+
+**Open:** the GitHub repository and the Vercel project still carry the old names; they must be
+renamed there for `github.com/eshin087/avadra` and `avadra.vercel.app` to resolve. The checkout's
+folder keeps the old name until the owner renames it.
+
+---
+
+## 2026-12-07 — Session 65: the wand, the staff and the five spells (wizard RPG, phase 1C)
+
+**Owner:** phase 1C of the wizard RPG: a visible wand and a switchable magical staff, a spell
+framework, five working spells with casting animations, cooldowns and effects, test targets on the
+field, and a final cleanup / audit pass. No broom flight, no RPG progression (phase 2 stays parked).
+
+**What changed.**
+- Weapons (`gear/wizard.js`): `wizard.wand` (ash rod, leather grip, silver ferrule, violet shard) and
+  `wizard.staff` (ironwood stave, grip, two silver bands, a moonstone in a knot of claws). Both are
+  weapon-slot items on the sword joint, distinct at a glance; lengths stay inside the animator's
+  ground clamp. `WIZARD_LOADOUT` now holds the wand; `WIZARD_TOOLS` lists the pair.
+- Bindings (`core/bindings.js`): `swap` on X and `spell1`–`spell5` on 1–5, all remappable. (KeyQ stays
+  free: the REMAP scenario binds it to dodge.)
+- Cast state (`player.js`, `anim.js`): state `cast` with a spell id, movement at the spell's
+  `moveScale`, aim yaw easing, dodge cancel, the effect at `castAt`, the state ending at `castTime`;
+  `castPose` keeps the legs walking and raises / thrusts the weapon arm at the release.
+- `spells.js` (new): the five spells, cooldowns, effects, field test targets, the broom and cleanup.
+  The ward is read by `_takeHit` (45 % cut). Destructive spell uses `world.impact` + `world.ignite`.
+  The bolt collides with the dummies. Lumos rides the crystal with a light and steel heat. The broom
+  flies in, lands beside the hero and follows at a walk distance (no flight).
+- HUD: a `SP` strip with key chips, spell marks, cooldown counts and active marks (ward / Lumos).
+  Shown only while a wand or staff is in hand. Lab: a SPELLS section (cast each, swap, targets, clear).
+- `main.js` builds `game.spells` after the player and steps it after him; `flow._resetWorld` clears it.
+- Tests: new `integ.mjs` scenario `spells` (swap, targets, ward timer / cut, destructive hit /
+  cooldown, bolt flight / hit, Lumos on/off, broom arrival / distance, cleanup, clean frames).
+- Art: dummies and broom are carved prop art (`FLAG.ART_PROP`); flames/rings/bolts are fire-field
+  heat; sparks/motes are glyph particles. No new glyph style.
+- History: ADR-124 covers both 1B and 1C; ARCHITECTURE event catalogue; CHANGELOG / WHAT'S NEW;
+  ROADMAP; `IMPLEMENTATION_STATUS.md` §7C with controls, performance notes and verification.
+
+**Decisions.** The weapons reuse the space and joints the sword already had (no second rig path).
+Spells are data in `spells.js`, with the player owning only the cast state. Test targets are owned by
+the spell system (temporary, field-only), not level `breakables`, so no fight's world data changes.
+The cast fires at a data `castAt` that the pose reads, so the animation and the effect cannot drift.
+
+**Verification.** `node tests/integration/integ.mjs . spells` green (23 assertions). `node
+tests/integration/integ.mjs . looks` green with the wand (wizard 0 % cloth-in-body / blade-through-
+skirt / hand-near; costs inside budget). Full `npm test` and `npm run build`: see §8. Browser: see
+`IMPLEMENTATION_STATUS.md` §8 (software renderer smoke check).
+
+**Next.** Phase 2 (not started): a resource system, more enemies, a spellbook UI and the broom as a
+mount. Open: spell audio is still the existing generic events (no dedicated casts yet); the HUD strip
+has no gamepad bindings (spells are keyboard-only).
+
+## 2026-12-07 — Session 64: the wizard on the field (wizard RPG, phase 1B)
+
+**Owner:** phase 1B of the wizard RPG: turn the playable character into an animated wizard (robe,
+hat, idle / walk / run, smooth turning) on the flat grass field; no weapons or spells yet.
+
+**What changed.**
+- `gear/wizard.js` (new): `wizard.hat` (pointed crown, swept brim, band, buckle, beard + locks),
+  `wizard.robe` (body, V collar, rope belt), `wizard.sleeves` (bell sleeves, cuffs, hands),
+  `wizard.skirt` (six long panels, pale hem), plus `WIZARD_LOADOUT` and `WIZARD_TINT`. Registered in
+  `gear/index.js`.
+- `gear/looks.js`: `HERO_LOOKS.wizard` and `DEFAULT_LOOK = 'wizard'`; the older outfits remain one
+  `?heroLook=` away (and in the Lab's OUTFIT row).
+- `player.js`: while moving he faces where he walks (lock-on still wins; standing still still aims at
+  the cursor). Attacks keep committing their own aim yaw.
+- Robe panels shortened 0.13 m (hems ~0.33–0.46 m) after the LOOKS route found the roll / death hem
+  through the grass.
+- `main.js`: `?quality=low|medium|high|0..2` override for weak machines and repeatable software
+  browser checks.
+- Tests: LOOKS runs `shroud` first as the reference; accepts weaponless looks; adds wizard shape
+  assertions.
+- History: ADR-124, `gear/README.md`, ARCHITECTURE, DEVLOG, CHANGELOG / WHAT'S NEW, ROADMAP,
+  `IMPLEMENTATION_STATUS.md` §7B.
+
+**Verification.** `node tests/integration/integ.mjs . looks` green before 1C's wand (wizard 0 % in
+every cloth check, 81 meshes / 16.1 k triangles). The wand / staff later raise the count slightly,
+still inside the budgets.
+
+**Next.** The caster kit (1C).
+
+
+
+## 2026-12-04 — Session 63: the Grass Field (wizard RPG, phase 1A: the ground)
+
+**Owner:** the project turns from the wuxia boss rush toward a desktop-browser **wizard fantasy RPG**,
+keeping the ASCII look and the existing systems. Phase 1A is the ground only: the active scene becomes
+a simple, flat, walkable grass field — no wizard, weapons or spells yet (ADR-123).
+
+**What changed.**
+- `src/world/field.js` (new): `createField(U, colliders)`. The shared carved-glyph ground (y = 0), the
+  shared instanced grass and one prop, the bonfire (`forest.js buildBonfire`, prop art path). No
+  trees, stones, ruins, landmarks, breakables (`[]`), nest (`null`) or weather particles (an empty
+  `ambience`): the bonfire's flames and embers still run through `world/atmosphere.js`. Its `sky`
+  block is a deep blue night with a stronger moon and further fog (38–76 m) so the meadow reads as
+  open (the renderer has no skybox: the background is the fog colour).
+- `src/world/field.js` also exports `FIELD` (layout: player circle 58 m, bonfire at (0, 18), grass
+  full to 62 m and eased out by 72 m, the empty middle at (0, −10) for the title camera) and
+  `FIELD_WORLD` (the `CONFIG.world` overrides; `bossTriggerZ` far out, `wakeRadius` 0).
+- `src/world/world.js`: new optional `grass.replace` — a set's `density` used on its own instead of
+  multiplied by the forest meadow's radial thinning (that thinning is Cinderwood's clearing layout and
+  leaves a visible edge in an open field). Existing sets are untouched (flag absent).
+- `src/levels/field.js` (new) and `src/levels/index.js`: the field is `DEFAULT_LEVEL`
+  (`LEVELS = [FIELD, CINDERWOOD, ASHFALL, STARLESS]`); `?level=field|grass|meadow|test`. The three
+  fights load exactly as before and the title screen's picker lists all four.
+- `src/main.js`: the per-step boss update is guarded (`game.dragon?.update?.(dt)`). This was the only
+  unguarded read of the boss slot; the flow (`if (d)`), HUD, camera, aim, audio, minimap and Lab all
+  used `?.` already.
+- `tests/integration/duel.mjs`: the levels scenario asserts the field as the default and
+  `levelUrl('field', …)` as the parameter-dropping default.
+- History: ADR-123, `docs/ARCHITECTURE.md` (levels + the field's set), `docs/ROADMAP.md` (M5),
+  `CHANGELOG.md`, the in-game WHAT'S NEW entry, and `IMPLEMENTATION_STATUS.md` at the repo root (the
+  audit + phase 1A record: snapshot, repository map, runtime trace, reusable systems, risks,
+  verification, recommended order).
+
+**Decisions.** A new fourth level rather than editing Cinderwood (the fights stay untouched and the
+field is additive); nothing new is drawn (the shared ground, grass and bonfire only); the field has no
+boss (`createBoss: () => null`), which needed one guard in main.js; bounds stay a circle like every
+arena (open-world colliders are a later milestone).
+
+**Verification.** `node tests/integration/duel.mjs . levels` green (field, cinderwood, ash, starless;
+URL helpers; the Ash Disciple still boots and kneels); `tests/changelogcheck.mjs` ok (52 headlines);
+`tests/glyphcheck.mjs` ok (0 bad). Full `npm test`, `npm run build` and the browser pass: see
+`IMPLEMENTATION_STATUS.md` §8. Browser numbers come from `chrome-headless-shell` + SwiftShader
+(software), so they are recorded as a smoke check, not a frame-rate target.
+
+**Next.** Movement/feel pass on the flat field; then a caster kit (a resource meter, a cast action, one
+test spell through the fire field); then regular enemies on the field (reuse the duelist engine).
+Open: the minimap still draws the forest's path motif over the field's disc (cosmetic); no field
+explore track yet (falls back to Cinderwood's).
+
 ## 2026-11-16 — Session 62: the duelists' second pass (planned by the lead, built by Opus agents)
 
 **Owner:** the request made for all boss fights ("more harder, more epic, more crazy combos and
@@ -300,7 +449,7 @@ machine has cores (`--jobs N`, `--serial`), each task's output printed whole whe
 with every task's time, exit 1 if any failed. Ten tasks: `integ` (`all` without the scenarios
 below), `integ hero + world` (11 scenarios as a comma list), TIMING in three parts, `lord`, `duel`,
 `world`, the glyph check, the changelog check. `integ.mjs` gained three options for it: a comma
-list of scenarios, `ABYSS_SKIP` (left out of `all`) and `ABYSS_TM_SHARD=k/n` (every n-th attack of
+list of scenarios, `AVADRA_SKIP` (left out of `all`) and `AVADRA_TM_SHARD=k/n` (every n-th attack of
 TIMING's own list). A new scenario or a new attack is covered without touching the runner; a name
 the runner lists that no longer exists fails the run.
 
@@ -308,8 +457,8 @@ the runner lists that no longer exists fails the run.
 
 **Verification:** the split run passes the same number of checks per scenario as the single run
 (compared scenario by scenario; TIMING's four and the five end-of-run checks repeat per process).
-`npm test` green four at a time, `npm run build` green. Bad values (`ABYSS_TM_SHARD=4/3`, an unknown
-name in a list or in `ABYSS_SKIP`) fail.
+`npm test` green four at a time, `npm run build` green. Bad values (`AVADRA_TM_SHARD=4/3`, an unknown
+name in a list or in `AVADRA_SKIP`) fail.
 
 **Open:** the check across scenarios (the event catalogue's "every event has a consumer") runs in
 the `integ` task only; if a new event's only consumer lives in a scenario of the second
@@ -1108,7 +1257,7 @@ to read: they rely on their halo.
 completely made of ascii characters. Right now it looks like a normal object with random ascii
 pattern stickers put on top of it." Then: "Lets not touch the floor character and bosses ... The
 prod build is the perfect ascii look im aiming for. Apply this design to all the background objects
-as well." Then, after a gcdAtlas-style preview they asked for: "dragon look and update any md file
+as well." Then, after a whole-frame-grid preview they asked for: "dragon look and update any md file
 to ensure all future background and characters are following the same art design". Branch
 `render/prop-art` from `main` (PR #34). (ADR-098 / 099 and sessions 36 / 37 are left to the two PRs
 open at the same time, #35 and #36, which both use 098 and 36.)
@@ -1126,7 +1275,7 @@ open at the same time, #35 and #36, which both use 098 and 36.)
 **On the way (kept out of the repo):**
 - A first answer, carved glyphs filled to every cell on objects and floors, was built, shown and
   turned down. It did find why the old objects read as stickers (see STYLE.md "Background objects").
-- A whole-frame character grid ported from the owner's gcdAtlas project, as a scratch module:
+- A whole-frame character grid ported from the owner's earlier grid project, as a scratch module:
   rendered in all three levels and measured. Feasible; the owner chose the dragon look.
 
 **Verification:** in the dev server at 1280x720: two views per level beside the live game, close-ups.
@@ -3279,7 +3428,7 @@ glyphs for the creatures; a brighter outline to find the hero; red flash + white
 **Goal:** the owner's v0.2 feedback (see Session 1) plus a long-term repo/deploy setup.
 
 **Done**
-- GitHub repo `eshin087/gcdAbyss` (public) + Vercel project `gcdabyss` (Git integration, `main` =
+- GitHub repo `eshin087/avadra` (public) + Vercel project `avadra` (Git integration, `main` =
   production, PR previews, 30-day retention). `main` is protected: PR + green `test-and-build`
   required, even for admins (ADR-006).
 - Rendering: one screen-space ASCII grid for everything (ADR-007) — procedural grass meadow, stone
