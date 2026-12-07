@@ -29,6 +29,9 @@ export const ACTIONS = [
   { id: 'spell3', label: 'spell 3 · attack bolt', kb: ['Digit3'], pad: null },
   { id: 'spell4', label: 'spell 4 · lumos', kb: ['Digit4'], pad: null },
   { id: 'spell5', label: 'spell 5 · summon broom', kb: ['Digit5'], pad: null },
+  // the broom and the teleport (phase 1D): mount / land, and the blink on its four charges
+  { id: 'mount', label: 'broom · mount / land', kb: ['KeyV'], pad: null },
+  { id: 'teleport', label: 'teleport', kb: ['KeyT'], pad: null },
   { id: 'interact', label: 'rest · fight again', kb: ['KeyE', 'KeyR'], pad: [3] },
   { id: 'help', label: 'help', kb: ['KeyH'], pad: [8] },
   { id: 'mute', label: 'mute', kb: ['KeyM'], pad: null },

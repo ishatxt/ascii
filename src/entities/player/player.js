@@ -14,6 +14,7 @@ import { WIZARD_TOOLS } from './gear/wizard.js';
 import { CLASH, clashBurst, clashGrind, closestOnSegments } from '../../combat/clashFx.js';
 import { CUT_LOOK } from '../../combat/cutFx.js';
 import { Flurry } from './flurry.js';
+import { BroomFlight } from './flight.js';
 
 // The Wanderer. Owns input → state machine → movement/collision → animation → sword hits → FX.
 // Contract: docs/ARCHITECTURE.md (Player). Combat rules: docs/COMBAT.md + src/combat/rules.js.
@@ -332,6 +333,8 @@ export class Player {
     this.anim.onFootstep = (side, dust) => this._footstep(side, dust);
     this.fx = new PlayerFx(game, this.rig);
     this.flurry = new Flurry(this, TUNE);
+    // the broom the Broom Summoning spell calls (flight.js): riding it is state 'fly'
+    this.flight = new BroomFlight(this);
     // camera lean (model.js LEAN): visual only; hits and the dragon's aim use unleaned positions
     this.lean = installLean(this.object3d, this.drawScale);
     this.sweep = new SwordSweep(this.rig.sword, (v) => this.unlean(v));
@@ -413,6 +416,8 @@ export class Player {
     if (g.state === 'victory' || g.state === 'title') return RESULT.IGNORED;
     if (this.state === 'plunge' || this.state === 'flurry') return RESULT.IGNORED; // in the air / on the head / between two blinks: out of reach
     if (this.state === 'lock') return RESULT.IGNORED; // blades locked: the push decides it
+    // a blow takes him off the broom (the flight's own guard, before the reaction sets its state)
+    if (this.state === 'fly') this.flight?.cancel?.('hit');
     const kind = typeof hit.kind === 'string' ? hit.kind : 'hit';
     const tell = tellOf(hit.tell);
     const def = tellDefaults(tell);
@@ -772,8 +777,14 @@ export class Player {
     }
   }
 
+  /** Off the ground on the broom (flow / HUD read this; game/flow.js holds encounters while it is true). */
+  get airborne() {
+    return this.state === 'fly' && this.position.y > 0.1;
+  }
+
   restAtBonfire() {
     if (!this.alive) return;
+    this.flight?.cancel?.('rest');
     this.hp = this.maxHp;
     this.guard = this.maxGuard;
     this.guardWait = 0;
@@ -825,6 +836,8 @@ export class Player {
     }
     if (!Rb.held || this.state === 'block' || this.state === 'parry') Rb.edge = false;
     this._tick(dt);
+    // (a hit or a death can take him off the broom; he is never left standing in the air)
+    if (this.state !== 'fly' && this.flight?.phase !== 'idle') this.flight.cancel('state');
     this._integrate(dt);
     this._updateBurn(dt);
 
@@ -844,7 +857,7 @@ export class Player {
     const st = this.state;
     const r = st === 'roll' ? TUNE.pusherRoll : st === 'knockdown' || st === 'dead' || st === 'guardBreak' ? TUNE.pusherDown : TUNE.pusher;
     // (in the air the pusher's height lifts it off the grass: world.setPusher ignores y > 1.5)
-    g.world?.setPusher?.(0, this.position.x, st === 'plunge' || st === 'flurry' ? fin(this.position.y) : 0, this.position.z, r);
+    g.world?.setPusher?.(0, this.position.x, st === 'plunge' || st === 'flurry' || st === 'fly' ? fin(this.position.y) : 0, this.position.z, r);
     if (st === 'plunge') this._plungeCamera();
     else if (st === 'flurry') this.flurry.camera();
   }
@@ -874,6 +887,15 @@ export class Player {
     I.z = -fin(m?.y); // W = north = −Z
     I.len = Math.hypot(I.x, I.z);
     I.sprint = inp.act('sprint');
+    // the broom (flight.js): riding it, the stick flies and Space / Shift climb / sink; V lands. No
+    // attacks, guard or casts are read while airborne (they would fire the moment he landed)
+    if (this.state === 'fly') {
+      if (inp.actPressed('mount')) this.flight.requestLand();
+      if (inp.actPressed('teleport')) this.game.teleport?.use?.();
+      return;
+    }
+    if (inp.actPressed('mount')) this.flight?.requestMount?.();
+    if (inp.actPressed('teleport')) this.game.teleport?.use?.();
     if (inp.actPressed('dodge')) this._buffer('roll');
     if (inp.actPressed('flask')) this._buffer('heal');
     if (inp.actPressed('lockOn')) this._toggleLock();
@@ -1104,6 +1126,9 @@ export class Player {
         break;
       case 'plunge':
         this._tickPlunge(dt);
+        break;
+      case 'fly': // the broom (flight.js): it writes his position; no walking
+        this.flight.tick(dt);
         break;
       case 'flurry':
         this.flurry.tick(dt);
@@ -2891,6 +2916,7 @@ export class Player {
 
   _die() {
     if (this.state === 'dead') return;
+    this.flight?.cancel?.('death'); // off the broom first: he falls where he hovers
     this.hp = 0;
     this.atk = null;
     this.buf.action = null;
@@ -2952,6 +2978,7 @@ export class Player {
   // ------------------------------------------------------------------ movement
   _integrate(dt) {
     if (dt <= 0) return;
+    if (this.state === 'fly') return; // the broom sets his position (flight.tick)
     const v = this.vel, w = this.want;
     if ((this.state === 'plunge' && this.pl.phase < PL.LAND) || this.state === 'flurry') {
       // in the air / on the head / cutting through his foe: the move's own tick placed him (no body

@@ -1,4 +1,4 @@
-# Implementation status — audit, phase 1A, 1B and 1C
+# Implementation status — audit, phase 1A, 1B, 1C and 1D
 
 Living document: what this repository is, what is proven to work, what is risky, and what changed in
 the first step toward the wizard RPG. Written after a read-only audit of the whole tree, then updated
@@ -43,6 +43,7 @@ src/world               world (assembly + destruction API), ground, grass, fores
                         atmosphere, fire, scars, destructibles, breakTuning
 src/combat              rules (tells, defence windows, posture), clashFx, cutFx
 src/entities/player     player, combat (attack tables), anim (4.7k), flurry, fx, stances, swings,
+                        spells (1C), flight (1D: the ridden broom), teleport (1D: charges),
                         gear/ (looks + equipment slots), heroParts (generated)
 src/entities/dragon     dragon, ai, attacks, fire/bullet/terrain attacks, rig, model, heads, fx, hazards
 src/entities/enemies    duelist/ (shared human-boss engine), ashDisciple/, starlessLord/
@@ -266,6 +267,8 @@ animations, cooldowns, effects, test targets and a cleanup pass. No broom flight
 | lock-on | Tab | R3 |
 | wand / staff | **X** | — |
 | spells 1–5 | **1 2 3 4 5** | — |
+| broom: mount / land | **V** | — |
+| teleport | **T** | — |
 | pause / help / Lab | Esc / H / F1 | — |
 
 ### Performance notes
@@ -280,36 +283,108 @@ animations, cooldowns, effects, test targets and a cleanup pass. No broom flight
   time, except the broom's damped position).
 - Cleanup: `spells.clear()` removes every owned object and light; flow calls it on respawn / retry.
 
-## 8. Verification (phase 1A, 1B, 1C)
+## 7D. Phase 1D — broom flight and teleport (what changed)
 
-_Filled from the actual runs; see the dates below._
+Goal: the summoned broom becomes rideable, and the wizard gains a four-charge teleport. Nothing else
+is touched: no new dependencies, no renderer / camera / level-loading changes.
 
-- `node tests/integration/duel.mjs . levels` — the level registry scenario passes with the field as
-  the default (field, cinderwood, ash, starless; URL helpers; the Ash Disciple still boots).
-- `node tests/glyphcheck.mjs .` and `node tests/changelogcheck.mjs .` — run after the docs/changelog
-  edits.
-- `npm test` — full suite after the change.
-- Browser (dev server, `chrome-headless-shell`, SwiftShader): boot time, level id, boss slot null,
-  grass instance count, collider count, renderer draw calls/triangles, console errors/warnings,
-  screenshots of the title and the walked field. Numbers and caveats recorded with the run.
+- **`src/entities/player/flight.js` (new)** — riding is player state `'fly'` with phases
+  `idle → mount → takeoff → cruise → land`. `flight.tick(dt)` writes the hero's position; cruise
+  takes the stick in the camera's frame (camera forward with pitch dropped) and eases velocity with
+  exponential damping, so the same input covers the same ground at 30 and 60 fps. Space (the dodge
+  action) climbs, Shift (sprint) sinks, V lands. Below `FLIGHT.clearance` 2.4 m the ground's static
+  collision circles push the broom out and remove the velocity into them; above it they are flown
+  over. The airborne bound is 76 m (the ground / grass extent) instead of the walking bound, so it
+  flies across the whole meadow. The camera rig is untouched: it follows the raised `player.position`.
+- **One broom** — `spells.fire('broom')` refuses while the broom exists (or while riding) without
+  spending its cooldown; `_summonBroom` lands it at a spot clear of the collision circles and the
+  bound (`_broomSpot`); `_updateBroom` yields placement to the rider. No duplicates, no summon
+  inside a stone.
+- **Safe while airborne** — there is no streaming (one level per page load); flight keeps the level
+  loaded and never asks for a level change. `flow._explore` reads `player.airborne` and skips the
+  boss wake trigger, the bonfire prompt and resting; a hit, a death, a rest or a flow reset lands
+  him first (`flight.cancel`).
+- **`src/entities/player/teleport.js` (new)** — four charges, +1 per 30 s of game time (empty → full
+  in 120 s). Aim is `game.mouseGround`, clamped to 24 m. `invalidReason` rejects non-finite, closer
+  than 1.2 m, farther than 24 m, outside the bound, inside a static circle or the boss's body;
+  `use()` pays only after that passes, so a failed blink costs nothing. Effects are heat in the fire
+  field (void in, steel out), glyph sparks and a light. `serialize()` / `restore()` are the save hooks.
+- **Bindings** — new remappable actions `mount` (V) and `teleport` (T). **HUD** — a `TP` row with four
+  ◆/◇ pips and an 8-cell run to the next charge; a flash on a spend, a refill and a refusal.
+- **Docs/events** — ARCHITECTURE catalogue (`player:teleport`, `player:teleportFail`,
+  `player:teleportCharge`, the `player:broom` ride states), ADR-126, DEVLOG, CHANGELOG / WHAT'S NEW,
+  ROADMAP.
+
+### Edge cases (tested headlessly unless noted)
+
+| Case | Behaviour |
+| --- | --- |
+| Pause | flow sets `timeScale` 0 → `dt` 0 → no charge is restored (the pause frame itself still ran) |
+| Tab-away / hidden tab | rAF stops; on return `FRAME_MAX` (0.1 s) and the teleport's own 0.1 s clamp mean no burst of charges |
+| Delayed / stalled frame | one 5 s tick adds at most 0.1 s of charge progress (tested) |
+| Save / load | no save system exists yet; `serialize()` / `restore()` round-trip and corrupt-data fallback are tested |
+| Region transition | a level change is a page reload, so a fresh `Teleport` starts with four charges (tested) |
+| Landing | a landing on a stone is pushed clear by `world.resolve`; he never ends inside one |
+| Mount without a broom / too far / mid-attack | refused with `player:broom` state `mountFail`; no state change |
+
+### Controls (phase 1D adds)
+
+| Action | Keyboard / mouse |
+| --- | --- |
+| mount / land the broom | **V** |
+| climb / sink while riding | **Space** / **Shift** |
+| teleport | **T** |
+
+## 8. Verification (phase 1A, 1B, 1C, 1D)
+
+_Filled from the actual runs of 2026-12-07 (phase 1D)._
+
+- `node tests/integration/integ.mjs . broomflight` — **ALL PASSED** (16 checks: one broom, second call
+  refused, V mounts, takeoff → cruise, W north in the camera's frame 10.86 m / 1 s, 30 fps vs 60 fps
+  10.86 vs 10.97 m, climb / sink, obstacle push at 1.5 m vs fly-over at 9 m, airborne bound 75.5 m,
+  trigger held, land + dismount, same broom, no errors).
+- `node tests/integration/integ.mjs . teleport` — **ALL PASSED** (22 checks: full pool, 8 m blink
+  spends one, stone / too far / too close / out of bounds refused with no charge, HUD `◆◆◆◆` and
+  `[########]`, empty refusal, 30 s → +1, 120 s → 4, pause gives none, a 5 s stalled frame adds
+  0.1 s, serialize / restore and corrupt-save fallback, fresh region = 4).
+- `node tests/integration/integ.mjs . spells` — **ALL PASSED** (the phase 1C suite still green after the
+  broom-owner change).
+- `node tests/integration/integ.mjs . remap` and `. asciihud` — **ALL PASSED** (the two new actions and
+  the `TP` row did not disturb the controls panel or the HUD checks).
+- `node tests/glyphcheck.mjs .` — ok (332 literals, 113 files, bad=0).
+- `node tests/changelogcheck.mjs .` — ok (65 entries, 55 CHANGELOG headlines matched).
+- `npm run build` — ok: `dist/index.html` 2740 KB + 14.1 MB assets.
+- `npm test` (the whole suite) was started and had not finished when the session's time limit was
+  reached on this 2-core container; its output is buffered per task, so no partial verdict is claimed.
+  The two new scenarios and the four affected ones were run on their own (above) and pass.
+- **Browser** (dev server, `chrome-headless-shell` 151 + SwiftShader, 480×270, `?quality=low&level=field`):
+  boot 4.2 s, page load 1.9 s, 186 resources; teleport 4 → 3 charges, 6 m moved, HUD `◆◆◆◇` `/`
+  `[........]`; broom arrived → mount → cruise (9.84 m in 0.45 s) → climb 2.4 → 4.67 m → land in
+  `idle` at y = 0; one broom the whole time; no page exceptions. Console noise: the dev server's
+  /_vercel/insights 404 and the headless AudioContext autoplay warning (no user gesture). Software
+  renderer: 9.8 ms per rendered frame, ~35.6 MB JS heap — **not** a GPU frame-rate figure.
 
 ## 9. Recommended implementation order (wizard RPG)
 
-1. **Prove the ground** (this phase): flat field, movement, camera, no errors; a repeatable browser
+1. ~~**Prove the ground** (1A)~~: flat field, movement, camera, no errors; a repeatable browser
    measurement.
-2. **Movement/feel pass** on the open field: walk, sprint, dodge, camera distances; keep the existing
-   controller.
-3. **Caster kit**: a resource meter, a cast action, cast states in the player, one test spell that
-   reuses the tell language and the fire field.
-4. **Shared projectiles/hazards**: extract from `dragon/bullets|hazards|terrain` so player and enemies
+2. ~~**Movement/feel pass** (1B)~~ on the open field: walk, sprint, dodge, camera distances; the
+   existing controller kept.
+3. ~~**Caster kit** (1C)~~: wand / staff, a cast state, five data-driven spells, the HUD strip.
+4. ~~**Broom flight and teleport** (1D)~~: riding the summoned broom across the world; four-charge
+   teleport with validation, HUD pips and game-time regen (ADR-126).
+5. **A resource meter (mana) and a riding pose / broom audio**: the caster kit's missing feel; then
+   the Lab's flight and teleport rows could join the spells section.
+6. **Shared projectiles/hazards**: extract from `dragon/bullets|hazards|terrain` so player and enemies
    use one system.
-5. **Enemies and NPCs**: reuse the duelist engine for regular enemies; multi-actor scenes; dialogue
+7. **Enemies and NPCs**: reuse the duelist engine for regular enemies; multi-actor scenes; dialogue
    scaffolding.
-6. **Persistence and flow**: save/load, a hub, area transitions, an actor-agnostic boss/encounter
-   adapter.
-7. **World data**: descriptors over the procedural set builders; colliders beyond circles.
-8. **RPG layer**: fixed rewards, equipment, inventory/spellbook UI, quests; then the wizard's look
-   and a performance/packaging pass.
+8. **Persistence and flow**: save/load (the teleport's `serialize` / `restore` hooks are ready), a
+   hub, area transitions with real streaming, an actor-agnostic boss/encounter adapter.
+9. **World data**: descriptors over the procedural set builders; colliders beyond circles (flight's
+   `clearance` rule wants real obstacle heights).
+10. **RPG layer**: fixed rewards, equipment, inventory/spellbook UI, quests; then the wizard's look
+    and a performance/packaging pass.
 
 ## 10. Open issues / next
 
@@ -317,4 +392,10 @@ _Filled from the actual runs; see the dates below._
 - The minimap still draws the forest's southern path motif over the arena disc (cosmetic; the field's
   disc is empty otherwise).
 - The recorded music falls back to Cinderwood's explore track on the field (no field track yet).
-- Open-world bounds/colliders, save/load, mobs and spells are deliberately out of phase 1A.
+- No save/load exists: the teleport's charges are serialized but nothing persists them yet; a page
+  reload or a level change starts the pool full (by design for a new region).
+- Flight rides standing in the loco pose; there is no sit / lean pose, no broom sound and no gamepad
+  binding for mount or teleport (keyboard V / T are remappable).
+- The ground has no collider heights, so flight's obstacle rule is a flat 2.4 m clearance; a real
+  height per collider would make low flight feel better.
+- Open-world bounds/colliders, streaming, mobs and progression remain out of scope for phase 1.

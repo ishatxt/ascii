@@ -3740,3 +3740,45 @@ ADR-092).
   block of digits); the broken floor **"a: rubble on earth"**. The looks turned down stay behind
   their switches (`kindle`, `ashp3`, `qi`, `flit`, `burn`, `toll`, `ashLook`; `star`, `sky`,
   `ignite`, `void`, `presence`, `great`, `lordLook`; `floor`), as ADR-118's and ADR-119's did.
+
+## ADR-126 — Broom flight as a player state, and teleport charges that are paid only when the blink is proven (2026-12-07)
+
+**Context.** Phase 1C gave the wizard a summoned broom that waits beside him (ADR-124) and no
+movement resource at all. Phase 1D asks for a flyable broom and a teleport with four charges. The
+renderer, camera, timestep and the level-per-page-load model must not change.
+
+**Decisions.**
+- **Flight is a player state (`'fly'`), not a separate controller.** `flight.js` owns the phases
+  (idle → mount → takeoff → cruise → land) and writes `player.position`; the player skips its
+  walking integrator and reads no combat input while airborne. That keeps every existing reader of
+  the player (camera rig, HUD, world pushers, flow) working unchanged, and a hit or a death can
+  cancel the ride with the usual state machine.
+- **Movement is camera-relative and exponentially damped.** The stick is transformed by the camera's
+  forward (pitch dropped), and velocity is eased with `damp(v, want, lambda, dt)`, so the same input
+  covers the same ground at 30 and 60 fps. The camera itself is untouched: the existing rig follows
+  the raised position and keeps its distance / zoom / keep-in-view.
+- **The airborne world is the ground extent, not the arena.** Below `clearance` (2.4 m) the ground's
+  collision circles still push the broom (and the velocity into them is removed); above it they are
+  flown over. The walking bound (31 m on Cinderwood, 58 m on the field) is replaced in the air by a
+  76 m circle inside the ground plane, so there are no flight-only corridors or invisible walls.
+- **There is nothing to stream, so "safe streaming" is a hold.** A level is built per page load and
+  never swapped; flight therefore only has to keep encounters from starting under a rider.
+  `flow._explore` reads `player.airborne` and skips the wake trigger, the rest prompt and the rest
+  action. If a region system arrives, flight's hook is that boolean, not a new memory model.
+- **One broom, one owner.** The spell refuses while a broom exists or while riding; the summon picks
+  a spot clear of the static circles and the bound; the spell's own broom updater yields placement to
+  the rider. This avoids two brooms, a summon inside a trunk, and the spell fighting the flight for
+  the mesh every frame.
+- **Teleport charges run on game time and are spent after validation.** `update(dt)` clamps its step
+  to 0.1 s, so a pause (dt 0), a hidden tab or a 5 s stalled frame can never hand out charges faster
+  than the game runs; 4 × 30 s = 120 s from empty to full. `use()` computes the destination, rejects
+  it (non-finite, closer than 1.2 m, farther than 24 m, outside the world, inside a static circle or
+  the boss) and only then decrements. A failed blink emits `player:teleportFail` and costs nothing.
+- **HUD** reads the pool (not events) for the `TP` row: four pips and an 8-cell bar to the next charge.
+- **Save hooks without a save system.** `serialize()` / `restore()` are tested; nothing auto-saves,
+  because the project still has no save/load (IMPLEMENTATION_STATUS.md §5). A page load — the only
+  region transition today — starts with four charges.
+
+**Not done / open.** No riding pose (he stands in the loco pose on the broom), no broom audio, no pad
+bindings for mount / teleport, no collision height data (the clearance is a flat rule), and no
+browser-measured frame-rate target on a real GPU (the numbers here are SwiftShader).

@@ -32,6 +32,8 @@ npm run build      # rebuilds dist/index.html
 | **F** | drink flask (heal) |
 | **Tab / middle click** | lock on |
 | **E** | rest at bonfire |
+| **V** | mount / land the summoned broom (WASD flies, **Space** climbs, **Shift** sinks) |
+| **T** | teleport (4 charges, one back every 30 s) |
 | **Esc** | pause · **H** help · **M** mute · **F1** Lab · **F2** quality · **F3** FPS · **wheel** zoom |
 
 ### On a phone (touch, held either way)

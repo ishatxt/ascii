@@ -3148,7 +3148,12 @@ Player → hud/audio/fx/flow:
   the same beat as the pose's release), `player:spellFail {spell, reason}` (not cast: cooldown today),
   `player:spellHit {spell, damage, x, z, dead}` (a spell hurt a field test target; dead = that blow ended it),
   `player:ward {on, duration}` (the Protective Circle rose / ran out), `player:lumos {on}` (the light at the wand tip
-  toggled), `player:broom {state}` (called / arrived; the summoned broom), `player:weapon {weapon}` (the wand / staff swap),
+  toggled), `player:broom {state}` (called / arrived, and the ride: mounted / flying / landing / dismounted; a refused
+  mount repeats it with state mountFail and a reason, a forced landing with state landed; the ONE summoned broom,
+  spells.js + player/flight.js), `player:teleport {x, z, charges}` (a blink landed: the aim point and the pool left),
+  `player:teleportFail {reason, x, z, charges}` (no charge spent: empty, noTarget, tooClose, tooFar, outOfBounds or
+  blocked), `player:teleportCharge {charges}` (one charge restored by the 30 s timer; player/teleport.js),
+  `player:weapon {weapon}` (the wand / staff swap),
   `player:footstep {x, z, sprint}` (a planted foot's touchdown while moving, and a dash's
   two bounding steps), `player:lockOn {on}`,
   `player:lock {phase}` (the blade lock with a duelist: phase start / push / won / lost),

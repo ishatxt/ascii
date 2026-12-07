@@ -5,6 +5,58 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-07 — Session 67: broom flight and teleport (wizard RPG, phase 1D)
+
+**Owner:** implement the broom flight system and the teleport system only; no other systems.
+
+**What changed** (ADR-126).
+- **`src/entities/player/flight.js` (new).** The summoned broom can be ridden: `idle → mount →
+  takeoff → cruise → land`. Player state `'fly'`: flight writes his position, so no walking, guard,
+  attack or cast is read while airborne (`player._readInput` returns early, `_integrate` skips).
+  Cruise takes the stick in the **camera's frame** (forward from `camera.getWorldDirection`, pitch
+  dropped) and damps the velocity exponentially, so distance per second is frame-rate independent;
+  Space (the dodge action) climbs, Shift (sprint) sinks, V lands. Facing follows the velocity, the
+  broom banks into turns and pitches with the climb. Below 2.4 m the ground's collision circles push
+  it out and kill the velocity into them; above it they are flown over. The airborne circle is the
+  world extent (76 m) instead of the walking bound, so it crosses the whole meadow.
+- **One broom.** `spells.fire('broom')` refuses while a broom exists (or while riding) without
+  spending the cooldown; `_summonBroom` picks a landing spot clear of the collision circles and the
+  bound (`_broomSpot`); the spell's `_updateBroom` hands placement to the rider. Never a duplicate,
+  never a summon inside a stone.
+- **Safe region while airborne.** No streaming exists (one level per page load, ARCHITECTURE →
+  Levels); flight keeps the level loaded and never asks for a level change. `flow._explore` skips the
+  boss wake trigger, the rest prompt and the encounter while `player.airborne`; a hit, a death, a
+  rest or a reset lands him first (`flight.cancel`), so he is never left standing in the air.
+- **`src/entities/player/teleport.js` (new).** Four charges, +1 every 30 s of **game** time (empty →
+  full in 120 s), aimed at `game.mouseGround` / a step ahead. `invalidReason` rejects a non-finite or
+  too-close (< 1.2 m) point, out-of-range (> 24 m), out of the world, inside a static collision
+  circle or the boss's body; `use()` pays only after that, so a failed blink costs nothing. Effects
+  are heat in the fire field (void in, steel out) plus glyph sparks and a light. `serialize()` /
+  `restore()` are the save hooks (no save system exists yet); a page load (the only region change)
+  starts full.
+- **Bindings** `mount` (V) and `teleport` (T), remappable; **HUD** `TP` row: ◆ pips + an 8-cell run
+  to the next charge, with a flash on a spend / refill / refusal; **flow** reset clears the teleport's
+  last failure and lands the rider.
+- **Tests** `integ.mjs` scenarios `broomflight` (one broom, mount → takeoff → cruise, camera-relative
+  movement, 30 vs 60 fps, climb/sink, obstacle low vs high, airborne bound, trigger held, land +
+  dismount, same broom) and `teleport` (4 charges, 24 m / 1.2 m / bound / collider rules, HUD, 30 s
+  and 120 s regen, pause, 5 s stall frame, serialize / restore, fresh region), plus the event
+  catalogue / payload entries.
+
+**Verification:** both new scenarios and SPELLS / REMAP / ASCIIHUD pass; `npm test` and `npm run
+build` at the end of the session. Browser: `chrome-headless-shell` + SwiftShader, 480×270,
+`?quality=low&level=field` — boot 4.2 s, teleport 4→3 charges and 6 m moved with `◆◆◆◇ [........]`
+on the HUD, broom arrived → mount → cruise (9.84 m in 0.45 s, climb 2.4 → 4.67 m) → land in `idle`
+at y = 0, one broom, no page exceptions. The only console noise is the dev server's Vercel insights
+404 and the autoplay AudioContext warning (no user gesture in a headless run).
+
+**Open:** flight has no bespoke pose (he rides standing in the loco pose; the animator has no
+`sit`), no broom-specific audio, no gamepad buttons for mount / teleport, and teleport's save hooks
+are not wired to a save system (there is none). Region streaming is still a single page load; flight
+therefore has nothing to stream, only encounters to hold.
+
+---
+
 ## 2026-12-07 — Session 66: the game is AVADRA (full rename)
 
 **Owner:** rename the game to AVADRA; nothing of its former name — or of the prefix its old package

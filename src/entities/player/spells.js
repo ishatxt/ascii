@@ -170,6 +170,12 @@ export class Spellbook {
     const def = SPELLS[id];
     if (!def) return false;
     if (this.cd[id] > 0) return false;
+    // one owned broom: the Broom Summoning never calls a second while the first exists (the one
+    // ridden by flight.js), and never under a rider
+    if (id === 'broom' && (this.broom || this.player.state === 'fly')) {
+      this._emit('player:spellFail', { spell: id, reason: this.broom ? 'owned' : 'riding' });
+      return false;
+    }
     this.cd[id] = def.cooldown;
     this._emit('player:spell', { spell: id, name: def.name });
     switch (id) {
@@ -259,9 +265,9 @@ export class Spellbook {
 
   _summonBroom() {
     const p = this.player.position;
-    if (this.broom) this._clearBroom(false);
+    if (this.broom || this.player.state === 'fly') return false; // one broom, and never under a rider
     const side = this.player.yaw + Math.PI / 2;
-    const to = { x: p.x + Math.sin(side) * 1.35, z: p.z + Math.cos(side) * 1.35 };
+    const to = this._broomSpot(p, side); // a safe landing spot: clear of the ground's circles
     const from = { x: p.x + Math.sin(side + 0.9) * 13, z: p.z + Math.cos(side + 0.9) * 13, y: 5.5 };
     const group = new THREE.Group();
     if (!this._broomGeo) this._broomGeo = broomGeometry();
@@ -272,6 +278,35 @@ export class Spellbook {
     markCaster(group);
     this.broom = { group, from, to, t: 0, dur: 1.5, yaw: Math.atan2(to.x - from.x, to.z - from.z), arrived: false, bob: rr(0, TAU) };
     this._emit('player:broom', { state: 'called' });
+  }
+
+  /** Where the broom lands: beside him, at the first of several rings / angles that is clear of the
+   *  ground's collision circles and inside the arena (a summon never puts it inside a stone). */
+  _broomSpot(p, side) {
+    const g = this.game, bound = g.CONFIG?.world?.playerBound ?? Infinity;
+    const circles = g.world?.colliders?.circles;
+    const clear = (x, z) => {
+      if (!Number.isFinite(x + z) || Math.hypot(x, z) > bound - 0.6) return false;
+      if (Array.isArray(circles)) {
+        for (const c of circles) {
+          if (!(c.r > 0)) continue;
+          if (Math.hypot(x - c.x, z - c.z) < c.r + 0.6) return false;
+        }
+      }
+      return true;
+    };
+    for (const d of [1.35, 1.9, 2.5, 0.9]) {
+      for (const da of [0, 0.7, -0.7, 1.4, -1.4, 2.1, -2.1, Math.PI]) {
+        const a = side + da;
+        const x = p.x + Math.sin(a) * d, z = p.z + Math.cos(a) * d;
+        if (clear(x, z)) return { x, z };
+      }
+    }
+    // hemmed in: the spot in front of him, pushed out of whatever is there
+    const out = { x: p.x + Math.sin(this.player.yaw) * 1.2, z: p.z + Math.cos(this.player.yaw) * 1.2 };
+    g.world?.resolve?.(out, 0.35, bound);
+    if (!Number.isFinite(out.x + out.z)) { out.x = p.x; out.z = p.z; }
+    return out;
   }
 
   _clearBroom(remove = true) {
@@ -439,6 +474,7 @@ export class Spellbook {
   _updateBroom(dt) {
     const b = this.broom;
     if (!b) return;
+    if (this.player.state === 'fly') return; // the rider places it (flight.js)
     if (!b.arrived) {
       b.t = Math.min(1, b.t + dt / b.dur);
       const u = b.t * b.t * (3 - 2 * b.t);

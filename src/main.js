@@ -15,6 +15,7 @@ import { ShedDigits } from './render/shedDigits.js';
 import { World } from './world/world.js';
 import { Player } from './entities/player/player.js';
 import { Spellbook } from './entities/player/spells.js';
+import { Teleport } from './entities/player/teleport.js';
 import { LEVELS, levelFromSearch, applyLevel, levelUrl, withStage } from './levels/index.js';
 import { HERO_LOOKS, LOOK_IDS, heroLookFromSearch, heroLookUrl } from './entities/player/gear/looks.js';
 import { Hud } from './ui/hud.js';
@@ -143,6 +144,8 @@ async function boot() {
   game.player = new Player(game);
   // the wizard's five spells, their cooldowns, effects and the field's test targets (spells.js)
   game.spells = new Spellbook(game, game.player);
+  // the teleport's four charges and their validation (teleport.js); the HUD draws them
+  game.teleport = new Teleport(game, game.player);
   pipeline.setSeenThrough(game.player.object3d); // he prints through what covers him (ADR-106)
   // the boss slot (ARCHITECTURE.md → Levels): the wyrm or the level's own boss; game.boss is the same
   game.dragon = level.createBoss(game);
@@ -328,6 +331,7 @@ async function boot() {
     safe('lab', () => game.lab.update(stepDt));
     safe('flow', () => game.flow.update(dt, stepDt));
     safe('player', () => game.player.update(dt));
+    safe('teleport', () => game.teleport.update(dt));
     safe('spells', () => game.spells.update(dt));
     safe('dragon', () => game.dragon?.update?.(dt)); // no boss on a testing ground (the Grass Field)
     safe('world', () => game.world.update(dt));

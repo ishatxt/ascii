@@ -19,6 +19,17 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-07',
+        title: 'The broom takes you flying — and the wizard learns to teleport',
+        notes: [
+          'Call the broom with 5, walk up to it and press V to mount. WASD flies, Space climbs, Shift sinks, and V lands and lets you step off.',
+          'The broom banks into turns, is stopped by trees and stones when it is low and flies over them when it is high, and can cross the whole meadow.',
+          'There is only ever one broom, and no boss wakes up while you are in the air.',
+          'Teleport with T: four charges, one back every 30 seconds. It checks where you are going first, so a bad blink costs nothing.',
+          'The TP row on the HUD shows the four charges as diamonds and the wait for the next one.',
+        ],
+      },
+      {
+        date: '2026-12-07',
         title: 'The game is AVADRA',
         notes: [
           'The game has a new name: AVADRA. The title screen, the page tab and everything inside the game say it.',

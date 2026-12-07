@@ -33,6 +33,8 @@ const { buildDeadTree, buildBoulder, buildStump, geosHeight, createForest } = aw
 const { TELL, TELL_STYLE, RESULT, DEFENSE, POSTURE, GUARD } = await imp('src/combat/rules.js');
 const { Player, TUNE: TUNE_P } = await imp('src/entities/player/player.js');
 const { Spellbook, SPELLS, SPELL_ORDER } = await imp('src/entities/player/spells.js');
+const { Teleport, TELEPORT } = await imp('src/entities/player/teleport.js');
+const { FLIGHT } = await imp('src/entities/player/flight.js');
 const { DIM: HERO_DIM, setHeroGlyphScale } = await imp('src/entities/player/model.js');
 const { Dragon } = await imp('src/entities/dragon/dragon.js');
 // AVADRA_WYRMFACE: every wyrm built in this run wears that head (?wyrmFace=, heads.js)
@@ -100,6 +102,10 @@ const PAYLOAD = {
   'player:plungeHit': { damage: 'n', execution: 'b' },
   'combat:deflectChain': { count: 'n' },
   'player:heal': { amount: 'n', flasks: 'n' },
+  'player:broom': { state: 's' },
+  'player:teleport': { x: 'n', z: 'n', charges: 'n' },
+  'player:teleportFail': { reason: 's', x: 'n', z: 'n', charges: 'n' },
+  'player:teleportCharge': { charges: 'n' },
   'player:footstep': { x: 'n', z: 'n', sprint: 'b' },
   'player:lockOn': { on: 'b' },
   'dragon:roar': { strength: 'n' },
@@ -301,6 +307,7 @@ function build(opts = {}) {
   game.audio = new AudioEngine(game);
   game.player = new Player(game);
   game.spells = new Spellbook(game, game.player);
+  game.teleport = new Teleport(game, game.player);
   game.dragon = new Dragon(game);
   game.hud = new Hud(game);
   game.gamepad = new GamepadControls(game); // inert without navigator.getGamepads (the pad scenario fakes one)
@@ -365,6 +372,7 @@ function build(opts = {}) {
     safe('lab', () => game.lab.update(realDt));
     safe('flow', () => game.flow.update(dt, realDt));
     safe('player', () => game.player.update(dt));
+    safe('teleport', () => game.teleport?.update(dt));
     safe('spells', () => game.spells?.update(dt));
     safe('dragon', () => game.dragon.update(dt));
     safe('lab', () => game.lab.postUpdate?.()); // hitbox overlay matches this frame
@@ -9944,6 +9952,197 @@ async function scenarioSpells() {
   return G;
 }
 
+async function scenarioBroomFlight() {
+  out('\n== scenario BROOM FLIGHT (one broom, mount → takeoff → cruise → land, climb, obstacles, bound) ==');
+  const G = build({ level: { id: 'field' } });
+  const { game, input, counts } = G;
+  const p = game.player, sp = game.spells, fl = p.flight, d = game.dragon;
+  game.state = 'explore';
+  run(G, 0.3, { passive: true });
+  const states = new Set();
+  G.watch = (n, dd) => { if (n === 'player:broom') states.add(dd?.state); };
+
+  // the spell calls the one broom, at a spot clear of the ground's circles
+  sp.cd.broom = 0;
+  assert(p._startCast('broom'), 'the Broom Summoning cast starts');
+  run(G, SPELLS.broom.castTime + 2.0, { passive: true });
+  const b0 = sp.broom;
+  assert(!!b0?.arrived && b0.group.visible, 'the broom arrived and is drawn');
+  assert(sp.fire('broom') === false && sp.broom === b0, 'a second summon fails while the broom exists: one broom, no duplicate');
+
+  // mount: V within reach
+  p.position.set(b0.group.position.x, 0, b0.group.position.z + 0.9);
+  G.tick(DT);
+  input.tap('KeyV');
+  G.tick(DT);
+  assert(p.state === 'fly' && fl.phase === 'mount', `V mounts beside the broom (state ${p.state}, phase ${fl.phase})`);
+  run(G, FLIGHT.mountTime + FLIGHT.takeoffTime + 0.15, { passive: true });
+  assert(fl.phase === 'cruise' && p.position.y > FLIGHT.moveStartY, `takeoff reaches cruise (y ${p.position.y.toFixed(2)} m)`);
+  assert(states.has('mounted') && states.has('flying') && counts['player:broom'] >= 2, `the flight states are announced (${[...states].join(', ')})`);
+
+  // cruise: camera-relative W flies away from the camera, at a frame-rate independent speed (the
+  // stick is set every frame: the scenarios' bot clears it between ticks)
+  const fly = (sec, axis = { x: 0, y: 0 }, step = DT) => {
+    for (let i = 0, n = Math.round(sec / step); i < n; i++) {
+      input.axis = axis;
+      G.tick(step);
+    }
+    input.axis = { x: 0, y: 0 };
+  };
+  p.position.set(0, 3, 0);
+  fl.vel.set(0, 0, 0);
+  p.yaw = Math.PI;
+  fly(1, { x: 0, y: 1 });
+  const dz1 = -p.position.z;
+  assert(dz1 > 6 && Math.abs(p.position.x) < 0.4, `W flies north in the camera's frame (${dz1.toFixed(2)} m in 1 s, x ${p.position.x.toFixed(2)})`);
+  p.position.set(0, 3, 0);
+  fl.vel.set(0, 0, 0);
+  fly(1, { x: 0, y: 1 }, 1 / 30);
+  const dz2 = -p.position.z;
+  assert(Math.abs(dz2 - dz1) / Math.max(dz1, 1e-6) < 0.08, `30 fps and 60 fps cover the same ground (${dz1.toFixed(2)} vs ${dz2.toFixed(2)} m)`);
+
+  // climb (Space = dodge action) and sink (Shift = sprint action)
+  input.axis = { x: 0, y: 0 };
+  const y0 = p.position.y;
+  input.hold('Space');
+  run(G, 0.5, { passive: true });
+  input.release('Space');
+  const yUp = p.position.y;
+  input.hold('ShiftLeft');
+  run(G, 0.5, { passive: true });
+  input.release('ShiftLeft');
+  assert(yUp > y0 + 1.2 && p.position.y < yUp - 1.2, `Space climbs and Shift sinks (${y0.toFixed(1)} → ${yUp.toFixed(1)} → ${p.position.y.toFixed(1)} m)`);
+
+  // obstacles: below the clearance a stone pushes; above it the broom flies over
+  const c = game.world.colliders.add(0, -8, 1.4, 'flightTest');
+  p.position.set(0, 1.5, 0);
+  fl.vel.set(0, 0, 0);
+  fly(1.4, { x: 0, y: 1 });
+  const gapLow = Math.hypot(p.position.x - c.x, p.position.z - c.z);
+  assert(gapLow >= 1.4 + FLIGHT.radius - 0.05, `below ${FLIGHT.clearance} m the stone stops the broom (${gapLow.toFixed(2)} m from its centre)`);
+  const zLow = p.position.z;
+  p.position.set(0, 9, 0);
+  fl.vel.set(0, 0, 0);
+  fly(1, { x: 0, y: 1 });
+  assert(p.position.z < -4 && p.position.z < zLow, `above the clearance it flies over the same stone (z ${p.position.z.toFixed(1)})`);
+  game.world.colliders.remove(c);
+
+  // the airborne bound: the whole meadow, not the walking arena
+  p.position.set(60, 8, 0);
+  fl.vel.set(0, 0, 0);
+  fly(3, { x: 1, y: 0 });
+  assert(Math.hypot(p.position.x, p.position.z) <= 76 + 0.01 && p.position.x > CONFIG.world.playerBound, `free flight crosses the walking bound (x ${p.position.x.toFixed(1)} m, airborne circle 76 m)`);
+
+  // no encounter starts under a flying broom
+  p.position.set(0, 6, 5); // north of the wake line, near the sleeping wyrm
+  d.state = 'sleeping';
+  run(G, 0.4, { passive: true });
+  assert(game.state === 'explore' && d.state === 'sleeping', 'the boss trigger is held while airborne');
+
+  // land and step off: back on the ground, the same broom (never a second)
+  input.tap('KeyV');
+  run(G, 1.6, { passive: true });
+  assert(p.state === 'idle' && p.position.y === 0 && fl.phase === 'idle', `V lands and dismounts (state ${p.state}, y ${p.position.y})`);
+  assert(sp.broom === b0 && counts['player:broom'] >= 3, 'the broom is the same one, and the landing is announced');
+
+  const e0 = errors.length;
+  run(G, 0.3, { passive: true });
+  assert(errors.length === e0, 'the ride runs without errors');
+  return G;
+}
+
+async function scenarioTeleport() {
+  out('\n== scenario TELEPORT (4 charges, 30 s each, validation, HUD, pause / stall / save) ==');
+  const G = build({ level: { id: 'field' } });
+  const { game, input } = G;
+  const p = game.player, tp = game.teleport;
+  game.state = 'explore';
+  run(G, 0.4, { passive: true });
+
+  assert(tp.charges === 4 && tp.max === 4 && tp.progress === 1 && tp.ready, `the pool starts full (${tp.charges} charges)`);
+  assert(TELEPORT.max * TELEPORT.regenTime === 120, 'empty to full is two minutes (4 x 30 s)');
+
+  // a clear blink: the charge is spent only after the destination is proven
+  p.position.set(0, 0, 10);
+  game.mouseGround.set(0, 0, 2);
+  const c0 = tp.charges;
+  assert(tp.use() === true && tp.charges === c0 - 1 && Math.abs(p.position.z - 2) < 1e-6, `a clear 8 m blink moves him and spends a charge (${tp.charges} left)`);
+  assert(G.counts['player:teleport'] === 1, 'the teleport is announced');
+
+  // invalid destinations: no charge spent
+  const n0 = tp.charges;
+  const blocked = game.world.colliders.add(0, -14, 1.4, 'tpTest');
+  game.mouseGround.set(blocked.x, 0, blocked.z);
+  assert(tp.use() === false && tp.charges === n0 && tp.lastFail?.reason === 'blocked', `a stone in the destination fails (${tp.lastFail?.reason}), no charge spent`);
+  game.world.colliders.remove(blocked);
+  assert(tp.invalidReason(p.position.x, p.position.z - 40) === 'tooFar', 'out of range is refused');
+  assert(tp.invalidReason(p.position.x + 0.2, p.position.z) === 'tooClose', 'a blink shorter than 1.2 m is refused');
+  p.position.set(30, 0, 0);
+  game.mouseGround.set(60, 0, 0);
+  const n1 = tp.charges;
+  assert(tp.use() === false && tp.charges === n1 && tp.lastFail?.reason === 'outOfBounds', `outside the world is refused (${tp.lastFail?.reason})`);
+  p.position.set(0, 0, 10);
+
+  // HUD: four pips, the bar
+  tp.charges = 4;
+  tp.regen = 0;
+  G.tick(DT);
+  assert(game.hud.tpPips.textContent === '◆◆◆◆' && /^\[#{8}\]$/.test(game.hud.tpBar.textContent), `the HUD shows four pips and a full run (${game.hud.tpPips.textContent} ${game.hud.tpBar.textContent})`);
+
+  // empty: no blink; 30 s restores one; 120 s restores four
+  tp.charges = 0;
+  tp.regen = 0;
+  game.mouseGround.set(0, 0, 2);
+  assert(tp.use() === false && tp.lastFail?.reason === 'empty' && tp.charges === 0, 'an empty pool refuses the blink');
+  const step = (sec) => { const n = Math.round(sec / 0.1); for (let i = 0; i < n; i++) G.tick(0.1); };
+  step(29.8);
+  assert(tp.charges === 0, `at 29.8 s the next charge is not there yet (${tp.progress.toFixed(2)})`);
+  step(0.4);
+  assert(tp.charges === 1, `at 30 s one charge is restored (${tp.charges})`);
+  step(90);
+  assert(tp.charges === 4 && tp.regen === 0 && tp.progress === 1, 'two minutes of game time fills the empty pool');
+  G.tick(0.1);
+  assert(game.hud.tpPips.textContent === '◆◆◆◆', 'the HUD follows the refill');
+
+  // pause: game time stands still, so no charge
+  tp.charges = 1;
+  tp.regen = 0;
+  input.tap('Escape');
+  G.tick(DT);
+  assert(game.state === 'paused' && game.timeScale === 0, `Esc pauses (${game.state}, timeScale ${game.timeScale})`);
+  const pausedRegen = tp.regen; // (the frame the pause landed on still ran: it computes the step first)
+  for (let i = 0; i < 120; i++) G.tick(DT);
+  assert(tp.charges === 1 && tp.regen === pausedRegen, `a paused game hands out no charge (charges ${tp.charges}, regen ${tp.regen.toFixed(3)} after 2 s of frames)`);
+  input.tap('Escape');
+  G.tick(DT);
+  assert(game.state === 'explore' && game.timeScale === 1, 'Esc resumes');
+
+  // tab-away / delayed frame: one clamped step, never a skipped charge
+  tp.regen = 0;
+  G.tick(5);
+  assert(tp.charges === 1 && tp.regen <= 0.1 + 1e-9 && Number.isFinite(tp.regen), `a 5 s stalled frame adds at most 0.1 s (${tp.regen.toFixed(3)})`);
+
+  // save / load hooks (no save system yet): a round trip, and junk never breaks the pool
+  tp.charges = 2;
+  tp.regen = 12.5;
+  const save = tp.serialize();
+  tp.charges = 4;
+  tp.regen = 0;
+  tp.restore(save);
+  assert(tp.charges === 2 && Math.abs(tp.regen - 12.5) < 1e-3, `serialize / restore keeps the charges (${tp.charges}, ${tp.regen.toFixed(1)} s)`);
+  tp.restore({ charges: 'x', regen: NaN });
+  assert(tp.charges === 4 && tp.regen === 0, 'a corrupt save falls back to a full pool');
+
+  // a region transition is a fresh page load: a new pool starts full
+  const fresh = new Teleport(game, p);
+  assert(fresh.charges === 4 && fresh.progress === 1, 'a new region (a new Teleport) starts with four charges');
+
+  const e0 = errors.length;
+  run(G, 0.4, { passive: true });
+  assert(errors.length === e0, 'the teleport runs clean');
+  return G;
+}
+
 async function scenarioMusic() {
   out('\n== scenario MUSIC (recorded CC0 tracks per level and boss phase over the synth score; ADR-117) ==');
   const { SCORE, allTrackFiles } = await imp('src/audio/trackList.js');
@@ -10244,6 +10443,8 @@ const SCENARIOS = {
   herostance: scenarioHeroStance,
   looks: scenarioLooks,
   spells: scenarioSpells,
+  broomflight: scenarioBroomFlight,
+  teleport: scenarioTeleport,
   music: scenarioMusic,
   flight: scenarioFlight,
   tongues: scenarioTongues,

@@ -527,14 +527,18 @@ export class GameFlow {
     const pos = p?.position;
     if (!pos) return;
 
+    // the broom (flight.js): a rider is never asked to rest, and encounters wait until he lands. The
+    // level stays loaded (one page load per level: nothing is streamed), so no trigger, spawn or
+    // transition may fire under him.
+    const airborne = typeof p?.airborne === 'boolean' ? p.airborne : false;
     const bf = g.world?.bonfire;
-    const near = !!bf && Math.hypot(pos.x - bf.x, pos.z - bf.z) < TUNE.restRadius;
+    const near = !airborne && !!bf && Math.hypot(pos.x - bf.x, pos.z - bf.z) < TUNE.restRadius;
     g.hud?.prompt?.(near ? '[@interact] Rest at bonfire' : null);
     if (near && this.restCooldown <= 0 && this._act('interact')) this._rest();
 
     if (d) {
       const ds = d.state;
-      if (this._dragonAsleep()) {
+      if (this._dragonAsleep() && !airborne) { // (no boss wakes under a flying broom)
         const W = CONFIG.world;
         const dp = d.position;
         const dist = dp ? Math.hypot(pos.x - dp.x, pos.z - dp.z) : Infinity;
@@ -857,6 +861,8 @@ export class GameFlow {
     this._try(() => g.world?.restore?.(), 'world.restore'); // what broke and burned stands again
     this._try(() => g.world?.clearPushers?.(1), 'world.clearPushers');
     this._try(() => g.spells?.clear?.(), 'spells.clear');
+    this._try(() => g.player?.flight?.cancel?.('reset'), 'flight.cancel');
+    this._try(() => g.teleport?.clear?.(), 'teleport.clear');
     this._try(() => {
       g.fx?.add?.clear?.();
       g.fx?.fire?.clear?.();

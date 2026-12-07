@@ -82,6 +82,12 @@ export class Hud {
       if (this.bossOn) this.bossEl.classList.add('p2');
     });
     on('player:noFlask', () => flashClass(this.pipsEl));
+    // the teleport: a charge spent / a failed blink / a charge restored (phase 1D)
+    on('player:teleport', () => flashClass(this.tpRow, 'go'));
+    on('player:teleportCharge', () => flashClass(this.tpRow, 'go'));
+    on('player:teleportFail', (d) => {
+      if (d.reason === 'empty' || d.reason === 'blocked' || d.reason === 'outOfBounds') flashClass(this.tpRow, 'fail');
+    });
 
     // posture
     on('dragon:posture', (d) => {
@@ -201,6 +207,15 @@ export class Hud {
     }
     this._spellsOn = null;
     this._spellTxt = [];
+
+    // the teleport (phase 1D): four charges, and the progress to the next one
+    this.tpRow = el('div', 'ab-row ab-tp', null, pf);
+    el('span', 'lbl', 'TP', this.tpRow);
+    this.tpPips = el('span', 'tp-pips', '', this.tpRow);
+    this.tpBar = el('span', 'tp-bar', '', this.tpRow);
+    this._tpOn = null;
+    this._tpPips = '';
+    this._tpBar = '';
 
     const foot = el('div', 'ab-pf-foot', null, pf);
     const fl = el('span', '', null, foot);
@@ -447,6 +462,35 @@ export class Hud {
     this.hpBar.update(dt);
     this.guardBar.update(dt);
     this._updateSpells();
+    this._updateTeleport();
+  }
+
+  /** The teleport's pips and the run to the next charge (phase 1D): ◆ for a charge, ◇ for a spent
+   *  one, and an 8-cell bar of the 30 s the next one takes (full at four). */
+  _updateTeleport() {
+    const tp = this.game.teleport;
+    const st = this.game.state;
+    const on = !!tp && (st === 'explore' || st === 'boss' || st === 'bossIntro' || st === 'paused');
+    if (on !== this._tpOn) {
+      this._tpOn = on;
+      this.tpRow.classList.toggle('on', on);
+    }
+    if (!on) return;
+    const max = Math.max(1, Math.round(num(tp.max, 4)));
+    const n = Math.max(0, Math.min(max, Math.round(num(tp.charges, 0))));
+    const pips = '◆'.repeat(n) + '◇'.repeat(max - n);
+    if (pips !== this._tpPips) {
+      this._tpPips = pips;
+      this.tpPips.textContent = pips;
+    }
+    const cells = 8;
+    const prog = Math.max(0, Math.min(1, num(tp.progress, 1)));
+    const fill = n >= max ? cells : Math.floor(prog * cells);
+    const bar = `[${'#'.repeat(fill)}${'.'.repeat(cells - fill)}]`;
+    if (bar !== this._tpBar) {
+      this._tpBar = bar;
+      this.tpBar.textContent = bar;
+    }
   }
 
   /** The wizard's spell strip: each key chip, the spell's mark (W D A L B), a cooldown count, and an

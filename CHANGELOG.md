@@ -4,7 +4,19 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Fifty-four pieces of work since 0.4.0:
+Fifty-five pieces of work since 0.4.0:
+- **The broom takes you flying — and the wizard learns to teleport** (2026-12-07, ADR-126). *Added:*
+  the summoned broom can now be **ridden**: press **V** beside it to mount, **WASD** to fly (in the
+  camera's frame), **Space** to climb, **Shift** to sink and **V** to land and step off. It has mount,
+  take-off, cruise and landing states, banks into turns, is stopped by trees and stones low down and
+  flies over them high up, and it may cross the whole meadow — the walking arena's bound does not
+  apply in the air. There is still exactly one broom (a second call fails while it exists), and it
+  lands at a spot clear of the ground. A rider is not attacked into a boss fight's trigger: an
+  encounter starts once he is on the ground. *Added:* **teleport** on **T**: four charges, one
+  restored every 30 s (two minutes from empty to full), aimed at the cursor. The destination is
+  checked before the charge is spent — out of range, out of the world, inside a stone or the boss,
+  or a blink shorter than 1.2 m fails and costs nothing. A `TP` row on the HUD shows four pips and
+  the run to the next charge. Charges run on game time, so pausing or a hidden tab hands out none.
 - **The game is AVADRA** (2026-12-07, ADR-125). *Changed:* the game is called **AVADRA** everywhere:
   the title screen's block-letter logo, the page title, the WHAT'S NEW panel, the docs and the online
   address. The internal names moved with it (the test environment switches, the saved-settings keys,

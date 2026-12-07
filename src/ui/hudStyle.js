@@ -187,6 +187,15 @@ const CSS = `
 .ab-spell.active .mark { color: var(--ab-gold); text-shadow: 0 0 8px rgba(216, 184, 106, 0.8); }
 .ab-spell.casting .mark { animation: ab-crit-glow 0.4s ease-in-out infinite alternate; }
 
+/* the teleport (phase 1D): four pips and the run to the next charge */
+.ab-tp { display: none; gap: 1ch; align-items: center; }
+.ab-tp.on { display: flex; }
+.ab-tp .tp-pips { letter-spacing: 0.16em; font-size: 0.8em; color: ${CYAN}; text-shadow: 0 0 5px ${rgba(CYAN, 0.5)}; }
+.ab-tp .tp-bar { font-size: 0.8em; color: #7d8798; letter-spacing: 0.02em; font-variant-numeric: tabular-nums; }
+.ab-tp.go .tp-pips { animation: ab-crit-glow 0.3s ease-out; }
+.ab-tp.fail { animation: ab-shake 0.35s ease-out; }
+.ab-tp.fail .tp-pips { color: #d0574e; text-shadow: 0 0 6px rgba(208, 87, 78, 0.55); }
+
 /* ---------- minimap (top-right) ---------- */
 .ab-map {
   position: absolute;
