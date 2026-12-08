@@ -3782,3 +3782,36 @@ renderer, camera, timestep and the level-per-page-load model must not change.
 **Not done / open.** No riding pose (he stands in the loco pose on the broom), no broom audio, no pad
 bindings for mount / teleport, no collision height data (the clearance is a flat rule), and no
 browser-measured frame-rate target on a real GPU (the numbers here are SwiftShader).
+
+## ADR-127 — A seated ride pose, and a broom drawn through the camera lean (2026-12-08)
+
+**Context.** ADR-126 shipped flight with the hero carried in the standing `loco` pose (its open
+issue) and a blink that was only heat, sparks and a light. The owner asked for a natural seated
+ride, subtle body movement in flight, and a magical departure / arrival for the teleport — visuals
+only: no rebuild of the working systems, no camera / HUD / gameplay changes, no dependencies.
+
+**Decisions.**
+- **The ride is an animator clip, not a second rig.** `anim.js` `ride` (registered in `POSES`) seats
+  the existing hero: hips on the shaft, knees bent out around it, feet tucked under and to the sides,
+  both hands forward on the handle (the off hand a rigid grip). `flight.js` still owns the position,
+  the phases, the speed and the bank / pitch; the pose only reads `player.flight`.
+- **Flight movement is read, not stored twice.** The pose leans into `flight.vel`'s horizontal speed,
+  tips back with the broom's climb and forward with its dive (`flight.pitch`), rolls into turns
+  (`flight.bank`) and adds a small cruise bob. Those two values are already damped in flight, so the
+  pose needs no smoothing of its own and cannot drift from the broom.
+- **The broom sits under the hands.** `_placeBroom` places the shaft at `RIDE_H` (0.16 m) over the
+  flight root, 0.7 m behind along the facing, so the hips are on the handle with the bristles
+  trailing. The humanoid is drawn through `installLean`'s camera shear (his top is shifted away
+  from the camera so the figure reads upright); the broom is a plain world object, so it receives
+  the same shear at its own height. Hands and shaft then coincide in the picture as well as in world
+  space. The broom remains visual only: flight moves `player.position`.
+- **The blink reuses the Ghostep set.** `teleport.use()` samples the pose before the jump
+  (`_sampleGhost`), `PlayerFx.teleportBlink` leaves the small "light" afterimage at the departure and
+  the arrival's glyph burst (`blinkIn`), and the arrival starts `player.ghostFx` so the existing cold
+  `uDissolve` resolves him out of the light. The existing void-in / steel-out fire heats and the
+  lights stay. No new glyph style, no new shader.
+
+**Consequences.** Flight physics, the camera, the HUD and the charges are untouched; the pose is
+cosmetic and the broom's drawn height is decoupled from the gameplay root. Effects stay on the
+existing glyph / fire / light paths (the afterimage uses its low-end `light` option). Open: broom
+audio and pad bindings for mount / teleport.

@@ -296,6 +296,12 @@ is touched: no new dependencies, no renderer / camera / level-loading changes.
   collision circles push the broom out and remove the velocity into them; above it they are flown
   over. The airborne bound is 76 m (the ground / grass extent) instead of the walking bound, so it
   flies across the whole meadow. The camera rig is untouched: it follows the raised `player.position`.
+- **The rider** — a seated `ride` pose (anim.js) with the hips on the shaft, knees astride it, feet
+  tucked under the sides and both hands on the handle. It reads the flight's velocity, bank and
+  pitch: lean into speed, back on the climb, forward on the dive, roll into turns, a small cruise
+  bob. `_placeBroom` puts the shaft at `RIDE_H` (0.16 m) over the flight root with the bristles
+  trailing 0.7 m; the broom carries the camera-lean shear at its height so it sits under the hands
+  on screen. The broom stays visual only; flight still writes `player.position`.
 - **One broom** — `spells.fire('broom')` refuses while the broom exists (or while riding) without
   spending its cooldown; `_summonBroom` lands it at a spot clear of the collision circles and the
   bound (`_broomSpot`); `_updateBroom` yields placement to the rider. No duplicates, no summon
@@ -308,12 +314,15 @@ is touched: no new dependencies, no renderer / camera / level-loading changes.
   in 120 s). Aim is `game.mouseGround`, clamped to 24 m. `invalidReason` rejects non-finite, closer
   than 1.2 m, farther than 24 m, outside the bound, inside a static circle or the boss's body;
   `use()` pays only after that passes, so a failed blink costs nothing. Effects are heat in the fire
-  field (void in, steel out), glyph sparks and a light. `serialize()` / `restore()` are the save hooks.
+  field (void in, steel out), glyph sparks and a light at each end; `PlayerFx.teleportBlink` leaves a
+  small cold ASCII ghost of the pose he leaves (sampled before the jump) and gathers characters onto
+  him at the arrival, where `ghostFx` resolves him out of the Ghostep's cold dissolve.
+  `serialize()` / `restore()` are the save hooks.
 - **Bindings** — new remappable actions `mount` (V) and `teleport` (T). **HUD** — a `TP` row with four
   ◆/◇ pips and an 8-cell run to the next charge; a flash on a spend, a refill and a refusal.
 - **Docs/events** — ARCHITECTURE catalogue (`player:teleport`, `player:teleportFail`,
-  `player:teleportCharge`, the `player:broom` ride states), ADR-126, DEVLOG, CHANGELOG / WHAT'S NEW,
-  ROADMAP.
+  `player:teleportCharge`, the `player:broom` ride states), ADR-126, ADR-127 (the seated ride pose
+  and the blink's two ends), DEVLOG, CHANGELOG / WHAT'S NEW, ROADMAP.
 
 ### Edge cases (tested headlessly unless noted)
 

@@ -9979,6 +9979,12 @@ async function scenarioBroomFlight() {
   run(G, FLIGHT.mountTime + FLIGHT.takeoffTime + 0.15, { passive: true });
   assert(fl.phase === 'cruise' && p.position.y > FLIGHT.moveStartY, `takeoff reaches cruise (y ${p.position.y.toFixed(2)} m)`);
   assert(states.has('mounted') && states.has('flying') && counts['player:broom'] >= 2, `the flight states are announced (${[...states].join(', ')})`);
+  // the seated ride pose (anim.js `ride`): the broom's shaft passes under his hips, not his feet
+  assert(p.anim.key === 'ride', `the rider sits on the broom (pose ${p.anim.key})`);
+  const by = b0.group.position.y - p.position.y;
+  const lk = p.lean?.on ? p.lean.k : 0; // the drawn shear the broom also carries
+  const bd = Math.hypot(p.position.x - b0.group.position.x + lk * (p.lean?.dx || 0) * by, p.position.z - b0.group.position.z + lk * (p.lean?.dz || 0) * by);
+  assert(Math.abs(bd - 0.7) < 0.03 && Math.abs(by - 0.16) < 0.02, `the shaft sits under his hands (${bd.toFixed(2)} m behind, ${by.toFixed(2)} m over his root)`);
 
   // cruise: camera-relative W flies away from the camera, at a frame-rate independent speed (the
   // stick is set every frame: the scenarios' bot clears it between ticks)
@@ -10068,6 +10074,7 @@ async function scenarioTeleport() {
   const c0 = tp.charges;
   assert(tp.use() === true && tp.charges === c0 - 1 && Math.abs(p.position.z - 2) < 1e-6, `a clear 8 m blink moves him and spends a charge (${tp.charges} left)`);
   assert(G.counts['player:teleport'] === 1, 'the teleport is announced');
+  assert(p.ghostFx === 1, 'the arrival starts him in the cold dissolve (the Ghostep reappear)');
 
   // invalid destinations: no charge spent
   const n0 = tp.charges;

@@ -5,6 +5,36 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-08 — Session 68: a seated rider, flight body movement, a blink at both ends
+
+**Owner:** polish the visuals of the shipped broom flight and teleport only — no gameplay, camera,
+HUD or new dependencies.
+
+**What changed** (ADR-127).
+- **A seated riding pose.** `anim.js` gains `ride` (registered in `POSES`): the wizard sits on the
+  shaft with the hips on the handle, knees bent out around it, feet tucked under and to the sides,
+  and both hands forward on the handle (`freeLimp` keeps the off hand a rigid grip). The old flight
+  carried him in the standing `loco` pose (ADR-126's open issue).
+- **Procedural flight movement.** The pose reads `flight.vel`, `bank` and `pitch`: the torso leans
+  into horizontal speed, tips back as the broom climbs and forward as it dives, rolls into turns
+  with the bank, and breathes a small bob on the cruise. Flight's own bank / pitch are damped, so
+  the pose adds no smoothing state of its own.
+- **The broom under the hips.** `flight._placeBroom` now puts the shaft at `RIDE_H` (0.16 m) over
+  the flight root with the hips on the handle and the bristles trailing 0.7 m behind. Because the
+  hero is drawn through the camera-lean shear (`model.js installLean`), the broom — a plain world
+  object — carries the same shear at its height, so the hands and the shaft coincide on screen.
+  The broom is visual only; flight still moves `player.position`.
+- **A blink at both ends.** `teleport.use()` samples the pose before the jump (`_sampleGhost`) and
+  `PlayerFx.teleportBlink` leaves a small cold afterimage where he stood plus the arrival's glyph
+  burst; the arrival also starts `player.ghostFx` so he resolves out of the same cold `uDissolve` a
+  Ghostep uses. The existing void-in / steel-out fire heats and lights stay. No new glyph style.
+
+**Verification.** `broomflight` now asserts the `ride` pose and the broom's place under the hands;
+`teleport` asserts the arrival's cold dissolve. `integ.mjs . broomflight,teleport,spells` green,
+`npm test` + `npm run build` green.
+
+**Open issues / next.** No broom audio, no pad bindings for mount / teleport (ROADMAP).
+
 ## 2026-12-07 — Session 67: broom flight and teleport (wizard RPG, phase 1D)
 
 **Owner:** implement the broom flight system and the teleport system only; no other systems.

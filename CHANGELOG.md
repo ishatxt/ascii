@@ -4,7 +4,14 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Fifty-five pieces of work since 0.4.0:
+Fifty-six pieces of work since 0.4.0:
+- **The wizard sits his broom — and a blink reads at both ends** (2026-12-08, ADR-127). *Changed:*
+  the rider now **sits** on the broom (hips on the shaft, knees astride it, feet tucked under the
+  sides, both hands on the handle) instead of standing on it, and the flight moves him: he leans
+  into speed, tips back on a climb, dips into a dive, rolls into turns and floats a little while
+  cruising. *Changed:* a teleport now leaves a short cold ghost of the pose he leaves behind and
+  gathers him back out of a glimmer where he lands, with a wisp of light at each end. Flight physics,
+  the camera, the HUD and the charges are unchanged.
 - **The broom takes you flying — and the wizard learns to teleport** (2026-12-07, ADR-126). *Added:*
   the summoned broom can now be **ridden**: press **V** beside it to mount, **WASD** to fly (in the
   camera's frame), **Space** to climb, **Shift** to sink and **V** to land and step off. It has mount,

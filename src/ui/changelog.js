@@ -18,6 +18,15 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-08',
+        title: 'The wizard sits his broom — and a blink reads at both ends',
+        notes: [
+          'The wizard now rides the broom seated: hips on the shaft, knees astride it, feet tucked under the sides and both hands on the handle, instead of standing on it.',
+          'In flight he leans into the speed, tips back as he climbs, dips forward as he dives, rolls into turns and floats a little while cruising.',
+          'A teleport now leaves a short cold ghost of the pose he leaves behind, and he gathers back out of a glimmer where he lands, with a wisp of light at each end.',
+        ],
+      },
+      {
         date: '2026-12-07',
         title: 'The broom takes you flying — and the wizard learns to teleport',
         notes: [

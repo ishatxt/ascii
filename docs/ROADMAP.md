@@ -668,7 +668,9 @@ Spec: `docs/specs/ash-disciple.md`.
       HUD pips and the run to the next charge, game-time regen; ADR-126)
 - [ ] A resource meter (mana) and a spellbook / progression UI (phase 2)
 - [ ] Regular enemies on the field (reuse the duelist engine)
-- [ ] A riding pose and broom audio; pad bindings for mount / teleport
+- [x] A seated riding pose (1D: hips on the shaft, legs astride, hands on the handle; lean with
+      speed / climb / dive / turns and a cruise float, the broom drawn under the hands; ADR-127)
+- [ ] Broom audio; pad bindings for mount / teleport
 
 ## Tech debt / ideas
 - [ ] Front-on reach: at ×1.25 the wyrm's chest sits above sword height, so only the overhead

@@ -2560,8 +2560,74 @@ function idleLife(p, A) {
   D.fn(p, A, clamp(F.t / D.dur, 0, 1), F.w);
 }
 
+// ================================================================ RIDE (flight.js, player state 'fly')
+// The wizard seated on the broomstick: hips on the shaft, knees bent out around it, feet tucked
+// under and to its sides, both hands forward on the handle. This replaces the standing loco pose
+// the broom used to carry (DEVLOG, phase 1D): flight.js still owns the position and the broom, the
+// pose only seats the rider on it.
+//
+// The seat follows the flight with damped, small motions: the torso leans into the horizontal
+// speed, tips with the broom's climb / dive, banks into turns, and breathes a little on the cruise.
+// Flight's bank / pitch are themselves damped, so this needs no extra smoothing. The broom is
+// placed at RIDE_H over the flight root (flight.js _placeBroom) and the pelvis comes down onto it;
+// the legs straddle the shaft, the feet tucked a little under and outside it.
+const RIDE_SEAT = -0.75; // bodyY: the hips settle onto the shaft (flight.js RIDE_H)
+function ridePose(p, A) {
+  guard(p, A);
+  const fl = A.player?.flight;
+  const t = A.time;
+  const vx = fin(fl?.vel?.x), vz = fin(fl?.vel?.z);
+  const hs = clamp(Math.hypot(vx, vz) / 15, 0, 1); // 0 at rest … 1 at full cruise (FLIGHT.cruiseSpeed)
+  const bank = clamp(fin(fl?.bank), -0.42, 0.42);
+  const pitch = clamp(fin(fl?.pitch), -0.3, 0.3); // the broom's nose up (+) / down
+  const cruise = fl?.phase === 'cruise';
+  const bob = cruise ? Math.sin(t * 2.15) * 0.012 + Math.sin(t * 3.7 + 1.3) * 0.004 : 0;
+  // seat + flight lean: forward with speed, with the broom's dive; back / nose-up in a climb; into
+  // the turn with the bank. Small factors keep the hands on the handle as the torso moves.
+  p[P.bodyX] = 0;
+  p[P.bodyY] = RIDE_SEAT + bob;
+  p[P.bodyZ] = 0.03;
+  p[P.pitch] = 0.26 + 0.13 * hs + pitch * 0.7;
+  p[P.roll] = bank * 0.75;
+  p[P.yaw] = 0;
+  p[P.pelvX] = 0;
+  p[P.pelvY] = 0;
+  p[P.pelvZ] = 0;
+  p[P.spX] = 0.14 + 0.05 * hs;
+  p[P.spY] = 0;
+  p[P.spZ] = 0;
+  p[P.hdX] = -0.3 - 0.06 * hs; // eyes level, looking down the way he flies
+  p[P.hdY] = 0;
+  p[P.hdZ] = -bank * 0.3;
+  // both hands on the handle ahead of the seat (their targets are offsets from the shoulders, so
+  // they pass inward toward the shaft), the elbows out and back. The shaft is low (RIDE_H 0.16 m
+  // over the flight root), so the reach runs down the arms' full length.
+  v3(p, P.rH, 0.15, -0.47, 0.24);
+  v3(p, P.rP, -0.7, -0.35, -0.5);
+  v3(p, P.lH, -0.15, -0.47, 0.24);
+  v3(p, P.lP, 0.7, -0.35, -0.5);
+  // the wand / blade points ahead, a little up and out of the shaft it is held beside
+  v3(p, P.swD, -0.12, 0.24, 0.96);
+  v3(p, P.swF, 0.94, 0.12, 0.18);
+  p[P.twoHand] = 0;
+  p[P.offAt] = 0;
+  freeLimp(p, 1);
+  // legs around the shaft: knees bent out, feet tucked under and forward of it, toes down and out
+  v3(p, P.rF, -0.255, 0.075, 0.2);
+  v3(p, P.lF, 0.255, 0.075, 0.2);
+  v3(p, P.rK, -0.9, -0.1, 0.45);
+  v3(p, P.lK, 0.9, -0.1, 0.45);
+  p[P.footFlat] = 0.16;
+  p[P.rFy] = -0.45;
+  p[P.lFy] = 0.45;
+  p[P.rFf] = 1;
+  p[P.lFf] = 1;
+  p[P.flask] = 0;
+}
+
 const POSES = {
   loco: locoGuard,
+  ride: ridePose,
   attack: attackPose,
   charge: chargePose,
   block: blockPose,

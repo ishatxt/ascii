@@ -903,6 +903,23 @@ export class PlayerFx {
     }
   }
 
+  /**
+   * A teleport's two ends: the cold ghost of the pose he leaves behind at (ox, oy, oz), drawn small
+   * (the light afterimage: half its points), and the burst of characters that gathers onto him at
+   * (nx, ny, nz: his chest). `segs` / `nSegs`: player.js `_sampleGhost()`, taken BEFORE the move.
+   * (ghostep() also draws a streak between the two spots; a teleport is too far, and the departure
+   * dissolve + arrival burst read it already.)
+   */
+  teleportBlink(segs, nSegs, ox, oy, oz, nx, ny, nz) {
+    const fx = this.add;
+    if (!fx || !Number.isFinite(ox + oy + oz + nx + ny + nz)) return;
+    const sx = nx - ox, sz = nz - oz;
+    const dist = Math.hypot(sx, sz);
+    const ok = dist > 0.3 && Number.isFinite(dist);
+    this._afterimage(fx, segs, nSegs, { dx: ok ? sx / dist : 0, dz: ok ? sz / dist : 0, light: true });
+    this.blinkIn(fx, nx, ny + 1.05, nz);
+  }
+
   /** He resolves at (x, y, z: his chest): characters rush in onto him from all round. */
   blinkIn(fx, x, y, z) {
     if (!fx || !Number.isFinite(x + y + z)) return;

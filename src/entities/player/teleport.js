@@ -14,6 +14,11 @@ import { FLIGHT } from './flight.js';
 // Save / load: this build has no save system yet (IMPLEMENTATION_STATUS.md §5). `serialize()` and
 // `restore()` are the hooks a save will use, and they are tested; a fresh page load (the only way
 // this game changes region) starts with the pool full.
+//
+// The blink is drawn in the house style: a small, cold ASCII afterimage where he stood
+// (player/fx.js `teleportBlink`), the fire field's void-in / steel-out heats, glyph sparks and a
+// short light at each end; the arrival also resolves him out of the cold `uDissolve` the Ghostep
+// uses (player.js `ghostFx`). No new glyph style or shader.
 
 export const TELEPORT = Object.freeze({
   max: 4,
@@ -145,12 +150,20 @@ export class Teleport {
     this.charges--;
     this.uses++;
     const y = Number.isFinite(p.y) ? p.y : 0;
+    const ox = p.x, oz = p.z;
+    // the pose he is leaving, sampled before the move: the departure's ASCII ghost (fx.teleportBlink)
+    const segs = this.player._ghostSegs;
+    const nSegs = this.player.fx ? this.player._sampleGhost?.() ?? 0 : 0;
 
-    this._vanish(p.x, y, p.z);
+    this._vanish(ox, y, oz);
     p.set(x, y, z);
     if (this.player.state !== 'fly') p.y = 0;
     this.player.anim?.teleported?.();
-    this._arrive(x, y, z);
+    // the arrival's cold dissolve: uDissolve resolves him out of the light over ~0.15 s (player.js
+    // _updateMaterials, the same reappear Ghostep uses)
+    this.player.ghostFx = 1;
+    this._arrive(x, p.y, z);
+    this.player.fx?.teleportBlink?.(segs, nSegs, ox, y, oz, x, p.y, z);
 
     this.game.shake?.(0.16);
     this.game.punch?.(0.9);
@@ -208,5 +221,7 @@ export class Teleport {
         life: 0.3, size: 0.3, sizeEnd: 0.1, heat: 1.1, heatEnd: 0.15, kind: 'steel', drag: 2.6,
       });
     }
+    // the arrival's brief glow: the cold light he steps out of (the departure had its own)
+    this.game.lights?.add?.({ x, y: y + 1, z, color: [0.6, 0.75, 1.35], intensity: 2.4, radius: 6, life: 0.3, fade: 0.26 });
   }
 }

@@ -25,7 +25,9 @@ import { clamp, damp, wrapAngle } from '../../core/math.js';
 // existing rig's distance / zoom / keep-in-view are untouched. No new camera mode.
 //
 // Everything visible is the broom the spell built (prop art, FLAG.ART_PROP) and the hero's existing
-// rig; the only new effect is the takeoff / landing's heat in the fire field. No new glyph style.
+// rig, now seated on it (anim.js `ride`: the sit pose, the lean into speed / climb / turns and the
+// cruise float; this module places the broom under those hips). The only new effect is the takeoff /
+// landing's heat in the fire field. No new glyph style.
 
 export const FLIGHT = Object.freeze({
   mountRange: 3.2, // m: he must stand this close to the broom to mount it
@@ -48,6 +50,10 @@ export const FLIGHT = Object.freeze({
   pitchMax: 0.3, // rad: nose down when sinking, up when climbing
   groundEps: 0.02,
 });
+
+// the broom's drawn height over the flight root, where the seated pose's hands grip it (anim.js
+// `ride`); the seated hips are a few centimetres above it
+const RIDE_H = 0.16;
 
 const LOCO = new Set(['idle', 'run', 'sprint']);
 
@@ -116,7 +122,8 @@ export class BroomFlight {
     this.landRequested = false;
     this.vel.set(0, 0, 0);
     p.position.y = Math.max(0, p.position.y);
-    p._enter('fly', 'loco', 0.25);
+    // the seated riding pose (anim.js `ride`; it reads this flight's lean / bank / speed)
+    p._enter('fly', 'ride', 0.25);
     p.buf.action = null;
     p.buf.spell = null;
     p._setLock?.(false);
@@ -329,19 +336,32 @@ export class BroomFlight {
     return Number.isFinite(B) ? clamp(B, 10, FLIGHT.bound) : FLIGHT.bound;
   }
 
-  /** The broom under his feet: handle forward, bristles trailing, nose dipping / rising, banking. */
+  /** The broom under the seated rider: the shaft through his hips (the handle's grip ahead, the
+   *  bristles trailing 0.7 m behind), nose dipping / rising, banking.
+   *
+   *  At RIDE_H the shaft is drawn where the pose's hands are. The hero is drawn through the
+   *  camera-lean shear (model.js installLean: his top is shifted by k·height away from the camera so
+   *  the figure reads upright), so his seated hips sit at a SCREEN height of ~0.20 m, not at their
+   *  world height. The broom is a plain world object: give it the same shear at its own height and it
+   *  sits under the hands in the picture as well as in world space (the broom is visual only; the
+   *  flight moves `player.position`). RIDE_H is the pose's hand height (anim.js `ride`). */
   _placeBroom() {
     const b = this.broom();
     if (!b?.group) return;
-    const p = this.player.position, yaw = this.player.yaw;
-    b.group.position.set(
-      p.x - Math.sin(yaw) * 0.7,
-      Math.max(0, p.y) - 0.08,
-      p.z - Math.cos(yaw) * 0.7,
-    );
+    const p = this.player.position, yaw = this.player.yaw, L = this.player.lean;
+    const k = L?.on ? L.k : 0;
+    const h = RIDE_H;
+    const x = p.x - Math.sin(yaw) * 0.7 + k * (L?.dx || 0) * h;
+    const y = Math.max(0, p.y) + h;
+    const z = p.z - Math.cos(yaw) * 0.7 + k * (L?.dz || 0) * h;
+    b.group.position.set(x, y, z);
     b.group.rotation.y = yaw;
     b.group.rotation.x = Math.PI / 2 + this.pitch;
     b.group.rotation.z = this.bank;
+    // the waiting broom resumes from here when he steps off (spells.js _updateBroom), not from
+    // wherever it was last left on the ground
+    b.to.x = x;
+    b.to.z = z;
     b.arrived = true;
     b.group.visible = true;
   }

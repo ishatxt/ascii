@@ -2212,7 +2212,9 @@ cut) flinches him where he stands whatever he was doing (`brain.startReact('flin
 does not shove him; `reel` 2 (the last blow) staggers him and `away` ({ x, z }: where the hero is
 when the blow is over) picks the way he stumbles: away from that point. Any actor that takes the
 flurry's hits may ignore both. **The afterimage** (`PlayerFx._afterimage(fx, segs, n, { dx, dz,
-light })`, `blinkStream(fx, x, y, z)`, `blinkIn(fx, x, y, z)`) reads `PlayerFx.body` / `bodyN`:
+light })`, `blinkStream(fx, x, y, z)`, `blinkIn(fx, x, y, z)`; `teleportBlink(segs, n, ox, oy, oz,
+nx, ny, nz)` = a small departure ghost of the pose at the old spot + the arrival burst — the pose is
+sampled before the jump) reads `PlayerFx.body` / `bodyN`:
 world points of the hero's body, written by `player._sampleGhost()` (which calls `_sampleBody()`)
 every time a pose is sampled.
 
