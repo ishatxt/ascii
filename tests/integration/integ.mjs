@@ -54,6 +54,8 @@ const { Bindings, installActions, ACTIONS } = await imp('src/core/bindings.js');
 const { AudioEngine } = await imp('src/audio/audio.js');
 const { GameFlow } = await imp('src/game/flow.js');
 const { Lab } = await imp('src/dev/lab.js');
+const { Pilot } = await imp('src/dev/pilot.js');
+const { BOSS_CHOICES, spawnBoss, clearBoss } = await imp('src/dev/spawner.js');
 
 const errors = [];
 console.error = (...a) => { errors.push(a.map((x) => (x?.stack ? x.stack.split('\n').slice(0, 3).join(' | ') : String(x))).join(' ')); };
@@ -9941,6 +9943,47 @@ async function scenarioSpells() {
     const d = Math.hypot(b.group.position.x - p.position.x, b.group.position.z - p.position.z);
     assert(d > 0.4 && d < 2.4 && Number.isFinite(b.group.position.y), `the broom stands ${d.toFixed(2)} m from him (0.4–2.4)`);
   }
+  // 6) the spells on a boss's body: the same takeHit a blade uses (part multipliers, posture, hurt
+  // flash). The Lab's spawn puts any boss in `game.dragon`, so a spawned one is hit the same way.
+  // the wyrm takes them too (its own parts: head / body / leg multipliers)
+  const w = game.dragon;
+  game.flow.debug.toState('boss');
+  w.debug.setAI(false);
+  w.debug.startFight();
+  run(G, 0.5, { passive: true });
+  const whp = w.hp;
+  p.position.set(w.position.x, 0, w.position.z + 9);
+  game.mouseGround.set(w.position.x, 0, w.position.z);
+  p.state = 'idle';
+  sp.cd.destruct = 0;
+  assert(p._startCast('destruct'), 'the destructive cast starts on the wyrm');
+  run(G, SPELLS.destruct.castTime + 0.25, { passive: true });
+  assert(w.hp < whp, `the blast hurts the wyrm (${whp} → ${w.hp} hp)`);
+
+  const d = spawnBoss(game, 'disciple');
+  assert(!!d && game.dragon === d && game.state === 'boss', `a spawned boss fills the slot (${d?.name})`);
+  d.debug.setAI(false);
+  run(G, 0.5, { passive: true });
+  const hpA = d.hp, postA = d.posture;
+  p.position.set(d.position.x, 0, d.position.z + 6);
+  game.mouseGround.set(d.position.x, 0, d.position.z);
+  p.state = 'idle';
+  sp.cd.destruct = 0;
+  assert(p._startCast('destruct'), 'the destructive cast starts on a boss');
+  run(G, SPELLS.destruct.castTime + 0.25, { passive: true });
+  assert(d.hp < hpA, `the blast hurts the boss through his own takeHit (${hpA} → ${d.hp} hp)`);
+  assert(d.posture > postA || d.broken, `the blast moves his posture (${postA.toFixed(0)} → ${d.posture.toFixed(0)})`);
+  const hpB2 = d.hp;
+  p.position.set(d.position.x, 0, d.position.z + 8);
+  p.yaw = Math.atan2(d.position.x - p.position.x, d.position.z - p.position.z);
+  game.mouseGround.set(d.position.x, 0, d.position.z);
+  p.state = 'idle';
+  sp.cd.bolt = 0;
+  assert(p._startCast('bolt'), 'the bolt cast starts on a boss');
+  run(G, SPELLS.bolt.range / SPELLS.bolt.speed + 0.8, { passive: true });
+  assert(d.hp < hpB2, `the bolt hurts the boss (${hpB2} → ${d.hp} hp)`);
+  d.debug.setAI(true);
+
   assert(counters.spawns > 0, `the spells drew ${counters.spawns} fire / glyph particles`);
 
   // cleanup: everything the spells own goes
@@ -10407,6 +10450,127 @@ async function scenarioZoomArt() {
   return G;
 }
 
+// ========================================================================== scenario: pilot (F1 drives the boss)
+// dev/pilot.js: the level's duelist handed to the keys. A fake walkable body stands in for the
+// Duelist (the real one is the Ash Disciple): his AI off, the hero out of the shot, WASD at the
+// slider's pace, Shift, the idle, the wake from sleep, and the release. Then the Lab's F1 really
+// hands it over and gives it back.
+async function scenarioPilot() {
+  out('\n== scenario PILOT (F1 drives the Ashfall boss) ==');
+  const G = build({ level: { id: 'ash' } });
+  const { game, input } = G;
+  game.state = 'boss';
+  const wyrm = game.dragon;
+  const body = {
+    mode: 'foot', yaw: 0, fights: 0,
+    position: { x: 0, y: 0, z: 0 },
+    object3d: { rotation: { y: 0 }, visible: true },
+    brain: { aiEnabled: true },
+    groundVel: { x: 0, z: 0 },
+    debug: {
+      setAI(on) { body.brain.aiEnabled = !!on; },
+      startFight() { body.mode = 'foot'; body.fights++; },
+    },
+    moveBy(dx, dz) { this.position.x += dx; this.position.z += dz; },
+    groundVelSet(vx, vz) { this.groundVel.x = vx; this.groundVel.z = vz; },
+  };
+  game.dragon = body;
+  game.boss = body;
+  const P = new Pilot(game);
+  game.pilot = P;
+  assert(P.can, 'a walkable duelist can be piloted');
+
+  game.dragon = wyrm;
+  assert(new Pilot(game).setActive(true) === false, 'the wyrm (no body to walk) is refused');
+  game.dragon = body;
+
+  assert(P.setActive(true) === true && P.active, 'the Lab hands him over');
+  assert(body.brain.aiEnabled === false, 'his brain is off while the keys drive');
+  assert(game.player.object3d.visible === false, 'the hero steps out of the shot');
+
+  input.axis.x = 1; input.axis.y = 0;
+  const x0 = body.position.x;
+  for (let i = 0; i < 30; i++) P.update(1 / 60);
+  const walked = body.position.x - x0;
+  assert(walked > 6 && walked < 7, `D walks him east at 13 m/s (${walked.toFixed(2)} m in 0.5 s)`);
+  assert(near(body.yaw, Math.PI / 2, 0.05), `he turns to his heading (${body.yaw.toFixed(2)} rad)`);
+  assert(Math.abs(body.groundVel.x) > 12, `the gait reads the step (${body.groundVel.x.toFixed(1)} m/s for the animator)`);
+
+  const xs = body.position.x;
+  input.hold('ShiftLeft');
+  P.update(1 / 60);
+  const fast = body.position.x - xs;
+  input.release('ShiftLeft');
+  assert(fast > 0.3, `Shift runs him (${fast.toFixed(3)} m in a frame, 21 m/s)`);
+
+  input.axis.x = 0; input.axis.y = 1;
+  const z0 = body.position.z;
+  for (let i = 0; i < 10; i++) P.update(1 / 60);
+  assert(body.position.z < z0 - 1.8, 'W walks him north (−Z, the camera\'s frame)');
+
+  input.axis.x = 0; input.axis.y = 0;
+  P.update(1 / 60);
+  assert(body.groundVel.x === 0 && body.groundVel.z === 0, 'with no keys he stands still');
+
+  body.mode = 'sleep';
+  P.update(1 / 60);
+  assert(body.mode === 'foot' && body.fights === 1, 'a sleeping boss is put on his feet, the intro skipped');
+
+  assert(P.setActive(false) === false && !P.active, 'closing the Lab gives him back');
+  assert(body.brain.aiEnabled === true, 'his AI is on again');
+  assert(game.player.object3d.visible === true, 'the hero comes back');
+  assert(body.groundVel.x === 0 && body.groundVel.z === 0, 'and he stands still');
+
+  game.lab.setOpen(false);
+  input.tap('F1');
+  input.endFrame();
+  assert(game.lab.open === true && P.active === true, 'F1 opens the Lab and picks him up');
+  input.tap('F1');
+  input.endFrame();
+  assert(game.lab.open === false && P.active === false, 'F1 again puts him down');
+  assert(game.player.object3d.visible === true, 'the hero is back with the Lab closed');
+
+  assert(G.errorCounts.size === 0, `no module update errors ${JSON.stringify([...G.errorCounts])}`);
+  return G;
+}
+
+// SPAWN (dev/spawner.js): the Lab drops any of the three bosses into the empty Verdant Field and
+// starts the fight; a second pick replaces the first, Clear leaves the meadow quiet again.
+async function scenarioSpawn() {
+  out('\n== scenario SPAWN (the Lab puts a boss in the Verdant Field) ==');
+  const G = build({ level: { id: 'field' } });
+  const { game } = G;
+  const before = game.dragon; // (the harness puts a body in the boss slot: the spawner must take it out)
+  assert(game.level.id === 'field', 'the Verdant Field is loaded');
+  assert(BOSS_CHOICES.length === 3, `three bosses to pick (${BOSS_CHOICES.map((b) => b.id).join(', ')})`);
+  assert(spawnBoss(game, 'nope') === null && game.dragon === before, 'an unknown id spawns nothing');
+
+  const a = spawnBoss(game, 'disciple');
+  assert(!!a && game.dragon === a && game.boss === a, 'the Ash Disciple fills the boss slot');
+  assert(game.state === 'boss', `the flow is in the fight (${game.state})`);
+  assert(a.mode !== 'sleep' && a.mode !== 'intro', `he is on his feet, no intro (${a.mode})`);
+  assert(a.position.z < game.player.position.z - 5, `he stands north of the hero, in view (${a.position.z.toFixed(1)} m)`);
+  assert(before.object3d.parent === null, 'the body that was in the slot is taken out');
+  const scene = game.scene;
+  assert(!!a.object3d.parent, 'his root is in the scene');
+
+  const b = spawnBoss(game, 'lord');
+  assert(!!b && game.dragon === b && game.dragon !== a, 'a second pick replaces him');
+  assert(a.object3d.parent === null, 'the first body is out of the scene');
+  assert(game.state === 'boss', 'and the fight carries on');
+
+  const w = spawnBoss(game, 'wyrm');
+  assert(!!w && game.dragon === w && b.object3d.parent === null, 'the wyrm can be spawned in the field too');
+
+  clearBoss(game);
+  assert(game.dragon === null && game.boss === null, 'Clear empties the boss slot');
+  assert(w.object3d.parent === null, 'and takes the body out of the scene');
+  assert(scene.children.length > 0, 'the rest of the world stays');
+
+  assert(G.errorCounts.size === 0, `no module update errors ${JSON.stringify([...G.errorCounts])}`);
+  return G;
+}
+
 const SCENARIOS = {
   timestep: scenarioTimestep,
   strategy: scenarioStrategy,
@@ -10429,6 +10593,8 @@ const SCENARIOS = {
   training: scenarioTraining,
   deflect: scenarioDeflect,
   lab: scenarioLab,
+  pilot: scenarioPilot,
+  spawn: scenarioSpawn,
   bullets: scenarioBullets,
   strings: scenarioStrings,
   plungeReact: scenarioPlungeReact,

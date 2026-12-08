@@ -99,7 +99,7 @@ ADR-120).
 | `lights` | `add({x,y,z,color:[r,g,b],intensity,radius,life,fade,fadeIn,flicker})` → light (mutable `x,y,z`, `.set()`, `.kill()`) |
 | `fx.add` / `fx.alpha` | glyph particles, additive-HDR / alpha-blended. `spawn({x,y,z,vx,vy,vz,life,size,sizeEnd,glyph,color,colorEnd,alpha,alphaEnd,gravity,drag,spin,rot,flicker,stretch})`. `glyph`: char, string of chars (random pick) or atlas index. |
 | `world` | `resolve(pos, radius, bound, soft = false)` circle collision (`soft`: pass through the circles marked `soft`, the trunks and stumps of breakable wood: the wyrm's body, ADR-119); `setQuality(k)` (the destruction's phone budget 0.3 .. 1; `setGrassQuality` sets it from the preset, `QUALITY` in breakTuning.js); `setPusher(slot, x, y, z, r)` grass trample (slot 0 = player, 1–9 = dragon; y > 1.5 = airborne, ignored); `clearPushers(from, to)`; `gust(x, z, strength 0..2, radius)`; `scorch.burnCircle(x, z, r, burn 0..1, heat 0..1)`, `scorch.reset()`; `colliders.blocked(ax,az,bx,bz)`; `setGrassQuality(count)` (instanced grass blades drawn; main.js applies the quality preset); **destruction** (ADR-107, see Destruction): `impact(x, z, r, power, o)`, `ignite(x, z, r, k, grass = true)`, `restore()`, `destructibles`, `fire`, `scars` (the tests' world mocks lack them: every caller outside `src/world` guards with `?.`); `bonfire {x,z}`; `nest {x,z}`; `atmosphere.setBonfireLit(bool)`; `atmosphere.skyGlow(k 0..1)` (the sky over the clearing glows orange: warms the shared ambient and fog colours; call every frame while it should show, it eases in and out and lets go 0.2 s after the last call; Armageddon, ADR-053); Lab only: `debug.setVisible(bool)` hides / restores the environment (ground, grass, forest group = trees, stones, flagstones, nest bones, bonfire; atmosphere paused and in-flight particles in `fx.*` dropped; the exact previous `visible` flags come back; lights, scorch and colliders untouched), `debug.visible` |
-| `player`, `dragon`, `hud`, `audio`, `flow`, `lab` | the modules below. `dragon` is **the boss slot** (the wyrm in Cinderwood, the Ash Disciple in Ashfall; see Levels and the boss slot); `boss` is the same object |
+| `player`, `dragon`, `hud`, `audio`, `flow`, `lab`, `pilot` | the modules below. `dragon` is **the boss slot** (the wyrm in Cinderwood, the Ash Disciple in Ashfall; see Levels and the boss slot); `boss` is the same object. `pilot` is the Lab's keyboard control of a duelist (`src/dev/pilot.js`: built before the Lab, stepped after the boss; see Lab → PILOT); the Lab's **SPAWN BOSS** writes the slot directly from `src/dev/spawner.js` (see Lab → SPAWN BOSS) |
 | `level`, `levels`, `pickLevel(id)` | the level this page load built (`levels/index.js` definition), every level as `{ id, name }` (the title's stage picker, the Lab's LEVEL row), and a reload into another one (`?level=<id>`, other parameters kept). Tests may leave them out: flow falls back to Cinderwood's lines |
 | `heroLook`, `heroLooks`, `pickHeroLook(id)` | the hero's outfit option (kept for later use: the owner, 2026-11-14, keeps today's look as the default; `player/gear/looks.js`): the id main.js read from `?heroLook=` (the Player wears it), every option as `{ id, name }` (the Lab's OUTFIT row), and a live switch (`player.setLook(id)`, the URL updated in place; `pickLevel` keeps the parameter). Tests may leave them out: the Player wears the default look |
 | `state` | owned by flow: `'title' | 'explore' | 'bossIntro' | 'boss' | 'dead' | 'victory' | 'paused'` |
@@ -2255,6 +2255,24 @@ label). A switch read at draw time flips live through `setLook`; one read at bui
 owner's picks), "before this pass" reloads with `?looks=old` ("all proposals" is gone: `?looks=new` now
 equals the default). A later phase's or form's move, and the
 phase / form buttons, play from any phase (the Lab skips there first, without playing the change).
+
+**SPAWN BOSS** (`src/dev/spawner.js`; the Verdant Field, which ships with no boss): three buttons put
+the Cinder Wyrm, the Ash Disciple or the Starless Lord into the boss slot, built by their own level
+modules' `createBoss` (so the shipping body, AI and move set), 9 m north of the hero and facing him;
+the flow is pushed into `boss` and the fight starts with its intro skipped (the pilot's wake). A
+second pick removes the first body from the scene and fills the slot again; **Clear** empties the
+slot (`game.dragon = game.boss = null`) and returns the flow to `explore`. Surface:
+`spawnBoss(game, id)`, `clearBoss(game)`, `BOSS_CHOICES`. Dev only: nothing in a fight reads it.
+
+**PILOT** (`src/dev/pilot.js`; a level whose boss is a duelist): opening the Lab hands the level's
+boss to the keys — his AI off, the hero hidden (and his update skipped in main.js), the camera on
+the boss — and **WASD** walks that same body through `moveBy` (the world's colliders and his arena
+bound still hold) at the slider's pace (13 m/s, **Shift** 21); the animator's gait reads the step
+through `groundVelSet`, fed with the distance actually covered. Closing the Lab restores his AI,
+the hero's body and the camera. Surface: `game.pilot.setActive(on)`, `toggle()`, `active`, `speed`,
+`can` (false for the wyrm: no walkable body) and `target`; built before the Lab, stepped after the
+boss (`safe('pilot', ...)`). A sleeping boss is woken into the fight on the first driven frame (the
+flow first, its intro skipped). Dev only: no enemy is spawned and nothing in the fight reads it.
 
 **Model viewer** (`src/dev/modelView.js`, Lab → VIEW → MODEL VIEW) renders an actor from the angles
 of a character sheet (the game camera is a fixed 58° top-down view):

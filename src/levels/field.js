@@ -11,7 +11,7 @@ export const FIELD = Object.freeze({
   sub: 'a quiet meadow, open in every direction',
   world: FIELD_WORLD,
   buildSet: createField,
-  createBoss: () => null, // a testing ground: nothing to fight here (flow explores without a boss)
+  createBoss: () => null, // a testing ground: no boss (flow explores without one)
   text: Object.freeze({
     arrive: ['An open meadow under the moon. Grass to the horizon in every direction.', 'Rest at the bonfire to restore your flasks.'],
     stir: 'Something stirs…',

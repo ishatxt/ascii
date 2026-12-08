@@ -250,7 +250,9 @@ export class Duelist {
    * `exact` = final damage past his guard, `flash` = the most the hurt flash may be). Strikes
    * into his front while his guard is up are deflected: no damage, guard posture, a clash (and a
    * counter becomes likelier); a heavy strike with this.T.guard.crushPoise posture crushes the guard
-   * (it lands, and he staggers). Returns the damage dealt (0 = guarded or ignored).
+   * (it lands, and he staggers). `spell` = a spell's contact (spells.js): no blade to deflect, so
+   * his guard does not turn it; the body takes it like any other blow. Returns the damage dealt
+   * (0 = guarded or ignored).
    */
   takeHit(o = {}) {
     if (this.mode === 'dying' || this.mode === 'dead') return 0;
@@ -261,7 +263,7 @@ export class Duelist {
     const G = this.T.guard;
     const heavy = !!o.heavy;
     let crushed = false;
-    if (!o.exact && this.guarding && !this.broken && this._fromFront()) {
+    if (!o.exact && !o.spell && this.guarding && !this.broken && this._fromFront()) {
       if (heavy && fin(o.poise) >= G.crushPoise) crushed = true;
       else {
         this._guardClash(heavy, o.point);

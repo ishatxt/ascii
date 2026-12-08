@@ -24,6 +24,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Enemy posture bar, parry/posture break → open window
 - [~] Approachable balance (needs human playtests; bot kills the wyrm in ~20 s of combat)
 - [x] Lab / debug mode (trigger abilities, phases, god mode, slow-mo, hitboxes, timing trainer)
+- [x] Lab SPAWN BOSS: drop any of the three bosses into the Verdant Field and fight him (`dev/spawner.js`, 2026-12-08)
 - [x] Anime-style (SAO-inspired) black-coat swordsman protagonist
 - [x] ASCII-ify creatures and grass; more detailed stone ASCII; bigger dragon (×1.25)
 
@@ -667,7 +668,11 @@ Spec: `docs/specs/ash-disciple.md`.
 - [x] Teleport (1D: four charges, +1 every 30 s, destination validated before the charge is spent,
       HUD pips and the run to the next charge, game-time regen; ADR-126)
 - [ ] A resource meter (mana) and a spellbook / progression UI (phase 2)
-- [ ] Regular enemies on the field (reuse the duelist engine)
+- [ ] One regular enemy on the field (1E: **deferred** — the first pass, a data-only Hollow Warden
+      with a death / respawn FSM and an F3 panel, was rejected on screen as a black blob and removed;
+      ADR-128)
+- [x] Drive the boss from the Lab (F1 hands the level's duelist to WASD at a brisk pace — his own
+      body, gait and bound, the hero out of the shot, the camera on him; ADR-128)
 - [x] A seated riding pose (1D: hips on the shaft, legs astride, hands on the handle; lean with
       speed / climb / dive / turns and a cruise float, the broom drawn under the hands; ADR-127)
 - [ ] Broom audio; pad bindings for mount / teleport

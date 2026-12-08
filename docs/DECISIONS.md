@@ -3815,3 +3815,40 @@ only: no rebuild of the working systems, no camera / HUD / gameplay changes, no 
 cosmetic and the broom's drawn height is decoupled from the gameplay root. Effects stay on the
 existing glyph / fire / light paths (the afterimage uses its low-end `light` option). Open: broom
 audio and pad bindings for mount / teleport.
+
+## ADR-128 — A regular enemy is deferred; the Lab drives the level's own duelist instead (2026-12-08)
+
+**Context.** The brief for the enemy phase was ONE configurable regular enemy on the Grass Field.
+The first pass shipped exactly that: a new `enemies/enemy/` module (a live data config, a wyrm-art
+creature, an FSM with death and respawn) and an F3 panel. The owner's verdict on seeing it: "what
+kind of shit is this ... remove ur shitty files that load just a black shit thing as the enemy." The
+creature read as a black blob at gameplay distance. The owner asked instead for the Ashfall enemy —
+the Ash Disciple — controllable when F1 (the Lab) is pressed, and fast.
+
+**Decisions.**
+- **Remove the first pass, do not repaint it.** `enemies/enemy/` and `dev/enemyPanel.js` are gone,
+  with the wiring they needed (`level.createEnemy`, `game.enemy`, the spellbook's `hittables`, the
+  flow's reset, the F3 panel, the test scenario). A creature nobody has looked at on screen is not a
+  base to build on.
+- **Do not add a second body: drive the one that already looks right.** The Ashfall boss is a
+  `Duelist`: a built rig, a compiled clip set and a footwork gait its animator reads from
+  `groundVel`. `src/dev/pilot.js` hands that body over instead of drawing anything new, so what you
+  drive is exactly what the fight draws, in the house style already approved.
+- **Dev-only, and off the fight's semantics.** The pilot is a Lab feature: opening the Lab (F1) sets
+  `dragon.brain.aiEnabled = false`, hides the hero (main.js skips his update, so his keys are the
+  boss's), and the camera focuses the boss (`game.pilot.target` in the focus and the shared
+  uniforms). Closing the Lab restores the AI, the hero's visibility and the camera. The wyrm has no
+  `moveBy` / `groundVelSet`, so it is refused and F1 stays a plain panel there.
+- **Movement is his own.** WASD maps to the game's fixed-yaw frame (W = −Z), turns him at 22 rad/s
+  and calls `moveBy`, so the world's colliders and his arena bound still hold. The pace is 13 m/s
+  (his own sprint is 8.6) and Shift runs him at 21; the gait is fed the distance actually covered,
+  so a wall stops the stride too. A sleeping boss is woken into the fight on the first driven frame,
+  its intro skipped.
+- **One instance, one slot, no events.** Nothing is spawned or registered: there is no `game.enemy`,
+  no second actor and no event catalogue change. The fight's own pipeline (HUD, flow, music, the
+  spells' targets) is untouched.
+
+**Consequences.** The enemy phase is deferred, not half-shipped: the field is empty again and the
+ROADMAP item is open. The pilot is a dev tool, documented as one; it changes nothing unless someone
+presses F1. A future regular enemy should be judged on screen before it is wired in, and can reuse
+this pilot to walk its body around.

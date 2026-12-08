@@ -4,7 +4,18 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Fifty-six pieces of work since 0.4.0:
+Fifty-eight pieces of work since 0.4.0:
+- **Any boss, on demand — the Lab spawns one in the Verdant Field** (2026-12-08). *Added:* open the
+  Lab (**F1**) on the Verdant Field and its **SPAWN BOSS** row puts any of the three fighters in the
+  meadow nine steps ahead of you — the Cinder Wyrm, the Ash Disciple or the Starless Lord — and the
+  fight starts at once, with their real body, AI and moves. Pick another and he replaces the first;
+  **Clear** leaves the field quiet again. Dev only.
+- **Take the Ash Disciple for a walk — F1 drives the boss** (2026-12-08, ADR-128). *Added:* open
+  the Lab (**F1**) on a duelist's level and the keyboard is his: **WASD** walks the Ash Disciple at a
+  brisk pace, **Shift** runs, the camera follows him and the hero steps out of the shot; close the
+  Lab and he goes back to his own mind, with the fight exactly as before. A **PILOT** row in the Lab
+  sets the pace. *Removed:* the first regular-enemy pass on the Grass Field (the Hollow Warden and
+  its F3 panel), which read as a black blob on screen.
 - **The wizard sits his broom — and a blink reads at both ends** (2026-12-08, ADR-127). *Changed:*
   the rider now **sits** on the broom (hips on the shaft, knees astride it, feet tucked under the
   sides, both hands on the handle) instead of standing on it, and the flight moves him: he leans

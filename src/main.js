@@ -24,6 +24,7 @@ import { GamepadControls } from './ui/gamepad.js';
 import { AudioEngine } from './audio/audio.js';
 import { GameFlow } from './game/flow.js';
 import { Lab } from './dev/lab.js';
+import { Pilot } from './dev/pilot.js';
 
 // Boot + main loop. Builds the shared `game` context every module receives (see ARCHITECTURE.md).
 
@@ -154,6 +155,9 @@ async function boot() {
   game.gamepad = new GamepadControls(game); // inert until a pad is connected and used
   game.touch = new TouchControls(game); // inert on desktop; may pick the touch quality preset
   game.flow = new GameFlow(game);
+  // F1 (the Lab) hands the level's duelist over to the keys (dev/pilot.js: the Ash Disciple's own
+  // body and gait); built before the Lab so `?lab` opens with him already in hand
+  game.pilot = new Pilot(game);
   game.lab = new Lab(game);
 
   const applyQuality = () => {
@@ -195,16 +199,18 @@ async function boot() {
   };
 
   const updateCameraFocus = (dt) => {
-    const p = game.player.position;
+    // (piloting the boss: the camera follows him, not the hidden hero)
+    const pil = game.pilot?.active ? game.pilot.target : null;
+    const p = pil?.position ?? game.player.position;
     focus.copy(p);
     const d = game.dragon;
     let zoomOut = 0;
-    if (game.player.lockOn && d && d.isTargetable?.()) {
+    if (!pil && game.player.lockOn && d && d.isTargetable?.()) {
       d.lockPoint(lock);
       focus.x = p.x + (lock.x - p.x) * 0.38;
       focus.z = p.z + (lock.z - p.z) * 0.38;
       zoomOut = clamp(Math.hypot(lock.x - p.x, lock.z - p.z) * 0.35 - 2, 0, 12);
-    } else {
+    } else if (!pil) {
       // gentle look-ahead toward the mouse
       const mx = clamp(game.mouseGround.x - p.x, -8, 8);
       const mz = clamp(game.mouseGround.z - p.z, -8, 8);
@@ -220,7 +226,7 @@ async function boot() {
     // reach the camera eases in (its TUNING.camera: `zoom` m at the desktop distance, scaled for the
     // phone's closer camera; gone `fade` m past `within`)
     const DC = d?.T?.camera;
-    if (DC && game.state === 'boss' && d.isTargetable?.() && game.player.alive !== false) {
+    if (!pil && DC && game.state === 'boss' && d.isTargetable?.() && game.player.alive !== false) {
       const dist = Math.hypot(d.position.x - p.x, d.position.z - p.z);
       const k = 1 - clamp((dist - DC.within) / Math.max(0.5, DC.fade ?? 4), 0, 1);
       zoomOut += DC.zoom * k * (game.cameraRig.defaultDistance / CONFIG.camera.distance);
@@ -258,7 +264,7 @@ async function boot() {
     U.uCamUp.value.set(m[4], m[5], m[6]).normalize();
     U.uBladeUp.value.set(0, 1, 0).lerp(U.uCamUp.value, 0.55).normalize();
     // player screen position + view depth for canopy fade
-    tmp.copy(game.player.position);
+    tmp.copy(game.pilot?.active && game.pilot.target ? game.pilot.target.position : game.player.position);
     tmp.y += 1.0;
     camera.getWorldDirection(camFwd);
     const depth = tmp.clone().sub(camera.position).dot(camFwd);
@@ -330,10 +336,12 @@ async function boot() {
 
     safe('lab', () => game.lab.update(stepDt));
     safe('flow', () => game.flow.update(dt, stepDt));
-    safe('player', () => game.player.update(dt));
+    // (piloting the boss: the hero steps out — hidden, and his keys are the boss's)
+    if (!game.pilot?.active) safe('player', () => game.player.update(dt));
     safe('teleport', () => game.teleport.update(dt));
     safe('spells', () => game.spells.update(dt));
     safe('dragon', () => game.dragon?.update?.(dt)); // no boss on a testing ground (the Grass Field)
+    safe('pilot', () => game.pilot?.update(dt)); // the Lab's keys on the boss, after his own update
     safe('world', () => game.world.update(dt));
     game.lights.update(fxDt, lightsAt ?? game.player.position);
     game.fx.alpha.update(fxDt, game.time);

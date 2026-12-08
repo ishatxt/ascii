@@ -19,6 +19,23 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-08',
+        title: 'Any boss, on demand — the Lab spawns one in the Verdant Field',
+        notes: [
+          'Open the Lab with F1 on the Verdant Field and use SPAWN BOSS to put any of the three fighters in the meadow, a few steps ahead of you.',
+          'The fight starts at once with their real body and moves; picking another boss replaces the one there, and Clear leaves the field quiet.',
+        ],
+      },
+      {
+        date: '2026-12-08',
+        title: 'Take the Ash Disciple for a walk — F1 drives the boss',
+        notes: [
+          'Open the Lab with F1 on a level with a duelist and the keyboard is his: WASD walks the Ash Disciple, Shift runs, and the camera follows him.',
+          'Close the Lab and he goes back to his own mind; the fight plays exactly as before.',
+          'A PILOT row in the Lab sets how fast he walks.',
+        ],
+      },
+      {
+        date: '2026-12-08',
         title: 'The wizard sits his broom — and a blink reads at both ends',
         notes: [
           'The wizard now rides the broom seated: hips on the shaft, knees astride it, feet tucked under the sides and both hands on the handle, instead of standing on it.',

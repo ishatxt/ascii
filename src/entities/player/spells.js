@@ -31,11 +31,11 @@ export const SPELLS = Object.freeze({
   },
   destruct: {
     id: 'destruct', name: 'Destructive Spell', castTime: 1.15, castAt: 0.75, cooldown: 7,
-    range: 22, radius: 3.4, damage: 55, moveScale: 0.45,
+    range: 22, radius: 3.4, damage: 55, poise: 34, heavy: true, moveScale: 0.45,
   },
   bolt: {
     id: 'bolt', name: 'Attack Spell', castTime: 0.5, castAt: 0.3, cooldown: 1.2,
-    speed: 26, range: 30, damage: 16, radius: 0.85, moveScale: 0.6,
+    speed: 26, range: 30, damage: 16, poise: 10, heavy: false, radius: 0.85, moveScale: 0.6,
   },
   lumos: { id: 'lumos', name: 'Lumos', castTime: 0.45, castAt: 0.22, cooldown: 1, moveScale: 0.7 },
   broom: { id: 'broom', name: 'Broom Summoning', castTime: 1.2, castAt: 0.6, cooldown: 18, moveScale: 0.45 },
@@ -214,6 +214,14 @@ export class Spellbook {
       this._damage(T, def.damage * fall, x, z, 'destruct');
       hit++;
     }
+    // a boss's body takes it too (the level's own, or a Lab spawn): the same takeHit as a blade,
+    // so its part multipliers, posture and hurt flash apply
+    const boss = this._boss();
+    const B = boss ? this._bossSphere(boss, x, 1.1, z, def.radius) : null;
+    if (B) {
+      const fall = 1 - 0.45 * clamp(B.d / def.radius, 0, 1);
+      if (this._damageBoss(boss, B.h, def.damage * fall, x, z, 'destruct') > 0) hit++;
+    }
     // the world answers: grass catches, wood breaks, the floor cracks
     this.game.world?.impact?.(x, z, def.radius, 1.5, { kind: BLOW.BLAST, by: 'player', fire: 0.8 });
     this.game.world?.ignite?.(x, z, def.radius * 0.8, 0.8);
@@ -357,6 +365,63 @@ export class Spellbook {
     }
   }
 
+  // ------------------------------------------------------------------ the boss's body
+  /** The boss in play (the level's own, or a Lab spawn in its slot) if its body can be hit. */
+  _boss() {
+    const d = this.game.dragon;
+    if (!d || typeof d.takeHit !== 'function' || !Array.isArray(d.hurtSpheres) || !d.hurtSpheres.length) return null;
+    if (d.state === 'dead' || d.state === 'dying' || d.mode === 'dead' || d.mode === 'dying') return null;
+    return d;
+  }
+
+  /** The nearest hurt sphere a point (x, y, z) reaches within `reach` m, with its surface gap. */
+  _bossSphere(boss, x, y, z, reach) {
+    let best = null, bd = Infinity;
+    for (const h of boss.hurtSpheres) {
+      if (!h || !(h.r > 0) || !Number.isFinite(h.x + h.y + h.z)) continue;
+      const d = Math.hypot(h.x - x, h.y - y, h.z - z) - h.r;
+      if (d <= reach && d < bd) { bd = d; best = h; }
+    }
+    return best ? { h: best, d: Math.max(0, bd) } : null;
+  }
+
+  /** The nearest hurt sphere a ground-plane segment (sx, sz) → (ex, ez) at height `y` sweeps
+   *  through within `reach` m, and the point on the segment where it happens. */
+  _bossAlong(boss, sx, sz, ex, ez, y, reach) {
+    const dx = ex - sx, dz = ez - sz, l2 = dx * dx + dz * dz;
+    let best = null, bd = Infinity;
+    for (const h of boss.hurtSpheres) {
+      if (!h || !(h.r > 0) || !Number.isFinite(h.x + h.y + h.z)) continue;
+      const u = l2 > 1e-8 ? clamp(((h.x - sx) * dx + (h.z - sz) * dz) / l2, 0, 1) : 0;
+      const cx = sx + dx * u, cz = sz + dz * u;
+      const d = Math.hypot(cx - h.x, y - h.y, cz - h.z) - h.r;
+      if (d <= reach && d < bd) { bd = d; best = { h, x: cx, z: cz }; }
+    }
+    return best;
+  }
+
+  /** A spell's contact with a boss's body, through its own takeHit (part multipliers, posture, hurt
+   *  flash, dragon:hurt). Returns the damage dealt (0: his guard took it, or it was ignored). */
+  _damageBoss(boss, h, amount, x, z, spell) {
+    const def = SPELLS[spell];
+    const dx = x - h.x, dz = z - h.z, l = Math.hypot(dx, dz);
+    const ux = l > 1e-3 ? dx / l : Math.sin(this.player.yaw), uz = l > 1e-3 ? dz / l : Math.cos(this.player.yaw);
+    const point = { x: h.x + ux * h.r, y: h.y, z: h.z + uz * h.r };
+    let dealt = 0;
+    try {
+      dealt = boss.takeHit({
+        damage: amount, part: typeof h.part === 'string' ? h.part : 'body', point, spell: true,
+        dir: { x: -ux, z: -uz }, poise: def?.poise, heavy: !!def?.heavy,
+      }) ?? 0;
+    } catch (err) {
+      console.error(`[spells] ${spell}: boss.takeHit failed`, err);
+    }
+    if (!(dealt > 0)) return 0;
+    this.game.fx?.shed?.burst?.(point.x, point.y, point.z, -ux, -uz, 8, TARGET_SHED);
+    this._spark(point.x, point.y, point.z, 6, [1.5, 1.0, 0.5]);
+    return dealt;
+  }
+
   // ------------------------------------------------------------------ per frame
   update(dt) {
     dt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
@@ -463,6 +528,15 @@ export class Spellbook {
         this._damage(hit, def.damage, b.x, b.z, 'bolt');
         this._spark(b.x, b.y, b.z, 12, [1.4, 1.1, 2.4]);
         this.game.shake?.(0.1);
+      } else {
+        // no dummy in the way: a boss's body takes the bolt (the level's own, or a Lab spawn)
+        const boss = this._boss();
+        const B = boss ? this._bossAlong(boss, sx, sz, b.x, b.z, b.y, def.radius) : null;
+        if (B) {
+          hit = B.h;
+          if (this._damageBoss(boss, B.h, def.damage, B.x, B.z, 'bolt') > 0) this.game.shake?.(0.1);
+          else this._spark(B.x, b.y, B.z, 8, [1.2, 1.1, 2.0]); // his guard turned it
+        }
       }
       if (hit || b.life <= 0 || b.dist > def.range) {
         if (!hit) this._spark(b.x, b.y, b.z, 7, [1.2, 1.1, 2.0]);

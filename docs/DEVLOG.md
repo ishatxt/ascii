@@ -5,6 +5,71 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-08 — Session 70: any boss in the Verdant Field, from the Lab
+
+**Owner:** "add a feature to spawn boss, and fight with them, in f1 lab … i need to spawn any boss
+in verdant field". The field ships with no boss (`createBoss: () => null`), so the pick had to come
+from the Lab.
+
+**What changed.** `src/dev/spawner.js` (new): `BOSS_CHOICES` (the wyrm, the Ash Disciple, the
+Starless Lord, each built by its own level module's `createBoss`, so the body, AI and move set are
+the shipping ones), `spawnBoss(game, id)` and `clearBoss(game)`. A spawn takes whatever is in the
+boss slot out of the scene, builds the pick, stands him 9 m north of the hero facing him, pushes
+the flow into `boss` (HUD, music, arena) and starts the fight with the intro skipped — the same
+wake the pilot uses. Picking another boss replaces the first; Clear empties the slot and returns
+the flow to `explore`. `src/dev/lab.js`: a **SPAWN BOSS** section (three buttons + Clear + who is
+there now), built only on the field.
+
+**Verification.** New `integ.mjs . spawn` scenario (green): three choices; an unknown id spawns
+nothing; the disciple fills the slot in the fight (`state === 'boss'`, on his feet, north of the
+hero); the old body leaves the scene; a second pick replaces him; the wyrm builds in the meadow;
+Clear empties the slot and the world stays. `. lab` and `. pilot` still green, `npm run build` ok.
+Not judged on screen (no Chrome here): the wyrm's attacks want his own hollow's terrain, so he is
+the one to look at first in a browser.
+
+**Open issues / next.** The wyrm in the open meadow: his terrain attacks may read thin without the
+hollow's bones and rock. The spawned boss does not set the field's own arrival/phase lines (the
+flow still uses the field's text).
+
+---
+
+## 2026-12-08 — Session 69: the Hollow Warden is out; F1 drives the Ash Disciple
+
+**Owner:** the one regular enemy read as "a black shit thing" on screen — "remove ur shitty files
+that load just a black shit thing as the enemy". Drop it, and instead let the Ashfall enemy — the
+Ash Disciple, the same body and the same movement — be driven by the keyboard when the Lab opens
+(F1), and make it fast.
+
+**What changed** (ADR-128, rewritten).
+- **Removed** `src/entities/enemies/enemy/` (config, model, controller) and `src/dev/enemyPanel.js`,
+  and everything wired to them: `level.createEnemy`, `game.enemy`, the spellbook's `hittables` /
+  `addHittable` / `_strike`, the flow's `enemy.reset`, and the `integ.mjs` enemy scenario. The Grass
+  Field is a quiet meadow again; the fight, the spells and the build are as they were before.
+- **`src/dev/pilot.js` (new).** `class Pilot`: opening the Lab hands the level's duelist over — his
+  AI off, the hero hidden and his update skipped (the keys are the boss's), the camera on the boss —
+  and WASD walks that same body (his `moveBy`, `world.resolve`, his arena bound) at 13 m/s, Shift
+  21. The gait is the duelist's own (`groundVelSet`). Closing the Lab restores AI, hero and camera.
+  The wyrm is refused (no walkable body). A sleeping boss is woken into the fight on the first
+  driven frame, its intro skipped.
+- **`src/main.js`.** Pilot built before the Lab (`?lab` opens with him in hand) and stepped after
+  the boss; the camera focus and the shared uniforms follow him; the player's update is skipped
+  while he is driven.
+- **`src/dev/lab.js`.** A PILOT section (on/off, pace slider) and the hint line.
+
+**Verification.** New `integ.mjs . pilot` scenario (20 checks): a walkable body is taken, the wyrm
+refused; AI off, hero hidden; D walks 6.50 m in 0.5 s at 13 m/s and turns to the heading; the gait
+reads 13 m/s; Shift 0.350 m in a frame (21 m/s); W goes north; no keys stands still; a sleeping boss
+is put on his feet; release restores AI, hero and stillness; F1 opens the Lab and picks him up, F1
+again puts him down. `integ.mjs . spells` green after the revert, `. lab` green, `duel.mjs . levels`
+green, `glyphcheck` and `changelogcheck` ok, `npm test` and `npm run build` run below. Not viewed in
+a browser (no Chrome here): the pace and the third-person framing are the next thing to judge on
+screen.
+
+**Open issues / next.** The pace (13 / 21 m/s), the turn rate and the camera distance are numbers to
+try on screen. The pilot drives the body only — no attacks, guard or moves from the keys; the Lab's
+ABILITIES row still triggers those. A regular enemy is deferred, not cancelled: the next pass should
+be looked at on screen before it is wired in.
+
 ## 2026-12-08 — Session 68: a seated rider, flight body movement, a blink at both ends
 
 **Owner:** polish the visuals of the shipped broom flight and teleport only — no gameplay, camera,

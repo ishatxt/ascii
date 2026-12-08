@@ -344,7 +344,7 @@ is touched: no new dependencies, no renderer / camera / level-loading changes.
 | climb / sink while riding | **Space** / **Shift** |
 | teleport | **T** |
 
-## 8. Verification (phase 1A, 1B, 1C, 1D)
+## 8. Verification (phases 1A – 1D)
 
 _Filled from the actual runs of 2026-12-07 (phase 1D)._
 
@@ -386,8 +386,11 @@ _Filled from the actual runs of 2026-12-07 (phase 1D)._
    the Lab's flight and teleport rows could join the spells section.
 6. **Shared projectiles/hazards**: extract from `dragon/bullets|hazards|terrain` so player and enemies
    use one system.
-7. **Enemies and NPCs**: reuse the duelist engine for regular enemies; multi-actor scenes; dialogue
-   scaffolding.
+7. **One regular enemy** (1E): **deferred** — the first pass (a data-only Hollow Warden with an F3
+   panel) was rejected on sight and removed (ADR-128). The Lab's F1 pilot drives the Ash Disciple's
+   own body instead. **Next here**: an enemy judged on screen before it is wired in; several actors,
+   an actor list instead of the single boss slot, lock-on / melee against regular enemies, then NPCs
+   and dialogue.
 8. **Persistence and flow**: save/load (the teleport's `serialize` / `restore` hooks are ready), a
    hub, area transitions with real streaming, an actor-agnostic boss/encounter adapter.
 9. **World data**: descriptors over the procedural set builders; colliders beyond circles (flight's

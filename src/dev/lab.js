@@ -12,6 +12,7 @@ import { TrainingPanel } from './trainingPanel.js';
 import { setCutStyle, cutStyle } from '../combat/cutFx.js';
 import { SWORD_PARAM } from '../entities/player/gear/index.js';
 import { buildLooks } from './labLooks.js';
+import { BOSS_CHOICES, spawnBoss, clearBoss } from './spawner.js';
 
 // The Lab — a debug panel to test the boss without playing the fight (contract: docs/ARCHITECTURE.md
 // → Lab; usage: src/dev/README.md). It talks only to the actors' `debug` APIs (dragon.debug,
@@ -148,6 +149,9 @@ export class Lab {
       this._mvSync();
     }
     this._syncBadge();
+    // F1 hands the level's duelist to the keys while the Lab is open (dev/pilot.js)
+    this.game.pilot?.setActive(on);
+    this._syncPilot();
   }
 
   /** Force an ability by name (also selects it for Loop). Returns the debug API's answer, or null if n/a. */
@@ -269,6 +273,7 @@ export class Lab {
   dispose() {
     try {
       this.setLoop(false);
+      this.game.pilot?.setActive(false);
       this.viewer.exit();
       if (finite(this.game.debugTimeScale, 1) !== 1) this.game.debugTimeScale = 1;
       if (typeof removeEventListener === 'function') removeEventListener('keydown', this._onKey, true);
@@ -710,14 +715,16 @@ export class Lab {
       const head = el('div', 'lab-head', null, root);
       el('span', 'lab-title', 'LAB', head);
       button(head, 'TRAINING', () => this.trainingPanel.toggle(), 'lab-trn').title = 'every situation, one click each (F4)';
-      el('span', 'lab-hint', 'F1 / ` toggle · 1-9 abilities · [ ] time', head);
+      el('span', 'lab-hint', 'F1 / ` toggle · WASD walks the boss · 1-9 abilities · [ ] time', head);
       button(head, '×', () => this.setOpen(false), 'lab-close').title = 'close the Lab (F1)';
       this.ui.status = el('div', 'lab-status', 'ready', root);
 
       this._buildLevel(root);
       this._buildOutfit(root);
       this._buildLooks(root);
-      this._buildFight(root);
+      this.  _buildFight(root);
+  this._buildSpawn(root);
+  this._buildPilot(root);
       this._buildAbilities(root);
       this._buildSpells(root);
       this._buildPlayer(root);
@@ -834,6 +841,75 @@ export class Lab {
       this._dragon('setHp', v / 100);
     });
     this.ui.hpVal = el('span', 'lab-val', '100%', row);
+  }
+
+  /** SPAWN (dev/spawner.js): drop any of the three bosses into the Verdant Field and fight him (the
+   *  field ships with no boss). A second pick takes the first one out. Field only. */
+  _buildSpawn(root) {
+    if (this.game.level?.id !== 'field') return;
+    const { body } = this._section(root, 'spawn', 'SPAWN BOSS');
+    const grid = el('div', 'lab-grid c2', null, body);
+    this.ui.spawnBtns = {};
+    for (const B of BOSS_CHOICES) {
+      this.ui.spawnBtns[B.id] = button(grid, B.name, () => {
+        if (!spawnBoss(this.game, B.id)) {
+          this._status(`${B.name} would not build here`, 'warn');
+          return;
+        }
+        this._syncSpawn();
+        this._status(`${B.name} in the field · fight on`, 'ok');
+      });
+    }
+    const row = el('div', 'lab-row', null, body);
+    this.ui.spawnClear = button(row, 'Clear', () => {
+      clearBoss(this.game);
+      this.game.flow?.debug?.toState?.('explore');
+      this._syncSpawn();
+      this._status('field quiet again', 'ok');
+    });
+    this.ui.spawnNow = el('span', 'lab-grow', 'no boss', row);
+    el('div', 'lab-note', 'spawns him 9 m north of the hero and starts the fight; a pick replaces the last', body);
+    this._syncSpawn();
+  }
+
+  _syncSpawn() {
+    if (!this.ui.spawnBtns) return;
+    const now = this.game.dragon?.name ?? null;
+    for (const B of BOSS_CHOICES) setClass(this.ui.spawnBtns[B.id], 'on', now === B.name);
+    setText(this.ui.spawnNow, now ?? 'no boss');
+  }
+
+  /**
+   * PILOT (dev/pilot.js): opening the Lab hands the level's duelist to the keys — the same body and
+   * gait, his AI off, the camera on him, the hero out of the shot. WASD walks him, Shift runs; the
+   * slider sets the pace. Only on a level whose boss is a walkable duelist (not the wyrm).
+   */
+  _buildPilot(root) {
+    const P = this.game.pilot;
+    if (!P?.can) return;
+    const { body } = this._section(root, 'pilot', 'PILOT');
+    const grid = el('div', 'lab-grid c2', null, body);
+    this.ui.pilotBtn = button(grid, 'Pilot', () => {
+      P.toggle();
+      this._syncPilot();
+    });
+    this.ui.pilotBtn.title = 'hand the boss to the keys (F1 opens the Lab with him in hand): WASD walks him, Shift runs';
+    const row = el('div', 'lab-row', null, body);
+    el('span', 'lab-lbl', 'speed', row);
+    this.ui.pilotSpeed = slider(row, { min: 4, max: 30, step: 1, value: P.speed }, (v) => {
+      P.speed = v;
+      setText(this.ui.pilotSpeedVal, `${v.toFixed(0)} m/s`);
+    });
+    this.ui.pilotSpeedVal = el('span', 'lab-val', `${P.speed.toFixed(0)} m/s`, row);
+    el('div', 'lab-note', 'F1 / ` hands him over and back · WASD walks him · Shift runs · his AI is off while you drive', body);
+    this._syncPilot();
+  }
+
+  _syncPilot() {
+    const P = this.game.pilot;
+    if (!P || !this.ui.pilotBtn) return;
+    setClass(this.ui.pilotBtn, 'on', !!P.active);
+    setText(this.ui.pilotBtn, P.active ? 'Pilot on' : 'Pilot');
   }
 
   _buildAbilities(root) {
