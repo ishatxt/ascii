@@ -239,9 +239,12 @@ export class Player {
     this.rollBack = false;
     this.rollDir = { x: 0, z: -1 };
     this.healApplied = false;
-    // the spell being cast (spells.js): its id, whether its effect has fired yet
+    // the spell being cast (spells.js): its id, whether its effect has fired yet, and the clock the
+    // broom's cast runs on (player.debug.castWhileFlying: the ride keeps its state, so its cast is
+    // clocked here instead of in the 'cast' state)
     this.castId = null;
     this.castFired = false;
+    this.castT = 0;
     this.burnT = 0;
     this.burnAcc = 0;
     this.burnGlow = 0;
@@ -305,10 +308,14 @@ export class Player {
     this.deadDown = false; // he died where he lay
     this.bladeLock = null; // { att, meter, push, decay, dur } while blades are locked (startBladeLock)
 
-    // Lab hooks (ARCHITECTURE.md: debug = { god, infiniteFlasks, attackSpeed, heal(), teleport(x, z) })
+    // Lab hooks (ARCHITECTURE.md: debug = { god, infiniteFlasks, infiniteTeleports, freeCasts,
+    // castWhileFlying, attackSpeed, heal(), teleport(x, z) })
     this.debug = {
       god: false,
       infiniteFlasks: false,
+      infiniteTeleports: false, // a blink spends no charge (teleport.js)
+      freeCasts: false, // every spell and art is ready: no cooldown is ever started (spells.js)
+      castWhileFlying: false, // spells and arts may be cast in the saddle, without landing
       // the stance he stands in (stances.js): true holds the fight stance, false at ease; null = the
       // game decides (the fight stance while locked on or in a boss fight)
       fightStance: null,
@@ -888,10 +895,13 @@ export class Player {
     I.len = Math.hypot(I.x, I.z);
     I.sprint = inp.act('sprint');
     // the broom (flight.js): riding it, the stick flies and Space / Shift climb / sink; V lands. No
-    // attacks, guard or casts are read while airborne (they would fire the moment he landed)
+    // attacks, guard or casts are read while airborne (they would fire the moment he landed) — the
+    // Lab's "cast on broom" (debug.castWhileFlying) reads the spells and arts in the air, and they
+    // fire from the saddle (see _tickFlyCast)
     if (this.state === 'fly') {
       if (inp.actPressed('mount')) this.flight.requestLand();
       if (inp.actPressed('teleport')) this.game.teleport?.use?.();
+      if (this.debug.castWhileFlying) this._readCast(inp);
       return;
     }
     if (inp.actPressed('mount')) this.flight?.requestMount?.();
@@ -901,16 +911,7 @@ export class Player {
     if (inp.actPressed('lockOn')) this._toggleLock();
     // the wizard's tools: swap the wand / staff, and the five spells (phase 1C; bindings.js)
     if (inp.actPressed('swap')) this.switchWeapon();
-    for (const [action, id] of SPELL_ACTIONS) {
-      if (!inp.actPressed(action)) continue;
-      const sp = this.game.spells;
-      if (sp?.ready?.(id)) {
-        this.buf.spell = id;
-        this.buf.spellT = this.time;
-      } else {
-        sp?.fail?.(id, 'cooldown');
-      }
-    }
+    this._readCast(inp);
 
     // attack (LMB / R1 / ATTACK): a press starts a light attack at once. heavy (RMB / R2 / HEAVY): a
     // press starts the chain's heavy branch (combat.js heavyAfter); held past CHARGE.hold it is the
@@ -940,6 +941,35 @@ export class Player {
       Rb.upT = this.time;
     } else if (!Rb.held && inp.act('block')) {
       Rb.held = true; // held through a pause / menu / respawn: guard again, but no parry attempt
+    }
+  }
+
+  /** The spell keys (1–5) and the arts' (Z and 6 7 8 9 0 -): the ready one waits in the cast buffer,
+   *  a cooling one reports its fail. Read on foot, and in the saddle with debug.castWhileFlying. */
+  _readCast(inp) {
+    for (const [action, id] of SPELL_ACTIONS) {
+      if (!inp.actPressed(action)) continue;
+      const sp = this.game.spells;
+      if (sp?.ready?.(id)) {
+        this.buf.spell = id;
+        this.buf.spellT = this.time;
+      } else {
+        sp?.fail?.(id, 'cooldown');
+      }
+    }
+    // the two bosses' arts (bossArts.js): Z switches the school, 6 7 8 9 0 - cast its six
+    if (inp.actPressed('school')) this.game.spells?.cycleSchool?.();
+    for (let i = 0; i < 6; i++) {
+      if (!inp.actPressed(`art${i + 1}`)) continue;
+      const sp = this.game.spells;
+      const id = sp?.artAt?.(i);
+      if (!id) continue;
+      if (sp.ready(id)) {
+        this.buf.spell = id;
+        this.buf.spellT = this.time;
+      } else {
+        sp.fail?.(id, 'cooldown');
+      }
     }
   }
 
@@ -1063,6 +1093,10 @@ export class Player {
 
   _toLoco(blend = 0.16) {
     this.atk = null;
+    // (a cast in the saddle ends with the ride: the broom's cast clock never outlives the state)
+    this.castId = null;
+    this.castFired = false;
+    this.castT = 0;
     this._enter('idle', 'loco', blend);
   }
 
@@ -1129,6 +1163,8 @@ export class Player {
         break;
       case 'fly': // the broom (flight.js): it writes his position; no walking
         this.flight.tick(dt);
+        // the Lab's "cast on broom": a buffered spell / art fires without leaving the saddle
+        if (this.debug.castWhileFlying) this._tickFlyCast(dt);
         break;
       case 'flurry':
         this.flurry.tick(dt);
@@ -2872,6 +2908,47 @@ export class Player {
     // a roll out of the cast (the buffered dodge), but no attack / flask / recast
     if (this._tryAction(true, false, false)) return;
     if (this.stateT >= fin(def.castTime, 0.6)) this._toLoco(0.14);
+  }
+
+  /** A cast in the saddle (player.debug.castWhileFlying): the ride keeps state 'fly' (flight.js owns
+   *  the position and the pose), so the spell's clock runs here — same castAt / castTime, same
+   *  spells.js effect; the hero never lands to cast. */
+  _tickFlyCast(dt) {
+    const sp = this.game.spells;
+    if (this.castId) {
+      const def = sp?.def?.(this.castId);
+      if (!def) {
+        this.castId = null;
+        return;
+      }
+      this.castT += dt;
+      if (!this.castFired && this.castT >= fin(def.castAt, 0.3)) {
+        this.castFired = true;
+        sp.fire(this.castId);
+      }
+      if (this.castT >= fin(def.castTime, 0.6)) {
+        this.castId = null;
+        this.castFired = false;
+        this.castT = 0;
+      }
+      return;
+    }
+    const id = this.buf.spell;
+    if (!id) return;
+    if (this.time - this.buf.spellT > TUNE.buffer) {
+      this.buf.spell = null;
+      return;
+    }
+    this.buf.spell = null;
+    const def = sp?.def?.(id);
+    if (!def || !sp.ready(id)) {
+      sp?.fail?.(id, 'cooldown');
+      return;
+    }
+    this.castId = id;
+    this.castFired = false;
+    this.castT = 0;
+    this._emit('player:cast', { spell: id, name: def.name });
   }
 
   // --- wand / staff ---------------------------------------------------------

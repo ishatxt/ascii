@@ -33,6 +33,7 @@ const { buildDeadTree, buildBoulder, buildStump, geosHeight, createForest } = aw
 const { TELL, TELL_STYLE, RESULT, DEFENSE, POSTURE, GUARD } = await imp('src/combat/rules.js');
 const { Player, TUNE: TUNE_P } = await imp('src/entities/player/player.js');
 const { Spellbook, SPELLS, SPELL_ORDER } = await imp('src/entities/player/spells.js');
+const { ARTS } = await imp('src/entities/player/bossArts.js');
 const { Teleport, TELEPORT } = await imp('src/entities/player/teleport.js');
 const { FLIGHT } = await imp('src/entities/player/flight.js');
 const { DIM: HERO_DIM, setHeroGlyphScale } = await imp('src/entities/player/model.js');
@@ -3481,6 +3482,23 @@ async function scenarioLab() {
   p.hp = 10;
   p.debug.heal();
   assert(p.hp === p.maxHp, 'player.debug.heal');
+  // the Lab cheats are remembered across a reload ('avadra.lab.v1' → prefs.cheats → player.debug)
+  const store = new Map();
+  const prevLS = globalThis.localStorage;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  lab._togglePlayerFlag('infiniteTeleports', 'infinite teleports');
+  const savedPrefs = () => JSON.parse(store.get('avadra.lab.v1') ?? '{}');
+  assert(p.debug.infiniteTeleports === true && savedPrefs().cheats?.infiniteTeleports === true, 'a cheat is saved when toggled');
+  p.debug.infiniteTeleports = false;
+  lab._restoreCheats();
+  assert(p.debug.infiniteTeleports === true, 'a reload (a fresh Lab reading its storage) puts the cheat back');
+  lab._togglePlayerFlag('infiniteTeleports', 'infinite teleports');
+  assert(p.debug.infiniteTeleports === false && savedPrefs().cheats.infiniteTeleports === false, 'turning it off is saved too');
+  globalThis.localStorage = prevLS;
   // flow states, each with consistent side effects
   p.debug.god = false;
   const died0 = counts['player:died'] || 0;
@@ -9867,6 +9885,7 @@ async function scenarioSpells() {
   out('\n== scenario SPELLS (phase 1C: wand / staff, ward, destructive spell, bolt, Lumos, broom) ==');
   const G = build({ level: { id: 'field' } });
   const { game, counters } = G;
+  const { input } = G;
   const p = game.player, sp = game.spells;
   game.state = 'explore'; // (no flow: the player is controllable and the field is live)
   game.mouseGround.set(0, 0, 0);
@@ -9894,6 +9913,36 @@ async function scenarioSpells() {
   assert(Math.abs(cut - SPELLS.ward.reduce) < 0.02, `a 100 blow inside the circle costs ${Math.round(hp0 - p.hp)} (${(cut * 100).toFixed(0)} % cut)`);
   assert(sp.ready('ward') === false, 'the ward is not ready while cooling');
   sp.cd.ward = 0;
+
+  // the circle is DRAWN: a ring of heat (kind 'void') round his feet, centred on him, and it follows
+  // him when he moves (spells.js _ring, called every 0.1 s while ward.t > 0)
+  const fire = game.fx?.fire;
+  const ringAround = (x, z, sec = 0.25) => {
+    const seen = [];
+    const orig = fire.spawn;
+    fire.spawn = (o) => { seen.push(o); return orig.call(fire, o); };
+    run(G, sec, { passive: true });
+    fire.spawn = orig;
+    const ring = seen.filter((o) => o?.kind === 'void' && o.y < 0.2 && Math.abs(Math.hypot(o.x - x, o.z - z) - 1.55) < 0.25);
+    const sides = new Set(ring.map((o) => Math.round(((Math.atan2(o.z - z, o.x - x) + Math.PI) / (Math.PI * 2)) * 8) % 8));
+    // the dome: the letters that stand up round him (the ward is a shell, not a floor line)
+    const shell = seen.filter((o) => o?.kind === 'void' && o.y > 1.2 && Math.hypot(o.x - x, o.z - z) < 1.7);
+    const top = shell.reduce((m, o) => Math.max(m, o.y), 0);
+    return { ring, sides: sides.size, all: seen.length, shell, top };
+  };
+  p.position.set(0, 0, 3);
+  sp.ward.t = 5;
+  sp.ward.reduce = SPELLS.ward.reduce;
+  sp.ringT = 0;
+  const r0 = ringAround(0, 3);
+  assert(r0.ring.length >= 24 && r0.sides >= 7, `the circle is drawn round him (${r0.ring.length} heat letters on a 1.55 m ring, ${r0.sides}/8 sides)`);
+  assert(r0.shell.length >= 10 && r0.top > 2.1, `the circle stands up round him (${r0.shell.length} letters above 1.2 m, up to ${r0.top.toFixed(2)} m)`);
+  p.position.set(7, 0, 3); // he walks out of it: the ring is at his new spot, not the old one
+  const r1 = ringAround(7, 3);
+  const old = r1.ring.filter((o) => Math.hypot(o.x - 0, o.z - 3) < 2.2).length;
+  assert(r1.ring.length >= 20 && old === 0, 'the circle follows him (drawn at 7 m, nothing left where he stood)');
+  sp.ward.t = 0;
+  sp.ward.reduce = 0;
 
   // 2) Destructive Spell: the aim point snaps to a target, the blast hurts it, the cooldown starts
   const T0 = sp.targets[0];
@@ -9945,9 +9994,10 @@ async function scenarioSpells() {
   }
   // 6) the spells on a boss's body: the same takeHit a blade uses (part multipliers, posture, hurt
   // flash). The Lab's spawn puts any boss in `game.dragon`, so a spawned one is hit the same way.
-  // the wyrm takes them too (its own parts: head / body / leg multipliers)
+  // the wyrm first, on the ground (its own parts: head / body / leg multipliers)
   const w = game.dragon;
   game.flow.debug.toState('boss');
+  w.debug.reset();
   w.debug.setAI(false);
   w.debug.startFight();
   run(G, 0.5, { passive: true });
@@ -9984,11 +10034,94 @@ async function scenarioSpells() {
   assert(d.hp < hpB2, `the bolt hurts the boss (${hpB2} → ${d.hp} hp)`);
   d.debug.setAI(true);
 
+  // 7) the two bosses' arts (bossArts.js): Z cycles the school, its six slots cast, and an art goes
+  // through the same two damage paths a spell does
+  assert(sp.artAt(0) === 'ashCrescent' && sp.schoolArts().length === 6, `the ash school holds six arts (${sp.schoolArts().join(', ')})`);
+  sp.cycleSchool();
+  assert(sp.school === 'starless' && sp.artAt(0) === 'voidBolt', `Z puts the Void on the hotbar (${sp.school}, ${sp.artAt(0)})`);
+  sp.cycleSchool();
+  assert(sp.school === 'ash' && sp.artAt(0) === 'ashCrescent', 'Z cycles back to the ash arts');
+  const T2 = sp.targets[2];
+  T2.dead = false;
+  T2.group.visible = true;
+  T2.hp = T2.maxHp;
+  p.position.set(T2.x - 8, 0, T2.z);
+  p.yaw = Math.atan2(T2.x - p.position.x, T2.z - p.position.z);
+  game.mouseGround.set(T2.x, 0, T2.z);
+  p.state = 'idle';
+  sp.artCd.ashCrescent = 0;
+  assert(p._startCast('ashCrescent'), 'an art cast starts (Ash Crescent)');
+  run(G, 1.6, { passive: true });
+  assert(T2.hp < T2.maxHp, `the crescents hurt a target (${T2.maxHp} → ${T2.hp.toFixed(0)} hp)`);
+  run(G, 0.4, { passive: true });
+  assert(sp.artCd.ashCrescent > 0 && sp.cd.ashCrescent === undefined && sp.arts.length === 0, 'the art keeps its own cooldown and its projectiles go');
+  // the Void Bolt down the boss's body: the same takeHit a blade uses
+  sp.cycleSchool();
+  const hv = d.hp;
+  p.position.set(d.position.x, 0, d.position.z + 5);
+  p.yaw = 0;
+  game.mouseGround.set(d.position.x, 0, d.position.z);
+  p.state = 'idle';
+  sp.artCd.voidBolt = 0;
+  assert(p._startCast('voidBolt'), 'the Void Bolt cast starts');
+  run(G, 1.0, { passive: true });
+  assert(d.hp < hv, `the Void Bolt hurts the boss (${hv} → ${d.hp} hp)`);
+  sp.cycleSchool();
+  // every art of both schools fires clean (the cast, its effect, its own cooldown)
+  d.debug.setAI(false);
+  let fired = 0;
+  for (const id of Object.keys(ARTS)) {
+    const e0 = errors.length;
+    p.state = 'idle';
+    p.position.set(T2.x - 6, 0, T2.z);
+    p.yaw = Math.atan2(T2.x - p.position.x, T2.z - p.position.z);
+    game.mouseGround.set(T2.x, 0, T2.z);
+    sp.artCd[id] = 0;
+    if (!p._startCast(id)) { assert(false, `art ${id} starts`); continue; }
+    run(G, ARTS[id].castTime + 0.55, { passive: true });
+    assert(errors.length === e0 && sp.artCd[id] > 0, `art ${id} fires clean (${ARTS[id].name})`);
+    fired++;
+  }
+  assert(fired === 12, `all ${fired} boss arts cast`);
+  sp.arts.length = 0;
+
+  // the Lab's "free casts" (player.debug.freeCasts): nothing starts a cooldown, so the same spell and
+  // the same art cast again at once
+  p.debug.freeCasts = true;
+  p.state = 'idle';
+  sp.cd.destruct = 0;
+  assert(p._startCast('destruct'), 'free casts: the destructive cast starts');
+  run(G, SPELLS.destruct.castTime + 0.25, { passive: true });
+  assert(sp.cd.destruct === 0 && sp.ready('destruct'), 'free casts: no cooldown is started');
+  p.state = 'idle';
+  assert(p._startCast('destruct'), 'free casts: the same spell casts again at once');
+  run(G, SPELLS.destruct.castTime + 0.25, { passive: true });
+  p.state = 'idle';
+  sp.artCd.ashCrescent = 0;
+  assert(p._startCast('ashCrescent'), 'free casts: an art casts');
+  run(G, ARTS.ashCrescent.castTime + 0.35, { passive: true });
+  assert(sp.artCd.ashCrescent === 0 && sp.ready('ashCrescent'), 'free casts: the art starts no cooldown either');
+  p.debug.freeCasts = false;
+  // the keyboard path: 6 casts the school's first art, Z turns the page
+  p.state = 'idle';
+  sp.school = 'ash';
+  sp.artCd.ashCrescent = 0;
+  G.tick(DT);
+  input.tap('Digit6');
+  G.tick(DT);
+  assert(p.state === 'cast' && p.castId === 'ashCrescent', `6 casts the school's first art (state ${p.state}, ${p.castId})`);
+  run(G, 0.9, { passive: true });
+  input.tap('KeyZ');
+  G.tick(DT);
+  assert(sp.school === 'starless', `Z turns the hotbar to the Void (${sp.school})`);
+  sp.cycleSchool();
+  d.debug.setAI(true);
+
   assert(counters.spawns > 0, `the spells drew ${counters.spawns} fire / glyph particles`);
 
   // cleanup: everything the spells own goes
   sp.clear();
-  assert(sp.targets.length === 0 && !sp.broom && !sp.lumos.on && sp.projectiles.length === 0 && sp.ward.t === 0, 'clear() removes the targets, broom, light, bolts and ward');
+  assert(sp.targets.length === 0 && !sp.broom && !sp.lumos.on && sp.projectiles.length === 0 && sp.arts.length === 0 && sp.ward.t === 0, 'clear() removes the targets, broom, light, bolts, arts and ward');
   const e0 = errors.length;
   run(G, 0.5, { passive: true });
   assert(errors.length === e0, 'the field runs clean after the cleanup');
@@ -10088,6 +10221,27 @@ async function scenarioBroomFlight() {
   run(G, 0.4, { passive: true });
   assert(game.state === 'explore' && d.state === 'sleeping', 'the boss trigger is held while airborne');
 
+  // the Lab's "cast on broom" (player.debug.castWhileFlying): a spell fires in the saddle and the
+  // ride goes on; with the cheat off the broom reads no cast key
+  p.position.set(0, 8, 0);
+  fl.vel.set(0, 0, 0);
+  p.debug.castWhileFlying = true;
+  game.mouseGround.set(0, 0, -12);
+  sp.cd.bolt = 0;
+  G.tick(DT);
+  input.tap('Digit3'); // 3 = the Attack Spell
+  G.tick(DT);
+  assert(p.state === 'fly' && p.castId === 'bolt', `a spell casts in the saddle (state ${p.state}, cast ${p.castId})`);
+  run(G, SPELLS.bolt.castTime + 0.1, { passive: true });
+  assert(p.state === 'fly' && p.position.y > 3 && p.castId === null, `the broom flies through the cast without landing (state ${p.state}, y ${p.position.y.toFixed(1)} m)`);
+  assert(sp.projectiles.length > 0 && sp.cd.bolt > 0, `the bolt is in the air and cooling (${sp.projectiles.length} bolt(s), ${sp.cd.bolt.toFixed(1)} s)`);
+  p.debug.castWhileFlying = false;
+  sp.cd.bolt = 0;
+  G.tick(DT);
+  input.tap('Digit3');
+  G.tick(DT);
+  assert(p.state === 'fly' && p.castId === null, 'with the cheat off the broom reads no cast key');
+
   // land and step off: back on the ground, the same broom (never a second)
   input.tap('KeyV');
   run(G, 1.6, { passive: true });
@@ -10153,6 +10307,17 @@ async function scenarioTeleport() {
   assert(tp.charges === 4 && tp.regen === 0 && tp.progress === 1, 'two minutes of game time fills the empty pool');
   G.tick(0.1);
   assert(game.hud.tpPips.textContent === '◆◆◆◆', 'the HUD follows the refill');
+
+  // the Lab's "inf teleports" (player.debug.infiniteTeleports): a blink spends no charge
+  p.debug.infiniteTeleports = true;
+  const uses0 = tp.uses;
+  for (let i = 0; i < 6; i++) {
+    p.position.set(0, 0, i % 2 ? 2 : 10);
+    game.mouseGround.set(0, 0, i % 2 ? 10 : 2);
+    assert(tp.use() === true, `inf teleports: blink ${i + 1} lands`);
+  }
+  assert(tp.charges === 4 && tp.uses === uses0 + 6, `inf teleports: six blinks, no charge spent (${tp.charges} charges, ${tp.uses} uses)`);
+  p.debug.infiniteTeleports = false;
 
   // pause: game time stands still, so no charge
   tp.charges = 1;

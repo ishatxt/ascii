@@ -1,4 +1,5 @@
 import { DEFENSE, GUARD, POSTURE } from '../combat/rules.js';
+import { ART_SCHOOLS } from '../entities/player/bossArts.js';
 import { GlyphBar, GlyphPosture } from './glyphBar.js';
 import { Banner } from './banner.js';
 import { Callouts } from './callouts.js';
@@ -207,6 +208,17 @@ export class Hud {
     }
     this._spellsOn = null;
     this._spellTxt = [];
+
+    // the bosses' arts (bossArts.js): the school in hand and its six slots, the same chips
+    this.artRow = el('div', 'ab-row ab-spells', null, pf);
+    this.artLbl = el('span', 'lbl', 'ASH', this.artRow);
+    this.artCells = [];
+    for (let i = 0; i < 6; i++) {
+      const cell = el('span', 'ab-spell', null, this.artRow);
+      actionChip(cell, `art${i + 1}`);
+      this.artCells.push({ cell, mark: el('span', 'mark', '', cell), txt: null });
+    }
+    this._artSchool = null;
 
     // the teleport (phase 1D): four charges, and the progress to the next one
     this.tpRow = el('div', 'ab-row ab-tp', null, pf);
@@ -502,6 +514,7 @@ export class Hud {
     if (on !== this._spellsOn) {
       this._spellsOn = on;
       this.spellRow.classList.toggle('on', on);
+      this.artRow.classList.toggle('on', on);
     }
     if (!on) return;
     const G = { ward: 'W', destruct: 'D', bolt: 'A', lumos: 'L', broom: 'B' };
@@ -519,6 +532,30 @@ export class Hud {
       }
       c.cell.classList.toggle('cd', cd > 0);
       c.cell.classList.toggle('active', !!active);
+      c.cell.classList.toggle('casting', cast === id);
+    }
+    // the bosses' arts: which school (Z), each slot's mark, its cooldown count
+    this._updateArts(p, sp, cast);
+  }
+
+  /** The six art chips of the school in hand (bossArts.js school / artAt / artCd). */
+  _updateArts(p, sp, cast) {
+    const school = ART_SCHOOLS[sp.school] ?? ART_SCHOOLS.ash;
+    if (school.short !== this._artSchool) {
+      this._artSchool = school.short;
+      this.artLbl.textContent = school.short;
+    }
+    for (let i = 0; i < this.artCells.length; i++) {
+      const id = sp.artAt?.(i) ?? null;
+      const d = id ? sp.def?.(id) : null;
+      const c = this.artCells[i];
+      const cd = Math.max(0, num(sp.artCd?.[id], 0));
+      const txt = !d ? '·' : cd > 0 ? String(Math.ceil(cd)) : d.mark ?? '?';
+      if (txt !== c.txt) {
+        c.txt = txt;
+        c.mark.textContent = txt;
+      }
+      c.cell.classList.toggle('cd', cd > 0);
       c.cell.classList.toggle('casting', cast === id);
     }
   }

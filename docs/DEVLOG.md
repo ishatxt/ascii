@@ -5,6 +5,123 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-09 — Session 73: the Lab's cheats — no teleport cost, no cooldown, no dismount
+
+**Owner:** "add unlimited teleports and unlimited flasks, and spell usage and use spells in the
+broomstick file, (add this feature in the lab, not to the normal version)". Reading taken: Lab-only
+cheats — a blink that spends no charge, no spell / art cooldowns, and casting from the broom without
+landing. Infinite flasks already existed (`player.debug.infiniteFlasks`); nothing about the normal
+game changes, every switch defaults off.
+
+**What changed.** `player.debug` gains `infiniteTeleports`, `freeCasts` and `castWhileFlying`.
+`teleport.js` `use()` spends a charge only when the first is off (validation unchanged, `uses` still
+counts). `spells.js` `_free()` guards the two cooldown writes in `fire()` (spells and arts alike), so
+nothing ever starts cooling. `player.js`: the cast keys move into `_readCast(inp)`, read on foot and —
+with `castWhileFlying` — in state `fly`; `_tickFlyCast` clocks a cast in the saddle while the ride
+keeps state `fly` (flight.js owns the position and the pose), firing at the same `castAt` through the
+same `spells.js` effect; `_toLoco` clears the clock so it never outlives the ride. `lab.js`: three
+buttons in PLAYER, the READOUT's cheats line and the closed panel's badge list them. The cheats are
+now remembered: `prefs.cheats` (the `avadra.lab.v1` storage the panel already uses for collapse
+state, the hitbox toggle and the loop period) holds the five player flags, `_saveCheats()` writes
+them on every toggle and `_restoreCheats()` puts them back on `player.debug` when the Lab is built —
+which is every reload, since a level change is a page load in this build.
+
+**Decisions.** The saddle cast deliberately does not reuse state `cast`: `player.update` cancels the
+flight whenever the state leaves `fly`, which would drop him at once. The ride keeps `fly` and only
+the cast's clock runs; the pose stays the ride (this is a Lab cheat, not a new animation). Each
+feature is one debug flag read at its own choke point (`Teleport.use`, `Spellbook.fire`,
+`_readInput` / `_tick`), so there is no other path to turn it on from inside the game.
+
+**Verification.** `integ.mjs . teleport` (six blinks, four charges kept), `. spells` (free casts: a
+spell and an art start no cooldown and cast again at once), `. broomflight` (a bolt at y 8 m, state
+still `fly`, the bolt in the air and cooling; with the cheat off the key is not read), `. lab` (a
+toggled cheat is written to `avadra.lab.v1` and a fresh Lab's restore puts it back; turning it off
+is written too — with a stubbed `localStorage`, since the headless sim has none). `npm test`
+and `npm run build` green. Not judged on screen (no Chrome here): the flight-cast's aim and the
+HUD's silence during it (no cast pose) are worth an eyeball.
+
+**Also this session — the ward reads as a shell.** Owner: "make the Protective Circle read more
+clearly on screen: a denser, taller ring that visibly surrounds the wizard." `spells.js` gains
+`_wardShell(x, z, first)`: the floor is a double ring (1.55 m and 1.40 m, ~40 letters a call) and on
+it a dome of 'void' heat curving in to 1.20 m at 2.45 m up, plus a faint crown where it closes. It
+is called on the ward's 0.1 s tick (and fully at the cast), its phase stepping by an irrational
+amount so no column repeats and no seam shows. The dome is drawn 10×/s in the fire field as always
+(~240 letters alive at once, well inside the field's 6000): no mesh, no new glyph style, and the
+numbers (8 s, 45 %, 16 s) are untouched. `integ.mjs . spells` now also asserts the shell: 79 floor
+letters, 8/8 sides, 39 letters above 1.2 m and a top at 2.62 m, and that it re-centres when he walks
+away. Not looked at (no Chrome): the density and the crown are the owner's call to eyeball with **1**
+in the Lab — the old line-on-the-floor look is `_ring` alone, one call, if it reads too loud.
+
+**Next.** If the owner wants it in play, the same flags are the hooks; otherwise a mana / cooldown
+resource for the arts is the next real step.
+
+---
+
+## 2026-12-09 — Session 72: the bosses' arts, playable
+
+**Owner:** "add all skill from the 2 boss ash and starless ... i need all the skill and attacks and
+spells of boss and add it to the wizard character, and everything playable". Reading taken: the
+wizard gets his two enemies' signature techniques as his own castable kit (the swords' ordinary
+cuts are already his blade moveset).
+
+**What changed.** New `src/entities/player/bossArts.js`: `ARTS` (twelve techniques, data: cast time,
+cooldown, damage, poise / heavy, and what they do), `ART_SCHOOLS` (the Ash Disciple's six and the
+Starless Lord's six, `SCHOOL_ORDER`), and the effects: `fireArt` / `updateArts` run the casts, the
+projectiles, the waves and the delayed strikes. `spells.js` hosts them: `def` / `ready` / `fire`
+answer for an art as for a spell, `artCd` is a second cooldown table, `arts` holds what is in the
+air, `cycleSchool` / `artAt` / `schoolArts` are the hotbar, `_damageBoss` now reads `this.def(spell)`
+so an art's `poise` / `heavy` reaches the boss's `takeHit`. `bindings.js`: `art1`–`art6` on **6 7 8 9
+0 -**, `school` on **Z**. `player.js` reads them into the same cast buffer as the spells. `hud.js`:
+a second `SP` strip (the school's short name and six marks with cooldown counts). `lab.js`: the
+every-art row. `ARCHITECTURE.md`: `player:school` in the catalogue.
+
+**Decisions (ADR-130).** Twelve arts, not every move of both movesets: the swords' cuts and strings
+are the hero's blade already, so an art is what a spell can be — a shape on the ground, a projectile,
+a wave, a call from above — with the bosses' own damage / posture numbers scaled for one wizard. All
+damage goes through `_damage` (targets) and `_damageBoss` (a boss's `takeHit`), the same paths the
+spells use; the world is told through `world.impact` / `ignite`; everything visible is heat in the
+fire field plus glyph sparks. One school on the hotbar at a time keeps eleven chips off the HUD.
+
+**Verification.** `integ.mjs . spells` extended (green): Z cycles the schools; Ash Crescent damages
+a target and its art cooldown is its own; Void Bolt hurts a Lab-spawned boss through `takeHit`; every
+one of the twelve arts casts clean. `npm test` (spells / lab / glyph / changelog) and `npm run build`
+green. Not judged on screen (no Chrome here): the arts' framing and feel need a browser pass.
+
+**Next.** A mana / resource cost once the meter arrives; per-art sounds; and the owner's read on
+whether the two schools should be one merged hotbar.
+
+---
+
+## 2026-12-09 — Session 71: the spells bite bosses
+
+**Owner:** "do the spell give damage to the boss ??" — it did not: `spells.js` only tested the three
+wicker dummies and the world's breakables, so a boss (including one spawned by the Lab) took nothing.
+Asked for: both damaging spells on the boss, "with the normal hurt flash and posture/part rules".
+
+**What changed.** `src/entities/player/spells.js`: `_boss()` (the body in `game.dragon`, its
+`hurtSpheres` up and not dead/dying), `_bossSphere` (nearest sphere a point reaches: the blast),
+`_bossAlong` (nearest sphere a ground-plane segment sweeps: the bolt) and `_damageBoss`, which calls
+`takeHit({ ..., spell: true, poise, heavy })` and leaves the flash, part multipliers and posture to
+the boss. The Destructive Spell's blast now takes the nearest hurt sphere within its 3.4 m with the
+same distance falloff as the dummies; the bolt checks the body along each step before it expires and
+is spent on contact. `SPELLS.destruct` carries `poise: 34, heavy: true` (a blast staggers like a
+heavy cut), `SPELLS.bolt` `poise: 10, heavy: false`. `duelist.js` `takeHit` honours the new `spell`
+flag: his guard does not deflect a spell (no blade to read), while everything else about the hit is
+the normal one. `player:spellHit` stays the dummies' event (the boss's own `dragon:hurt` is the
+feedback). A ground blast cannot reach a wyrm in flight — his spheres are 9–18 m up — which is the
+same rule the hero's blade has.
+
+**Verification.** `integ.mjs . spells` extended (green): the blast hurts the wyrm on the ground
+(4500 → 4452, part multiplier) and the Lab-spawned Ash Disciple (3000 → 2945, posture 0 → 14); the
+bolt hurts the spawned disciple (2945 → 2929). `. spawn`, `. pilot`, `. lab`, `duel.mjs . levels`,
+`npm run build`, the glyph and changelog checks green. Not judged on screen (no Chrome here): a
+browser look at a blast and a bolt on a duelist's chest is still owed.
+
+**Open issues / next.** The blast's reach is a sphere round a point 1.1 m up, so a tall wyrm is hit
+on the legs/low body; a bigger vertical column is a look-and-feel question for a browser pass.
+
+---
+
 ## 2026-12-08 — Session 70: any boss in the Verdant Field, from the Lab
 
 **Owner:** "add a feature to spawn boss, and fight with them, in f1 lab … i need to spawn any boss

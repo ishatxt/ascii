@@ -662,6 +662,12 @@ Spec: `docs/specs/ash-disciple.md`.
       cooldowns, effects and the HUD `SP` strip; ADR-124)
 - [x] Test targets on the field (1C: three wicker dummies owned by the spell system, hit by the
       destructive spell and the bolt, sink and respawn)
+- [x] The spells on a boss (1C: the destructive blast and the bolt reach the body in `game.dragon` —
+      a Lab spawn included — through its `takeHit`, so parts, posture and flash are a blade's; a
+      duelist's guard does not deflect a spell)
+- [x] The bosses' arts on the wizard (1C: twelve techniques in two schools — the Ash Disciple's six
+      and the Starless Lord's six — on 6 7 8 9 0 - with Z for the school, cast through the spell
+      pipeline and hurting a boss through its `takeHit`; HUD strip and Lab row; ADR-130)
 - [x] Broom flight (1D: ride the summoned broom — mount / takeoff / cruise / land, camera-relative
       frame-rate independent movement, climb and sink, low obstacles push and high ones are flown
       over, the whole ground extent, one broom; ADR-126)

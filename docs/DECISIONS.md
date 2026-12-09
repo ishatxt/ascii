@@ -3816,6 +3816,67 @@ cosmetic and the broom's drawn height is decoupled from the gameplay root. Effec
 existing glyph / fire / light paths (the afterimage uses its low-end `light` option). Open: broom
 audio and pad bindings for mount / teleport.
 
+## ADR-130 — The bosses' arts are the wizard's spells: two schools, one cast pipeline (2026-12-09)
+
+**Context.** After the wizard's five spells, the owner asked for "all the skill and attacks and
+spells of boss" on the wizard character, "and everything playable". The Ash Disciple has ~30 moves
+and strings; the Starless Lord ~30 more plus six Void spells. Copying every beat into the hero's
+moveset is neither playable (a hotbar of forty) nor readable (the duelists' fairness rules assume one
+attacker), and most of the duelists' moves are ordinary sword cuts the hero already has.
+
+**Decisions.**
+- **An art is a spell-shaped technique, not a copied move.** `bossArts.js` holds twelve: six of the
+  Ash Disciple's signature sword techniques (Ash Crescent, Lotus Sweep, Piercing Ash,
+  Heaven-Splitting Fall, Black Tide, Three Tolls) and six of the Starless Lord's Void spells (Void
+  Bolt, Void Pull, Push of the Void, Wheeling Blade, Starless Sky, Starless Night). Their windups,
+  damage and posture are scaled for one wizard fighting one boss.
+- **One pipeline.** An art is cast through the spellbook's own cast state (`SPELLS`-shaped data,
+  `castTime` / `castAt` / `cooldown` / `moveScale`), fires at the pose's release, and cools down in a
+  second table (`artCd`). `def` / `ready` / `fire` answer for both, so the player's input, the Lab and
+  the HUD need no second path.
+- **The same damage paths.** `_damage` for the field's targets, `_damageBoss` for the body in
+  `game.dragon` (its own `takeHit`: parts, posture, hurt flash — ADR-129), `world.impact` /
+  `world.ignite` for the world. An art's `poise` / `heavy` reach the boss because `_damageBoss` reads
+  `this.def(spell)` rather than `SPELLS`.
+- **Two schools, six slots.** Z switches the hotbar; 6 7 8 9 0 - cast. Eleven chips in one row would
+  not read at gameplay distance, and a school is what the player is thinking in (jian or Void).
+- **House style.** No new geometry: an art draws in the fire field (strokes, fronts, embers) and with
+  the spellbook's glyph sparks and lights, as every spell does.
+
+**Consequences.** Adding another boss's art is a data entry plus, at most, one effect function. If
+the owner wants the arts merged with the five spells, the school switch can go and the hotbar can
+split by role instead. A resource cost per art waits for the mana meter (ROADMAP 1C's open item).
+
+---
+
+## ADR-129 — A spell on a boss is a hit through its own takeHit, and a guard does not turn it (2026-12-09)
+
+**Context.** The wizard's damaging spells shipped for the Verdant Field's test dummies: their damage
+was a number subtracted from a dummy's `hp`, never the boss's contract. Once the Lab could spawn any
+boss in the field (ADR-128/Session 70), a blast on the boss's chest did nothing, which read as a bug.
+
+**Decisions.**
+- **No second damage path.** The spells test `game.dragon.hurtSpheres` and call the boss's own
+  `takeHit`, so part multipliers, the hurt flash, `dragon:hurt`, the posture rules and the phase gate
+  are whatever they already are for the blade. A spell only decides *what* it touches and with what
+  `poise` / `heavy` (SPELLS.destruct 34 / true, SPELLS.bolt 10 / false).
+- **A blast is a sphere, a bolt a sweep.** The Destructive Spell takes the nearest sphere within its
+  3.4 m of a point 1.1 m over the aim (falloff as for the dummies); the bolt tests the body along
+  every step so a fast bolt cannot tunnel through a limb, and is spent on contact. A ground blast
+  cannot reach a wyrm in flight — the same limit the hero's sword has.
+- **`spell: true` skips a duelist's guard deflection, nothing else.** A sword blow into his raised
+  guard is turned; a spell is not a blade to read. The hit still takes his part multipliers, posture
+  and hitstun (`takeHit`'s `spell` flag, honoured by the duelists; the wyrm ignores it).
+- **`player:spellHit` stays the dummies'.** The boss already announces `dragon:hurt`; a second event
+  for the same contact would double every effect that hears it.
+
+**Consequences.** Any future damaging spell gets boss damage by using the same two helpers; a spell
+that should be deflectable, or that hits a different body (a shield, a weak point), needs its own
+flag rather than an `exact` shortcut. The blast's reach is low for a very tall wyrm: if it reads
+wrong on screen, the fix is the blast's volume, not the hit rules.
+
+---
+
 ## ADR-128 — A regular enemy is deferred; the Lab drives the level's own duelist instead (2026-12-08)
 
 **Context.** The brief for the enemy phase was ONE configurable regular enemy on the Grass Field.

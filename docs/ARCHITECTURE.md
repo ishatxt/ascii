@@ -638,6 +638,10 @@ respawn(x, z)                          // full restore, idle, facing north, clea
 restAtBonfire()                        // refill hp/flasks (no teleport)
 update(dt)
 debug: { god: boolean, infiniteFlasks: boolean, heal(), teleport(x, z), kill(),   // used by the Lab
+         infiniteTeleports: boolean,   // true: a blink spends no charge (player/teleport.js)
+         freeCasts: boolean,           // true: every spell and art is always ready, nothing starts a cooldown (spells.js)
+         castWhileFlying: boolean,     // true: the spells and arts may be cast in the saddle (player._tickFlyCast): the ride
+                                       //   keeps state 'fly', only the cast's clock runs
          attackSpeed: number,          // × the attack clock (1 in play): every swing's windup, cut and recovery run this
                                        //   much faster, its step covering the same ground (the Lab's "atk" slider)
          fightStance: boolean | null,  // the stance he stands in (ADR-114): true holds the fight stance, false at ease;
@@ -1266,7 +1270,7 @@ crashing: boolean                       // true while a plunge stops a flight: t
 isTargetable(): boolean                 // false while sleeping/dying/dead
 lockPoint(out): Vector3                  // chest/neck base, for lock-on + camera
 startIntro()                            // wake → rise → roar; emits 'dragon:introDone' when the fight starts
-takeHit({ damage, part, point:{x,y,z}, dir:{x,z}, cut:{x,z}, poise, heavy, crit, exact, posture, flash }): number
+takeHit({ damage, part, point:{x,y,z}, dir:{x,z}, cut:{x,z}, poise, heavy, crit, exact, posture, flash, spell }): number
                                         // returns the damage dealt (before the gate clamp); adds posture.
                                         // point = where the cut is DRAWN (the hero's drawn blade on the
                                         // boss's drawn body, Player._contactPoint): FX and the damage
@@ -1278,7 +1282,15 @@ takeHit({ damage, part, point:{x,y,z}, dir:{x,z}, cut:{x,z}, poise, heavy, crit,
                                         // exact: the damage is final (no part / broken multipliers); posture:
                                         // add exactly this much instead of the weapon gain (onPlunge);
                                         // flash: the most the hurt flash may be (the flurry's cuts);
+                                        // spell (spells.js): a spell's contact, no blade to read: a
+                                        // duelist's guard does not deflect it (part multipliers and
+                                        // posture still apply, as for any other blow);
                                         // reel (a duelist): 1 thrown as by a heavy blow, 2 staggered
+                                        // The player's spells reach hurtSpheres themselves and call this:
+                                        // the Destructive Spell's blast takes the nearest sphere within its
+                                        // 3.4 m (damage falls off with distance), the bolt sweeps the body
+                                        // along its step, both with the spell's poise / heavy (SPELLS) and
+                                        // spell: true.
 onParried({ attack, tell }): void       // the dragon calls this itself when player.takeHit returns 'parried'.
                                         // Deflect chain (contract 1): a string's non-final hit is only
                                         // deflected (posture + a 0.14 s visual knock-back, the string goes
@@ -3164,7 +3176,8 @@ Player → hud/audio/fx/flow:
   `player:plunge {execution}` (the dive starts; also an execution), `player:plungeHit {damage, execution}` (the blade
   meets the head, once per plunge; damage = what onPlunge returned; also a `player:hitDragon` with kind 'plunge' when
   it dealt damage), `player:roll {backstep}`, `player:heal {amount, flasks}`, `player:noFlask`, `player:died`,
-  `player:cast {spell, name}` (a spell's cast state begins, spells.js), `player:spell {spell, name}` (its effect fires,
+  `player:cast {spell, name}` (a spell's cast state begins, spells.js; in the saddle with the Lab's cast-on-broom the
+  ride's own cast clock fires this instead, player._tickFlyCast), `player:spell {spell, name}` (its effect fires,
   the same beat as the pose's release), `player:spellFail {spell, reason}` (not cast: cooldown today),
   `player:spellHit {spell, damage, x, z, dead}` (a spell hurt a field test target; dead = that blow ended it),
   `player:ward {on, duration}` (the Protective Circle rose / ran out), `player:lumos {on}` (the light at the wand tip
@@ -3173,7 +3186,8 @@ Player → hud/audio/fx/flow:
   spells.js + player/flight.js), `player:teleport {x, z, charges}` (a blink landed: the aim point and the pool left),
   `player:teleportFail {reason, x, z, charges}` (no charge spent: empty, noTarget, tooClose, tooFar, outOfBounds or
   blocked), `player:teleportCharge {charges}` (one charge restored by the 30 s timer; player/teleport.js),
-  `player:weapon {weapon}` (the wand / staff swap),
+  `player:weapon {weapon}` (the wand / staff swap), `player:school {school, name}` (Z put the other boss's arts
+    on the hotbar: 'ash' or 'starless'; the arts cast through the spell events above, bossArts.js),
   `player:footstep {x, z, sprint}` (a planted foot's touchdown while moving, and a dash's
   two bounding steps), `player:lockOn {on}`,
   `player:lock {phase}` (the blade lock with a duelist: phase start / push / won / lost),

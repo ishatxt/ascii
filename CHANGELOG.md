@@ -4,7 +4,42 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Fifty-eight pieces of work since 0.4.0:
+Sixty-two pieces of work since 0.4.0:
+- **The Protective Circle stands up round you** (2026-12-09). *Changed:* the wizard's 8 s ward is a
+  shell now, not a line on the floor: a denser double ring at his feet and a dome of violet heat on
+  it, rising to ~2.5 m with a faint crown where it closes, redrawn ten times a second so it follows
+  him as he walks and shimmers as it burns. Still pure fire-field heat in the house style (no mesh,
+  no new glyph style); the numbers are untouched — 8 s, 45 % less damage, 16 s cooldown.
+- **The Lab cheats harder — endless blinks, flasks and casts** (2026-12-09). *Added:* three more
+  switches in the Lab's **PLAYER** row, dev only (the game itself is untouched with them off):
+  **Inf. teleports** — a blink spends no charge, aim and blink as often as you like; **Free casts** —
+  no spell or art ever starts a cooldown; **Cast on broom** — the spells and the bosses' arts may be
+  cast in the saddle, and the broom keeps flying through the cast instead of putting you down.
+  *Changed:* the closed panel's badge lists whichever of them is on, and the READOUT's cheats line
+  names them (`inf tp`, `free casts`, `cast on broom`). Infinite flasks stays as it was. *Changed:*
+  the cheats are **remembered**: god mode, infinite flasks, infinite teleports, free casts and cast
+  on broom survive a reload (the Lab's `avadra.lab.v1` storage, put back on `player.debug` when the
+  Lab is built), so a refreshed page comes up still cheating — turn them off in the panel to stop.
+- **The wizard takes the bosses' arts — twelve techniques** (2026-12-09, ADR-130). *Added:* the two
+  bosses' own skills, castable by the wizard: twelve arts in two schools, six on the hotbar at a time.
+  **Z** switches the school and **6 7 8 9 0 -** cast its slots. The **Ash Disciple**'s: **Ash
+  Crescent** (a fan of three crescents of sword qi), **Lotus Sweep** (a low cut all the way round),
+  **Piercing Ash** (a perilous thrust that carries him in), **Heaven-Splitting Fall** (a slam that
+  falls on the aim with a burning ring), **Black Tide** (the charged cleave) and **Three Tolls**
+  (three rings of sound running out). The **Starless Lord**'s: **Void Bolt** (lightning down a line),
+  **Void Pull** (the Void drags them in), **Push of the Void** (a cone of force), **Wheeling Blade**
+  (the staff's blade thrown out and home again), **Starless Sky** (strikes called from above) and
+  **Starless Night** (three waves of the Void). *Changed:* an art is a cast like a spell — the same
+  pose, its own cooldown, a second HUD strip naming the school — and it hurts the field's targets and
+  a boss through the same two paths (the boss's own `takeHit`), while the world breaks under its
+  blow. The Lab's SPELLS section casts every art too.
+- **The spells bite bosses — the blast and the bolt** (2026-12-09). *Fixed:* the wizard's
+  **Destructive Spell** and **Attack Spell** now hurt the boss too, including one spawned in the
+  Verdant Field from the Lab: the blast takes the body nearest its centre (its damage falls off with
+  distance as against the dummies) and the bolt is spent on the body it strikes. *Changed:* a spell
+  hit lands through the boss's own hit rules — the part it touches (head, body, leg), posture and
+  the hurt flash are a sword blow's — and a duelist's raised guard does not turn it. A blast on the
+  ground cannot reach a wyrm in flight.
 - **Any boss, on demand — the Lab spawns one in the Verdant Field** (2026-12-08). *Added:* open the
   Lab (**F1**) on the Verdant Field and its **SPAWN BOSS** row puts any of the three fighters in the
   meadow nine steps ahead of you — the Cinder Wyrm, the Ash Disciple or the Starless Lord — and the

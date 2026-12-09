@@ -18,6 +18,45 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-09',
+        title: 'The Protective Circle stands up round you',
+        notes: [
+          'The wizard’s ward now reads as a shell around him: a double ring at his feet and a dome of violet heat rising to about two and a half metres, with a faint crown where it closes.',
+          'It follows him when he walks and shimmers as it burns; its numbers are unchanged — eight seconds, 45 % less damage, sixteen second cooldown.',
+        ],
+      },
+      {
+        date: '2026-12-09',
+        title: 'The Lab cheats harder — endless blinks, flasks and casts',
+        notes: [
+          'Dev only: three more switches in the Lab’s PLAYER row, and the game is exactly as before with them off.',
+          'Inf. teleports: a blink spends no charge, so you can teleport as often as you like. Inf. flasks keeps the flask full.',
+          'Free casts: no spell and no boss art ever starts a cooldown.',
+          'Cast on broom: cast the spells and the arts while riding the broom, and the broom keeps flying instead of landing.',
+          'The cheats are remembered: a page reload comes up with the ones you left on still on, and turning them off in the panel is remembered too.',
+        ],
+      },
+      {
+        date: '2026-12-09',
+        title: "The wizard takes the bosses' arts — twelve techniques",
+        notes: [
+          'The wizard can now cast the two bosses’ own skills. Z switches the school in hand; 6 7 8 9 0 and - cast its six arts.',
+          'The Ash Disciple’s: Ash Crescent, Lotus Sweep, Piercing Ash, Heaven-Splitting Fall, Black Tide and Three Tolls — sword qi, spins, the perilous thrust, the slam, the charged cleave and the tolling rings.',
+          'The Starless Lord’s: Void Bolt, Void Pull, Push of the Void, Wheeling Blade, Starless Sky and Starless Night — the Void’s lightning, the pull, the shove, the thrown blade, the strikes from above and the great waves.',
+          'They cast like the spells, cool down on their own, and hurt a boss through its own body rules; the world breaks where they land.',
+          'The HUD’s second strip shows the school and its six slots, and the Lab can cast every one.',
+        ],
+      },
+      {
+        date: '2026-12-09',
+        title: 'The spells bite bosses — the blast and the bolt',
+        notes: [
+          'The Destructive Spell and the Attack Spell now hurt a boss too, including one you spawn in the Verdant Field from the Lab.',
+          'Each hit lands on the part it touches and counts toward posture like a sword blow, with the same flash; a duelist’s raised guard does not turn a spell.',
+          'A blast on the ground cannot reach a wyrm in flight: strike him once he is down.',
+        ],
+      },
+      {
         date: '2026-12-08',
         title: 'Any boss, on demand — the Lab spawns one in the Verdant Field',
         notes: [

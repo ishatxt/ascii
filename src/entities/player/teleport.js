@@ -146,8 +146,8 @@ export class Teleport {
     const why = this.invalidReason(x, z);
     if (why) return fail(why);
 
-    // pay only now that the destination is proven
-    this.charges--;
+    // pay only now that the destination is proven (the Lab's "inf teleports" spends nothing)
+    if (!this.player?.debug?.infiniteTeleports) this.charges--;
     this.uses++;
     const y = Number.isFinite(p.y) ? p.y : 0;
     const ox = p.x, oz = p.z;

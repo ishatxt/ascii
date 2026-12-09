@@ -38,6 +38,9 @@ const REFRESH = 1 / 12; // readout refresh period (real s)
 const ABILITY_POLL = 1.0; // re-read debug.abilities() while open (real s)
 const BADGE_POLL = 0.5; // closed-state badge check (real s)
 const STORE_KEY = 'avadra.lab.v1';
+// the player cheats the Lab remembers across a reload (prefs.cheats → player.debug): a page load is
+// the only way this build changes level, so the flags would otherwise reset every region
+const CHEATS = ['god', 'infiniteFlasks', 'infiniteTeleports', 'freeCasts', 'castWhileFlying'];
 const BAR_CELLS = 30;
 const BAR_SPAN = 0.9; // s before impact covered by the timing bar
 
@@ -82,6 +85,7 @@ export class Lab {
     this.ui = {};
     this.prefs = loadPrefs();
     if (!this.prefs.collapsed || typeof this.prefs.collapsed !== 'object') this.prefs.collapsed = {};
+    this._restoreCheats(); // a cheat left on is still on after the reload
     this.hitboxes = !!this.prefs.hitboxes;
     this.overlay = null; // HitboxOverlay, built on first use
     this.selected = null; // ability name used by Loop
@@ -470,9 +474,38 @@ export class Lab {
       return;
     }
     dbg[key] = !dbg[key];
+    this._saveCheats(); // it stays this way after a reload
     this._status(`${label} ${dbg[key] ? 'on' : 'off'}`, 'ok');
     this._refresh();
     this._syncBadge();
+  }
+
+  /**
+   * The player cheats kept in the Lab's storage (prefs.cheats): `_restoreCheats` puts them back on
+   * `player.debug` when the Lab is built (a reload), `_saveCheats` writes them after a toggle. Only
+   * the known flags are touched; a stored value that is not a boolean is ignored, and private mode /
+   * no storage simply forgets them.
+   */
+  _restoreCheats() {
+    const saved = this.prefs.cheats;
+    const dbg = this.game.player?.debug;
+    if (!dbg || !saved || typeof saved !== 'object') return 0;
+    let on = 0;
+    for (const k of CHEATS) {
+      if (typeof saved[k] !== 'boolean') continue;
+      dbg[k] = saved[k];
+      if (saved[k]) on++;
+    }
+    return on;
+  }
+
+  _saveCheats() {
+    const dbg = this.game.player?.debug;
+    if (!dbg) return;
+    const out = {};
+    for (const k of CHEATS) out[k] = !!dbg[k];
+    this.prefs.cheats = out;
+    this._savePrefs();
   }
 
   /**
@@ -953,6 +986,21 @@ export class Lab {
       });
       b.title = `${id}: ${d ? `${d.castTime.toFixed(2)} s cast, ${d.cooldown} s cooldown` : 'cast'}`;
     }
+    // the two bosses' arts (bossArts.js): Z switches the school, the six slots cast its six
+    el('div', 'lab-note', `boss arts — school: ${sp.school}`, body);
+    const arts = el('div', 'lab-grid c3', null, body);
+    button(arts, 'school', () => sp.cycleSchool?.()).title = 'switch the hotbar between the Ash Disciple\'s six and the Starless Lord\'s six (Z)';
+    for (let i = 0; i < 6; i++) {
+      const id = sp.artAt?.(i);
+      const d = id ? sp.def?.(id) : null;
+      if (!d) continue;
+      const b = button(arts, d.name, () => {
+        sp.artCd[id] = 0;
+        p.state = 'idle';
+        p._startCast?.(id);
+      });
+      b.title = `${id}: ${d.castTime.toFixed(2)} s cast, ${d.cooldown} s cooldown`;
+    }
     const row = el('div', 'lab-row', null, body);
     button(row, 'swap', () => p.switchWeapon?.()).title = 'the wand / staff swap (X)';
     button(row, 'targets', () => sp.spawnTargets?.()).title = 'spawn the field test targets (0–3)';
@@ -1034,6 +1082,12 @@ export class Lab {
     const grid = el('div', 'lab-grid', null, body);
     this.ui.godBtn = button(grid, 'God mode', () => this._togglePlayerFlag('god', 'god mode'));
     this.ui.flaskBtn = button(grid, 'Inf. flasks', () => this._togglePlayerFlag('infiniteFlasks', 'infinite flasks'));
+    this.ui.tpBtn = button(grid, 'Inf. teleports', () => this._togglePlayerFlag('infiniteTeleports', 'infinite teleports'));
+    this.ui.tpBtn.title = 'a teleport spends no charge: blink as often as you like (player.debug.infiniteTeleports)';
+    this.ui.castBtn = button(grid, 'Free casts', () => this._togglePlayerFlag('freeCasts', 'free casts'));
+    this.ui.castBtn.title = 'every spell and art is always ready: no cooldown is ever started (player.debug.freeCasts)';
+    this.ui.airCastBtn = button(grid, 'Cast on broom', () => this._togglePlayerFlag('castWhileFlying', 'cast on the broom'));
+    this.ui.airCastBtn.title = 'cast the spells and the arts while riding the broom, without landing (player.debug.castWhileFlying)';
     button(grid, 'Full heal', () => this._call(this.game.player, 'player', 'heal'));
     const row = el('div', 'lab-row', null, body);
     el('span', 'lab-lbl', 'tp', row);
@@ -1413,7 +1467,7 @@ export class Lab {
     setText(pv.crit, p && Number.isFinite(p.critTimer) ? (p.critTimer > 0 ? `OPEN ${p.critTimer.toFixed(2)}s` : '-') : 'n/a');
     setText(pv.blocking, typeof p?.blocking === 'boolean' ? (p.blocking ? 'YES' : 'no') : 'n/a');
     const pd = p?.debug;
-    setText(pv.cheats, pd ? [pd.god && 'god', pd.infiniteFlasks && 'inf flasks'].filter(Boolean).join(', ') || '-' : 'n/a');
+    setText(pv.cheats, pd ? [pd.god && 'god', pd.infiniteFlasks && 'inf flasks', pd.infiniteTeleports && 'inf tp', pd.freeCasts && 'free casts', pd.castWhileFlying && 'cast on broom'].filter(Boolean).join(', ') || '-' : 'n/a');
 
     // game
     setText(u.gv.state, show(g.state));
@@ -1423,8 +1477,14 @@ export class Lab {
     // controls that mirror live values
     setClass(u.godBtn, 'on', !!pd?.god);
     setClass(u.flaskBtn, 'on', !!pd?.infiniteFlasks);
+    setClass(u.tpBtn, 'on', !!pd?.infiniteTeleports);
+    setClass(u.castBtn, 'on', !!pd?.freeCasts);
+    setClass(u.airCastBtn, 'on', !!pd?.castWhileFlying);
     setClass(u.godBtn, 'na', !pd);
     setClass(u.flaskBtn, 'na', !pd);
+    setClass(u.tpBtn, 'na', !pd);
+    setClass(u.castBtn, 'na', !pd);
+    setClass(u.airCastBtn, 'na', !pd);
     setClass(u.aiBtn, 'on', ai === true);
     setClass(u.aiBtn, 'na', typeof ddbg?.setAI !== 'function');
     setText(u.aiBtn, ai === false ? 'AI off' : 'AI on');
@@ -1529,6 +1589,9 @@ export class Lab {
     const pd = g.player?.debug;
     if (pd?.god) flags.push('god');
     if (pd?.infiniteFlasks) flags.push('inf flasks');
+    if (pd?.infiniteTeleports) flags.push('inf tp');
+    if (pd?.freeCasts) flags.push('free casts');
+    if (pd?.castWhileFlying) flags.push('cast on broom');
     if (finite(pd?.attackSpeed, 1) !== 1) flags.push(`atk x${finite(pd.attackSpeed, 1).toFixed(2)}`);
     if (cutStyle() !== 'gash') flags.push(`cut ${cutStyle()}`);
     if (g.dragon && 'shudderK' in g.dragon && !(g.dragon.shudderK > 0)) flags.push('no shudder');

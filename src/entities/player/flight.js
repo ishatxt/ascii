@@ -3,7 +3,9 @@ import { clamp, damp, wrapAngle } from '../../core/math.js';
 
 // The wizard's broom flight (phase 1D). The broom is the one the Broom Summoning spell called
 // (`spells.js`): this module only rides it. It is player state 'fly' (player.js): flight writes the
-// hero's position, so no walking, attacking, blocking or casting happens on the broom.
+// hero's position, so no walking, attacking, blocking or casting happens on the broom. (The Lab's
+// `player.debug.castWhileFlying` is the one exception: the spells and arts are read in the air and
+// fire from the saddle, clocked by player._tickFlyCast — the ride itself is unchanged.)
 //
 //   idle → mount → takeoff → cruise → land → idle
 //

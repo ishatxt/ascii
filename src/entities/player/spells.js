@@ -5,14 +5,21 @@ import { createPropArtMaterial } from '../../render/materials.js';
 import { markCaster } from '../../render/pipeline.js';
 import { carve } from '../../world/forest.js';
 import { BLOW } from '../../world/breakTuning.js';
+import { ARTS, ART_SCHOOLS, SCHOOL_ORDER, artIn, fireArt, updateArts } from './bossArts.js';
 
 // The wizard's spells (phase 1C). Five spells, one shared cast pipeline:
 //
 //   1 ward      Protective Circle  a violet ring round the hero for 8 s: blows cost 45 % less
 //   2 destruct  Destructive Spell  a targeted blast at the aim point (22 m): fire, shards, a test target
+//                                   (and the boss's body in game.dragon, through its takeHit)
 //   3 bolt      Attack Spell       a violet bolt thrown along the aim, colliding with the test targets
+//                                   (and the boss's body: _bossAlong / _damageBoss)
 //   4 lumos     Lumos              toggles a light at the crystal and lights the grass round him
 //   5 broom     Broom Summoning    calls a broom: it flies in from the field and stops beside him
+//
+// And the two bosses' arts (bossArts.js): twelve techniques in two schools, six on the hotbar at a
+// time (Z switches school; 6 7 8 9 0 - cast). They share this pipeline: the same cast state, the same
+// cooldowns, the same damage paths — the field's targets and the boss's own takeHit.
 //
 // The cast itself lives in player.js (state 'cast', anim.js castPose): this module owns the data,
 // the cooldowns, the effects and the field's temporary test targets. Everything visible is drawn
@@ -41,6 +48,8 @@ export const SPELLS = Object.freeze({
   broom: { id: 'broom', name: 'Broom Summoning', castTime: 1.2, castAt: 0.6, cooldown: 18, moveScale: 0.45 },
 });
 export const SPELL_ORDER = Object.freeze(['ward', 'destruct', 'bolt', 'lumos', 'broom']);
+/** The six hotbar slots of a school (bossArts.js ART_SCHOOLS): 6 7 8 9 0 - on the keyboard. */
+export const ART_SLOTS = 6;
 
 // cosmetic noise from this module's own stream (the seeded sims replay the AI's Math.random)
 let seed = 0x7f4a1c33;
@@ -93,10 +102,14 @@ export class Spellbook {
     this.player = player;
     this.order = SPELL_ORDER;
     this.cd = Object.fromEntries(SPELL_ORDER.map((id) => [id, 0]));
+    // the bosses' arts (bossArts.js): the school on the hotbar, its cooldowns, and what is in the air
+    this.school = SCHOOL_ORDER[0];
+    this.artCd = Object.fromEntries(Object.keys(ARTS).map((id) => [id, 0]));
+    this.arts = [];
     this.pending = null;
     this.pendingT = -Infinity;
-    // the protective circle (player._takeHit reads this) and Lumos's light
-    this.ward = { t: 0, max: 1, reduce: 0 };
+    // the protective circle (player._takeHit reads this) and Lumos's light; spin: the dome's phase
+    this.ward = { t: 0, max: 1, reduce: 0, spin: 0 };
     this.lumos = { on: false, light: null };
     this.projectiles = [];
     this.targets = [];
@@ -118,9 +131,28 @@ export class Spellbook {
     this.game.events?.emit?.(name, data);
   }
 
-  /** The spell's data (spells.js SPELLS), or null. */
+  /** The spell's or art's data (SPELLS, then bossArts.js ARTS), or null. */
   def(id) {
-    return SPELLS[id] ?? null;
+    return SPELLS[id] ?? ARTS[id] ?? null;
+  }
+
+  /** The art on hotbar slot i of the school in hand (null past the sixth). */
+  artAt(i) {
+    return artIn(this.school, i);
+  }
+
+  /** The school's six art ids, in hotbar order. */
+  schoolArts() {
+    return ART_SCHOOLS[this.school]?.arts?.slice() ?? [];
+  }
+
+  /** Z: the other school on the hotbar (the ash jian / the Void). Returns the new school id. */
+  cycleSchool(dir = 1) {
+    const i = SCHOOL_ORDER.indexOf(this.school);
+    this.school = SCHOOL_ORDER[(i + dir + SCHOOL_ORDER.length) % SCHOOL_ORDER.length];
+    const s = ART_SCHOOLS[this.school];
+    this._emit('player:school', { school: this.school, name: s?.name ?? this.school });
+    return this.school;
   }
 
   /** The spell could not start (the HUD / audio may answer). */
@@ -143,14 +175,24 @@ export class Spellbook {
     return out;
   }
 
-  ready(id) {
-    return !!SPELLS[id] && this.cd[id] <= 0;
+  /** A spell's or an art's cooldown clock (s left). */
+  _cdOf(id) {
+    return SPELLS[id] ? this.cd[id] : this.artCd[id];
   }
 
-  /** Ask for a spell (input): the cast state starts on the next tick if it is ready. */
+  /** The Lab's "free casts" (player.debug.freeCasts): nothing ever starts a cooldown. */
+  _free() {
+    return !!this.player?.debug?.freeCasts;
+  }
+
+  ready(id) {
+    return !!this.def(id) && this._cdOf(id) <= 0;
+  }
+
+  /** Ask for a spell / art (input): the cast state starts on the next tick if it is ready. */
   request(id) {
-    if (!SPELLS[id]) return false;
-    if (this.cd[id] > 0) {
+    if (!this.def(id)) return false;
+    if (this._cdOf(id) > 0) {
       this._emit('player:spellFail', { spell: id, reason: 'cooldown' });
       return false;
     }
@@ -167,16 +209,22 @@ export class Spellbook {
 
   /** The cast's effect, at the pose's release (player._tickCast). */
   fire(id) {
-    const def = SPELLS[id];
+    const def = this.def(id);
     if (!def) return false;
-    if (this.cd[id] > 0) return false;
+    if (this._cdOf(id) > 0) return false;
+    // the bosses' arts (bossArts.js): their own cooldowns, their own effects
+    if (ARTS[id]) {
+      if (!this._free()) this.artCd[id] = def.cooldown;
+      this._emit('player:spell', { spell: id, name: def.name });
+      return fireArt(this, def);
+    }
     // one owned broom: the Broom Summoning never calls a second while the first exists (the one
     // ridden by flight.js), and never under a rider
     if (id === 'broom' && (this.broom || this.player.state === 'fly')) {
       this._emit('player:spellFail', { spell: id, reason: this.broom ? 'owned' : 'riding' });
       return false;
     }
-    this.cd[id] = def.cooldown;
+    if (!this._free()) this.cd[id] = def.cooldown;
     this._emit('player:spell', { spell: id, name: def.name });
     switch (id) {
       case 'ward': this._ward(); break;
@@ -198,6 +246,7 @@ export class Spellbook {
     this.ringT = 0;
     this._emit('player:ward', { on: true, duration: def.duration });
     this._ring(p.x, p.z, 1.15, 'void', 1.15, 34);
+    this._wardShell(p.x, p.z, true); // the dome from its first frame, not only its first 0.1 s tick
     this._light(p.x, 0.7, p.z, [0.55, 0.72, 1.3], 2.6, 8, 0.7);
     this._spark(p.x, 1.1, p.z, 10, [1.4, 1.7, 2.6]);
   }
@@ -403,7 +452,7 @@ export class Spellbook {
   /** A spell's contact with a boss's body, through its own takeHit (part multipliers, posture, hurt
    *  flash, dragon:hurt). Returns the damage dealt (0: his guard took it, or it was ignored). */
   _damageBoss(boss, h, amount, x, z, spell) {
-    const def = SPELLS[spell];
+    const def = this.def(spell);
     const dx = x - h.x, dz = z - h.z, l = Math.hypot(dx, dz);
     const ux = l > 1e-3 ? dx / l : Math.sin(this.player.yaw), uz = l > 1e-3 ? dz / l : Math.cos(this.player.yaw);
     const point = { x: h.x + ux * h.r, y: h.y, z: h.z + uz * h.r };
@@ -427,6 +476,7 @@ export class Spellbook {
     dt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     this.time += dt;
     for (const id of SPELL_ORDER) if (this.cd[id] > 0) this.cd[id] = Math.max(0, this.cd[id] - dt);
+    for (const id in this.artCd) if (this.artCd[id] > 0) this.artCd[id] = Math.max(0, this.artCd[id] - dt);
     if (this.pending && this.time - this.pendingT > 0.45) this.pending = null;
 
     // the protective circle: its timer, the ring that follows him, and the ring's fade
@@ -436,7 +486,7 @@ export class Spellbook {
       this.ringT -= dt;
       if (this.ringT <= 0 && this.player.alive !== false) {
         this.ringT = 0.1;
-        this._ring(p.x, p.z, 1.55, 'void', 0.42, 22);
+        this._wardShell(p.x, p.z);
       }
       if (this.ward.t <= 0) {
         this.ward.reduce = 0;
@@ -467,6 +517,7 @@ export class Spellbook {
     this._updateTargets(dt);
     this._updateProjectiles(dt);
     this._updateBroom(dt);
+    updateArts(this, dt);
   }
 
   _updateTargets(dt) {
@@ -588,6 +639,7 @@ export class Spellbook {
   clear() {
     for (const b of this.projectiles) this.game.fx?.fire?.spawn?.({ x: b.x, y: b.y, z: b.z, life: 0.3, size: 0.5, heat: 0.8, kind: 'void' });
     this.projectiles.length = 0;
+    this.arts.length = 0;
     this._clearBroom(true);
     this.lumos.on = false;
     this.lumos.light?.kill?.();
@@ -627,6 +679,45 @@ export class Spellbook {
     if (best) { x = best.x; z = best.z; }
     a.x = x; a.z = z;
     return a;
+  }
+
+  /**
+   * The Protective Circle as a body round him, not a line on the floor: a denser floor ring plus a
+   * dome of heat on the shell (1.55 m at the feet, narrowing to ~1.2 m at 2.45 m up, a faint crown
+   * where it closes), redrawn every 0.1 s so it follows him and shimmers. Every letter is fire-field
+   * 'void' heat (the house style: no new style, no mesh). `first` seeds the whole dome at the cast;
+   * afterwards a rotating band keeps it alive without emptying the field's budget.
+   */
+  _wardShell(x, z, first = false) {
+    const R = 1.55, H = 2.45;
+    // the floor: an outer and an inner ring, so the base reads solid from the game camera
+    this._ring(x, z, R, 'void', 0.6, first ? 34 : 24);
+    this._ring(x, z, R * 0.9, 'void', 0.4, first ? 24 : 16);
+    // the dome: an irrational phase step, so no column is drawn twice in a row and no seam shows
+    const spin = (this.ward.spin = (this.ward.spin + 0.3819660113) % 1);
+    const n = first ? 64 : 22;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * TAU + spin * TAU;
+      const u = (i * 0.6180339887 + spin) % 1; // 0 at the feet … 1 at the crown
+      const r = R - 0.35 * u * u; // the dome's inward curve
+      this.game.fx?.fire?.spawn?.({
+        x: x + Math.cos(a) * r, y: 0.1 + H * u, z: z + Math.sin(a) * r,
+        vx: Math.cos(a) * rr(-0.06, 0.14), vy: rr(0.2, 0.55), vz: Math.sin(a) * rr(-0.06, 0.14),
+        life: rr(0.3, 0.52), size: rr(0.26, 0.42), sizeEnd: rr(0.06, 0.16),
+        heat: rr(0.35, 0.85), heatEnd: 0.08, kind: 'void', drag: 2.4,
+      });
+    }
+    // the crown: a few letters where the dome closes, so its top edge is legible against the sky
+    const m = first ? 18 : 8;
+    for (let i = 0; i < m; i++) {
+      const a = ((i + 0.5) / m) * TAU + spin * TAU;
+      this.game.fx?.fire?.spawn?.({
+        x: x + Math.cos(a) * (R - 0.35), y: 0.1 + H + rr(-0.05, 0.08), z: z + Math.sin(a) * (R - 0.35),
+        vx: Math.cos(a) * 0.1, vy: rr(0.1, 0.3), vz: Math.sin(a) * 0.1,
+        life: rr(0.28, 0.45), size: rr(0.24, 0.36), sizeEnd: 0.06, heat: rr(0.45, 0.9), heatEnd: 0.1,
+        kind: 'void', drag: 2.6,
+      });
+    }
   }
 
   _ring(x, z, r, kind, heat, n) {
