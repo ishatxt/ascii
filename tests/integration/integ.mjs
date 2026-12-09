@@ -21,7 +21,7 @@ const THREE = await import(pathToFileURL(`${ROOT}/node_modules/three/build/three
 const { CONFIG } = await imp('src/core/config.js');
 const { Events } = await imp('src/core/events.js');
 const { CameraRig, fovFor } = await imp('src/core/cameraRig.js');
-const { clamp, damp } = await imp('src/core/math.js');
+const { clamp, damp, angleDiff } = await imp('src/core/math.js');
 const { createSharedUniforms } = await imp('src/render/shaderLib.js');
 const { LightPool } = await imp('src/render/lights.js');
 const { GlyphParticles } = await imp('src/render/particles.js');
@@ -36,6 +36,7 @@ const { Spellbook, SPELLS, SPELL_ORDER } = await imp('src/entities/player/spells
 const { ARTS } = await imp('src/entities/player/bossArts.js');
 const { Teleport, TELEPORT } = await imp('src/entities/player/teleport.js');
 const { FLIGHT } = await imp('src/entities/player/flight.js');
+const { HORSE } = await imp('src/entities/horse/horse.js');
 const { DIM: HERO_DIM, setHeroGlyphScale } = await imp('src/entities/player/model.js');
 const { Dragon } = await imp('src/entities/dragon/dragon.js');
 // AVADRA_WYRMFACE: every wyrm built in this run wears that head (?wyrmFace=, heads.js)
@@ -10254,6 +10255,176 @@ async function scenarioBroomFlight() {
   return G;
 }
 
+async function scenarioHorse() {
+  out('\n== scenario HORSE (one magical horse: spawn, mount, gait, dash, collision, bound, reset) ==');
+  const G = build({ level: { id: 'field' } });
+  const { game, input, counts } = G;
+  const p = game.player, h = p.horse;
+  game.state = 'explore';
+  // the real field has no dragon (FIELD_WORLD.bossTriggerZ = -1000, wakeRadius 0); the test build
+  // always spawns one, so turn its triggers off for this scenario and put them back at the end
+  const trig = { z: CONFIG.world.bossTriggerZ, r: CONFIG.world.wakeRadius };
+  CONFIG.world.bossTriggerZ = -1000;
+  CONFIG.world.wakeRadius = 0;
+  run(G, 0.3, { passive: true });
+  const states = new Set();
+  G.watch = (n, d) => { if (n === 'player:horse') states.add(d?.state); };
+
+  // one horse, at a clear meadow point, inside the walking bound
+  assert(h?.enabled && h.group.visible && h.group.parent === game.scene, 'the field has its one horse, drawn in the scene');
+  assert(game.scene.children.filter((c) => c.name === 'magicalHorse').length === 1, 'exactly one horse object is in the scene');
+  const home = { x: h.group.position.x, z: h.group.position.z };
+  assert(Number.isFinite(home.x + home.z), `the horse spawns at a finite point (${home.x.toFixed(1)}, ${home.z.toFixed(1)})`);
+  const bound = CONFIG.world.playerBound ?? HORSE.bound;
+  assert(Math.hypot(home.x, home.z) <= bound - HORSE.radius + 1e-6, 'the spawn is inside the walking bound');
+  for (const c of game.world.colliders.circles) {
+    assert(Math.hypot(home.x - c.x, home.z - c.z) >= c.r + HORSE.radius - 1e-6, `the spawn clears the ${c.tag} collider`);
+  }
+  // no horse on a boss level
+  const other = build({ level: { id: 'ash' } });
+  assert(!other.game.player.horse.enabled && other.game.player.horse.group.parent === null, 'no horse is built on a boss level');
+
+  // the contextual prompt beside it
+  p.position.set(home.x, 0, home.z + 1.4);
+  p.yaw = 0;
+  run(G, 0.25, { passive: true });
+  assert(h.canMount() && /Mount the starlit horse/.test(game.hud.promptText ?? ''), `beside it, the HUD offers the mount (${game.hud.promptText})`);
+
+  // mount: E in reach
+  input.tap('KeyE');
+  G.tick(DT);
+  assert(p.state === 'ride' && h.mode === 'mount', `E mounts it (state ${p.state}, mode ${h.mode})`);
+  run(G, HORSE.mountTime + 0.12, { passive: true });
+  assert(h.mode === 'ridden' && Math.abs(p.position.y - HORSE.saddleY) < 0.08, `he sits on the saddle (mode ${h.mode}, y ${p.position.y.toFixed(2)} m)`);
+  assert(p.anim.key === 'horseRide', `the animator seats him astride (pose ${p.anim.key})`);
+  assert(states.has('mounted') && states.has('ridden'), `the mount is announced (${[...states].join(', ')})`);
+
+  // no combat from the saddle: Space / Shift / LMB stay the horse's brake / gallop / nothing
+  input.tap('Space');
+  G.tick(DT);
+  assert(p.state === 'ride', 'Space is the brake, never a dodge, in the saddle');
+  input.tap('Mouse0');
+  G.tick(DT);
+  assert(p.state === 'ride' && !p.atk, 'LMB never swings from the saddle');
+
+  // W rides forward along the horse's heading (it faces south, toward the fire and the approach)
+  const z0 = p.position.z;
+  input.hold('KeyW');
+  run(G, 1.0, { passive: true });
+  const rode = Math.hypot(p.position.x - home.x, p.position.z - z0);
+  assert(rode > 2.4, `W rides forward (${rode.toFixed(2)} m in 1 s)`);
+  assert(p.position.z > z0, '... south, where the horse faces');
+  assert(h.gait === 'trot' || h.gait === 'gallop', `holding W eases into a trot (${h.gait}, ${h.speed.toFixed(2)} m/s)`);
+
+  // Shift: the gallop; let go: it coasts down
+  input.hold('ShiftLeft');
+  run(G, 0.8, { passive: true });
+  assert(h.gait === 'gallop' && Math.abs(h.speed) >= HORSE.gaitGallop, `Shift gallops (${h.speed.toFixed(2)} m/s)`);
+  input.release('ShiftLeft');
+  input.release('KeyW');
+  run(G, 0.4, { passive: true });
+  const coast = Math.abs(h.speed);
+  assert(coast < HORSE.trotSpeed, `letting go coasts down (${coast.toFixed(2)} m/s)`);
+
+  // Space brakes to a stop
+  input.hold('KeyW');
+  run(G, 0.5, { passive: true });
+  input.release('KeyW');
+  const before = Math.abs(h.speed);
+  input.hold('Space');
+  run(G, 0.6, { passive: true });
+  input.release('Space');
+  assert(Math.abs(h.speed) < before && Math.abs(h.speed) < 0.4, `Space brakes (${before.toFixed(2)} → ${Math.abs(h.speed).toFixed(2)} m/s)`);
+
+  // S backs up
+  input.hold('KeyS');
+  run(G, 0.5, { passive: true });
+  input.release('KeyS');
+  assert(h.speed < -0.6, `S backs up (${h.speed.toFixed(2)} m/s)`);
+  run(G, 1.0, { passive: true });
+
+  // A / D turn in place (D is the rider's right)
+  const yaw0 = h.yaw;
+  input.hold('KeyD');
+  run(G, 0.35, { passive: true });
+  input.release('KeyD');
+  assert(angleDiff(yaw0, h.yaw) < -0.2, `D turns the nose right (${yaw0.toFixed(2)} → ${h.yaw.toFixed(2)})`);
+  const yaw1 = h.yaw;
+  input.hold('KeyA');
+  run(G, 0.35, { passive: true });
+  input.release('KeyA');
+  assert(angleDiff(yaw1, h.yaw) > 0.2, `A turns the nose left (${yaw1.toFixed(2)} → ${h.yaw.toFixed(2)})`);
+
+  // Starlight Dash: a short burst, a trail, a cooldown; refused on foot and when cooling
+  h.group.position.set(0, 0, 6);
+  h.yaw = Math.PI;
+  run(G, DT, { passive: true }); // the rider follows the horse at once
+  const dz0 = p.position.z;
+  input.tap('KeyQ');
+  G.tick(DT);
+  assert(h.dashT > 0 && h.dashCd > 0 && states.has('dash'), `Q starts the Starlight Dash (${h.dashT.toFixed(2)} s, ${h.dashCd.toFixed(1)} s cooldown)`);
+  run(G, HORSE.dashTime + 0.05, { passive: true });
+  assert(Math.abs(p.position.z - dz0) > 3.5, `the dash covers ground (${Math.abs(p.position.z - dz0).toFixed(2)} m)`);
+  const cd = h.dashCd;
+  assert(h.starlightDash() === false, 'a dash while it cools down is refused');
+  run(G, Math.max(0, cd) + 0.05, { passive: true });
+  assert(h.dashCd === 0, 'the cooldown runs out');
+
+  // collision: a stone ahead stops the horse at its radius
+  const c = game.world.colliders.add(0, -18, 1.2, 'horseTest');
+  h.group.position.set(0, 0, -12);
+  h.yaw = Math.PI;
+  input.hold('KeyW');
+  run(G, 2.0, { passive: true });
+  input.release('KeyW');
+  const gap = Math.hypot(h.group.position.x - c.x, h.group.position.z - c.z);
+  assert(gap >= 1.2 + HORSE.radius - 0.06, `a stone stops the horse at its body (${gap.toFixed(2)} m from its centre)`);
+  assert(Math.abs(p.position.x - h.group.position.x) < 1e-6 && Math.abs(p.position.z - h.group.position.z) < 1e-6, 'the rider stays in the saddle on the horse');
+  game.world.colliders.remove(c);
+
+  // the walking bound holds the horse
+  const R = CONFIG.world.playerBound ?? HORSE.bound;
+  h.group.position.set(0, 0, 0);
+  h.yaw = Math.PI / 2; // due east
+  run(G, 0.6, { passive: true });
+  input.hold('KeyW');
+  run(G, 6.0, { passive: true });
+  input.release('KeyW');
+  assert(Math.hypot(h.group.position.x, h.group.position.z) <= R + 0.01, `the horse cannot leave the meadow (r ${Math.hypot(h.group.position.x, h.group.position.z).toFixed(1)} ≤ ${R})`);
+
+  // dismount: E, a clear spot beside it, back on his feet
+  h.group.position.set(0, 0, 4);
+  h.yaw = Math.PI;
+  run(G, 0.3, { passive: true });
+  assert(p.state === 'ride' && h.mode === 'ridden', `still riding before the dismount (state ${p.state}, mode ${h.mode})`);
+  input.tap('KeyE');
+  G.tick(DT);
+  assert(h.mode === 'dismount', `E steps down (mode ${h.mode})`);
+  run(G, HORSE.dismountTime + 0.15, { passive: true });
+  assert(p.state === 'idle' && h.mode === 'idle' && p.position.y === 0, `he lands on his feet (state ${p.state}, y ${p.position.y})`);
+  assert(Math.hypot(p.position.x - h.group.position.x, p.position.z - h.group.position.z) > 0.6, '... beside the horse, not inside it');
+  assert(states.has('dismounted'), 'the dismount is announced');
+
+  // a reset puts the horse back at its meadow point and the hero on his feet
+  p.position.set(h.group.position.x, 0, h.group.position.z + 1.2);
+  run(G, 0.15, { passive: true });
+  input.tap('KeyE');
+  G.tick(DT);
+  run(G, HORSE.mountTime + 0.1, { passive: true });
+  assert(p.state === 'ride', 'he can mount again');
+  h.reset();
+  assert(p.state === 'idle' && h.mode === 'idle', 'a reset takes him out of the saddle');
+  assert(Math.hypot(h.group.position.x - home.x, h.group.position.z - home.z) < 0.05, '... and returns the horse to its point');
+  assert(h.starlightDash() === false, 'no dash on foot');
+
+  const e0 = errors.length;
+  run(G, 0.3, { passive: true });
+  assert(errors.length === e0, 'the ride runs without errors');
+  CONFIG.world.bossTriggerZ = trig.z;
+  CONFIG.world.wakeRadius = trig.r;
+  return G;
+}
+
 async function scenarioTeleport() {
   out('\n== scenario TELEPORT (4 charges, 30 s each, validation, HUD, pause / stall / save) ==');
   const G = build({ level: { id: 'field' } });
@@ -10782,6 +10953,7 @@ const SCENARIOS = {
   looks: scenarioLooks,
   spells: scenarioSpells,
   broomflight: scenarioBroomFlight,
+  horse: scenarioHorse,
   teleport: scenarioTeleport,
   music: scenarioMusic,
   flight: scenarioFlight,

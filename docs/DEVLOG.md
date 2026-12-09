@@ -5,6 +5,63 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-09 — Session 74: the Magical Horse — a mount for the Verdant Field
+
+**Owner:** a nine-section spec for a magical horse in the meadow: find it on foot and mount with
+**E**, walk / trot / gallop, turn, brake, dismount, and a **Starlight Dash**; keep AVADRA's ASCII look
+and reuse the existing player / input / collision / render / animation systems, with no new
+dependencies, no per-frame allocation in the hot path, and no change to the bosses. Built in four
+stages; the stage table is in `IMPLEMENTATION_STATUS.md` §7E.
+
+**Stage 1 — foundation.** New `src/entities/horse/horse.js`: one `MagicalHorse` owned by the Player
+(`this.horse`, ticked from `player.update` before the input read so a mount starts on the frame's
+edge). Its spawn point is data (`FIELD.horse` → `FIELD_WORLD.horseSpawn` {14, 8}), and the module
+refuses to build on any level without it, so the three boss arenas are untouched. The spawn is nudged
+clear of the static colliders and the bonfire, then clamped inside the level's `playerBound`. It is
+built through `createSurfaceGlyphMaterial` with `FLAG.ART` and the wyrm's `wyrm` source (a midnight
+coat, a starlight mane / tail, cold emissive eyes), so every letter is the house style.
+
+**Stage 2 — mounting and movement.** Riding is a new player state `'ride'`, mirroring the broom's
+`'fly'`: `horse.js` writes the hero's position and yaw, `_integrate` early-returns, and the hero's own
+combat input is not read from the saddle. The horse runs `idle → mount (0.5 s) → ridden → dismount
+(0.38 s) → idle`; **E** mounts in reach and steps down, **W / S** ride forward / back, **A / D** turn,
+**Shift** gallops and **Space** brakes. Speed eases with exponential damping (a short W walks, holding
+it becomes a trot), and the body is one circle moved through `world.resolve` inside the walking bound.
+`anim.js` gains the seated `horseRide` pose (hips on the saddle, knees around the barrel, hands on the
+reins; it leans with speed and bank), and the gait puts hoofbeats on the existing `player:footstep`
+event. A hit, a death, a rest at the bonfire or a flow reset sets him down beside the horse
+(`horse.cancel`), and the bonfire prompt is no longer offered to a rider.
+
+**Stage 3 — Starlight Dash.** A new remappable `dash` action (**Q**, no pad default) starts a 0.4 s,
+20 m/s burst on a 4.5 s cooldown, mounted only and collision-checked like the walk. Its trail is heat
+in the fire field (`kind: 'steel'`) with a few additive starlight motes and a cold light; it is
+refused on foot and while cooling, with the cooldown on the HUD prompt.
+
+**Stage 4 — polish and tests.** The contextual prompt (`Mount the starlit horse` / `Dismount` +
+`Starlight Dash` with its cooldown), `player:horse` in the event catalogue with an audio consumer
+(mount / dismount blip, dash takeoff), the seeded-noise stream so the boss sims replay, and one
+`integ.mjs` scenario covering spawn (clear of colliders, inside the bound, one object, none on a boss
+level), prompt, mount, saddle height and pose, brake / no combat from the saddle, trot / gallop /
+coast / brake / reverse, both turns, dash range and cooldown, a stone stop, the bound, dismount, and
+reset.
+
+**Decisions.** The horse is a *player state*, not a second controller: the established broom pattern
+already solves the camera, flow and test harness, so `'ride'` reuses it rather than adding a parallel
+system. `Space` / `Shift` keep their actions and are read as brake / gallop only while `'ride'`, so
+nothing on foot changes. One horse per page and only on the field; a Lab boss spawned in the field is
+fought on foot (mounting is refused outside `explore` and an active ride steps down).
+
+**Verification.** `node tests/integration/integ.mjs . horse` (headless), `npm test`, `npm run build`,
+`node tests/glyphcheck.mjs .`, `node tests/changelogcheck.mjs .`. No Chrome is available in this
+container, so the horse has **not** been eyeballed on screen: its silhouette, scale and the saddle
+seam against the hero are the owner's first call, with `?level=field`.
+
+**Next.** A pad binding for dash / mount, a dedicated hoofbeat clip if the footstep is too light, and
+an owner's look pass on the coat / mane palette; a hitching post or stable is future content, not
+this pass.
+
+---
+
 ## 2026-12-09 — Session 73: the Lab's cheats — no teleport cost, no cooldown, no dismount
 
 **Owner:** "add unlimited teleports and unlimited flasks, and spell usage and use spells in the

@@ -19,6 +19,17 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-09',
+        title: 'A magical horse waits in the Verdant Field',
+        notes: [
+          'One magical horse stands in the meadow, east of the bonfire. Walk up and press E to mount; press E again to step down.',
+          'W and S ride forward and back, A and D turn, Shift gallops and Space brakes. A short press of W walks and holding it eases into a trot.',
+          'Q calls the Starlight Dash: a short forward burst with a cold trail of starlight, ready again after a few seconds, and only from the saddle.',
+          'The wizard sits the horse in a new riding pose and leans with the gait and into turns. A hit, a death, a rest or a reset puts him down beside it.',
+          'It is drawn in the dragon’s lettering and exists only in the field; the boss levels are untouched.',
+        ],
+      },
+      {
+        date: '2026-12-09',
         title: 'The Protective Circle stands up round you',
         notes: [
           'The wizard’s ward now reads as a shell around him: a double ring at his feet and a dome of violet heat rising to about two and a half metres, with a faint crown where it closes.',

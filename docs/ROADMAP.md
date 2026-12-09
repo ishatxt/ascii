@@ -681,6 +681,12 @@ Spec: `docs/specs/ash-disciple.md`.
       body, gait and bound, the hero out of the shot, the camera on him; ADR-128)
 - [x] A seated riding pose (1D: hips on the shaft, legs astride, hands on the handle; lean with
       speed / climb / dive / turns and a cruise float, the broom drawn under the hands; ADR-127)
+- [x] The Magical Horse (1E: one mount in the Verdant Field — approach and E mount, walk / trot /
+      gallop, turn, brake, E dismount, and the Q Starlight Dash with a cold trail; player state
+      `ride`, the existing collision and a seated pose; field only, the boss arenas untouched;
+      ADR-131)
+- [ ] Horse polish: the owner's on-screen look check, pad bindings for mount / dash, a dedicated
+      hoofbeat clip
 - [ ] Broom audio; pad bindings for mount / teleport
 
 ## Tech debt / ideas

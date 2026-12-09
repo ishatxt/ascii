@@ -2625,9 +2625,63 @@ function ridePose(p, A) {
   p[P.flask] = 0;
 }
 
+// ================================================================ HORSE RIDE (horse.js, player state 'ride')
+// The wizard astride the magical horse: hips on the saddle, knees spread around the barrel, feet
+// hung along its sides, both hands low ahead on the reins. The horse writes his position and yaw
+// (horse.js), so the pose only seats him: its gait bob already moves the root, and this reads the
+// horse's speed / bank for the lean into a gallop and a turn. No cloth fight here.
+const HORSE_SEAT = -0.75; // bodyY: the hips settle onto the saddle (horse.js HORSE.saddleY)
+function horseRidePose(p, A) {
+  guard(p, A);
+  const hr = A.player?.horse;
+  const t = A.time;
+  const gs = clamp(Math.abs(fin(hr?.speed)) / 11.2, 0, 1); // 0 at rest … 1 at a full gallop
+  const bank = clamp(fin(hr?.bank), -0.2, 0.2);
+  const bob = Math.sin(t * 2.2) * 0.005;
+  // seated on the saddle, leaning a little more forward as the horse gathers speed and into turns
+  p[P.bodyX] = 0;
+  p[P.bodyY] = HORSE_SEAT + bob;
+  p[P.bodyZ] = 0.02;
+  p[P.pitch] = 0.15 + 0.17 * gs;
+  p[P.roll] = bank * 0.7;
+  p[P.yaw] = 0;
+  p[P.pelvX] = 0;
+  p[P.pelvY] = 0.06;
+  p[P.pelvZ] = 0;
+  p[P.spX] = 0.15 + 0.06 * gs;
+  p[P.spY] = 0;
+  p[P.spZ] = 0;
+  p[P.hdX] = -0.16 - 0.05 * gs; // eyes up the meadow
+  p[P.hdY] = 0;
+  p[P.hdZ] = -bank * 0.3;
+  // both hands low ahead on the reins, elbows a little out
+  v3(p, P.rH, 0.13, -0.3, 0.27);
+  v3(p, P.rP, -0.65, -0.25, -0.55);
+  v3(p, P.lH, -0.13, -0.3, 0.27);
+  v3(p, P.lP, 0.65, -0.25, -0.55);
+  // the blade held low along his right, out of the horse's neck
+  v3(p, P.swD, -0.1, -0.2, 0.97);
+  v3(p, P.swF, 0.95, 0.15, 0.2);
+  p[P.twoHand] = 0;
+  p[P.offAt] = 0;
+  freeLimp(p, 1);
+  // legs around the barrel: knees out and forward, feet hung down along its sides, toes down / out
+  v3(p, P.rF, -0.5, -0.5, 0.14);
+  v3(p, P.lF, 0.5, -0.5, 0.14);
+  v3(p, P.rK, -1, 0.05, 0.45);
+  v3(p, P.lK, 1, 0.05, 0.45);
+  p[P.footFlat] = 0.1;
+  p[P.rFy] = -0.35;
+  p[P.lFy] = 0.35;
+  p[P.rFf] = 1;
+  p[P.lFf] = 1;
+  p[P.flask] = 0;
+}
+
 const POSES = {
   loco: locoGuard,
   ride: ridePose,
+  horseRide: horseRidePose,
   attack: attackPose,
   charge: chargePose,
   block: blockPose,

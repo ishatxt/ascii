@@ -22,6 +22,7 @@ export const FIELD = Object.freeze({
   arenaRadius: 62, // the minimap disc / arena bound
   bonfire: { x: 0, z: 18 },
   spawn: { x: 0.6, z: 20.4 },
+  horse: { x: 14, z: 8 }, // the magical horse waits in the open grass, east-north-east of the fire
   center: { x: 0, z: -10 }, // the empty middle; the title camera looks here (no boss)
   grassEdge: 62, // grass is full inside this radius ...
   grassOuter: 72, // ... and gone by this one
@@ -101,6 +102,7 @@ export const FIELD_WORLD = Object.freeze({
   playerBound: FIELD.bound,
   dragonBound: FIELD.bound,
   bonfire: { x: FIELD.bonfire.x, z: FIELD.bonfire.z },
+  horseSpawn: { x: FIELD.horse.x, z: FIELD.horse.z },
   playerSpawn: { x: FIELD.spawn.x, z: FIELD.spawn.z },
   dragonSleep: { x: FIELD.center.x, z: FIELD.center.z, yaw: 0 },
   bossTriggerZ: -1000, // no boss to wake

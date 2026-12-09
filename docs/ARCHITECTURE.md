@@ -560,7 +560,7 @@ guard, maxGuard: number                // the guard meter (combat/rules.js GUARD
                                        // refills by itself; at 0 on a blocked blow the guard is knocked open (state 'stagger'
                                        // for GUARD.openDur with the guard break's pose, `player:guardOpen`); read by the HUD
                                        // and the touch BLOCK tile
-state: string   // 'idle'|'run'|'sprint'|'roll'|'attack'|'charge'|'heavy'|'block'|'parry'|'ghostep'|'plunge'|'heal'|'stagger'|'guardBreak'|'knockdown'|'lock'|'mikiri'|'dead'
+state: string   // 'idle'|'run'|'sprint'|'roll'|'attack'|'charge'|'heavy'|'block'|'parry'|'ghostep'|'plunge'|'heal'|'stagger'|'guardBreak'|'knockdown'|'lock'|'mikiri'|'fly'|'ride'|'dead'
                 //  ('attack' = the light chain + the slam finisher + the heavy branches (combat.js HEAVY, ADR-115),
                 //   'heavy' = the released charge's cleave (and the execution's thrust),
                 //   'ghostep' = a perfect dodge without the plunge, 'plunge' = the head-stab, contract 2,
@@ -576,6 +576,8 @@ bladeFlare: number                     // 0..0.75: the steel's flare at a landed
                                        // drives part 17's fill / lines and the blade halo
 lockOn: boolean                        // toggled by Tab (the middle click is the guard since ADR-115); facing tracks dragon.lockPoint
 get alive(): boolean
+get mounted(): boolean                 // state 'ride': astride the Grass Field's Magical Horse (entities/horse/horse.js);
+                                       // flow offers no bonfire rest and no boss wake while it is true
 isInvulnerable(): boolean              // roll i-frames, the whole plunge, Ghostep / plunge-landing i-frames, get-up, the blade lock, dead
 // impact (ADR-063, ADR-079; TUNE.parryStop / parryPunch / perfectParry / hurtStop): a blade's parry
 // freezes the frame (inside a string 0.05 – 0.075 s, a heavy blow 0.095, a string's last blow or a
@@ -3183,7 +3185,9 @@ Player → hud/audio/fx/flow:
   `player:ward {on, duration}` (the Protective Circle rose / ran out), `player:lumos {on}` (the light at the wand tip
   toggled), `player:broom {state}` (called / arrived, and the ride: mounted / flying / landing / dismounted; a refused
   mount repeats it with state mountFail and a reason, a forced landing with state landed; the ONE summoned broom,
-  spells.js + player/flight.js), `player:teleport {x, z, charges}` (a blink landed: the aim point and the pool left),
+  spells.js + player/flight.js), `player:horse {state, reason?, speed?}` (the meadow's magical horse: mounted / ridden /
+  dismounting / dismounted / walk / trot / gallop / dash; a hit, a rest, a boss or a reset lands him beside it with
+  dismounted and a reason; horse.js), `player:teleport {x, z, charges}` (a blink landed: the aim point and the pool left),
   `player:teleportFail {reason, x, z, charges}` (no charge spent: empty, noTarget, tooClose, tooFar, outOfBounds or
   blocked), `player:teleportCharge {charges}` (one charge restored by the 30 s timer; player/teleport.js),
   `player:weapon {weapon}` (the wand / staff swap), `player:school {school, name}` (Z put the other boss's arts

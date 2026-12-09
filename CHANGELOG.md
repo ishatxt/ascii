@@ -4,7 +4,15 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Sixty-two pieces of work since 0.4.0:
+Sixty-three pieces of work since 0.4.0:
+- **A magical horse waits in the Verdant Field** (2026-12-09, ADR-131). *Added:* one magical horse in
+  the meadow, east of the bonfire — walk up and press **E** to mount, **W / S** to ride forward and
+  back, **A / D** to turn, **Shift** to gallop and **Space** to brake; a short press of W walks and
+  holding it eases into a trot, and **E** steps down. **Q** calls the **Starlight Dash**: a short
+  forward burst with a cold trail of starlight on a few seconds' cooldown, refused on foot. *Changed:*
+  the hero **sits** the horse in a new riding pose, leaning with the gait and into turns; a hit, a
+  death, a rest or a reset sets him down beside it. The horse is drawn in the dragon's ASCII look and
+  lives only in the field — the boss arenas are untouched.
 - **The Protective Circle stands up round you** (2026-12-09). *Changed:* the wizard's 8 s ward is a
   shell now, not a line on the floor: a denser double ring at his feet and a dome of violet heat on
   it, rising to ~2.5 m with a faint crown where it closes, redrawn ten times a second so it follows

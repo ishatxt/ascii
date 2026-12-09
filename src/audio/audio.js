@@ -719,6 +719,12 @@ export class AudioEngine {
     on('player:noFlask', () => this.play('noFlask'));
     on('player:lockOn', (d) => this.play('lockOn', d));
     on('player:footstep', (d) => this.play('footstep', d));
+    // the magical horse (entities/horse/horse.js): in / out of the saddle and the Starlight Dash;
+    // the gait's hoofbeats arrive as player:footstep above (sprint = gallop)
+    on('player:horse', (d) => {
+      if (d?.state === 'mounted' || d?.state === 'dismounted') this.play('blip', { x: d.x, z: d.z });
+      else if (d?.state === 'dash') this.play('takeoff', { x: d.x, z: d.z });
+    });
 
     // defence answers
     on('player:block', (d) => {

@@ -39,6 +39,8 @@ export const ACTIONS = [
   { id: 'school', label: 'spell school · ash / void', kb: ['KeyZ'], pad: null },
   // the broom and the teleport (phase 1D): mount / land, and the blink on its four charges
   { id: 'mount', label: 'broom · mount / land', kb: ['KeyV'], pad: null },
+  // the magical horse (the field's mount): Starlight Dash while riding (the horse module)
+  { id: 'dash', label: 'starlight dash (riding)', kb: ['KeyQ'], pad: null },
   { id: 'teleport', label: 'teleport', kb: ['KeyT'], pad: null },
   { id: 'interact', label: 'rest · fight again', kb: ['KeyE', 'KeyR'], pad: [3] },
   { id: 'help', label: 'help', kb: ['KeyH'], pad: [8] },

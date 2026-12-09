@@ -532,7 +532,7 @@ export class GameFlow {
     // transition may fire under him.
     const airborne = typeof p?.airborne === 'boolean' ? p.airborne : false;
     const bf = g.world?.bonfire;
-    const near = !airborne && !!bf && Math.hypot(pos.x - bf.x, pos.z - bf.z) < TUNE.restRadius;
+    const near = !airborne && !p?.mounted && !!bf && Math.hypot(pos.x - bf.x, pos.z - bf.z) < TUNE.restRadius;
     g.hud?.prompt?.(near ? '[@interact] Rest at bonfire' : null);
     if (near && this.restCooldown <= 0 && this._act('interact')) this._rest();
 
@@ -862,6 +862,7 @@ export class GameFlow {
     this._try(() => g.world?.clearPushers?.(1), 'world.clearPushers');
     this._try(() => g.spells?.clear?.(), 'spells.clear');
     this._try(() => g.player?.flight?.cancel?.('reset'), 'flight.cancel');
+    this._try(() => g.player?.horse?.reset?.(), 'horse.reset');
     this._try(() => g.teleport?.clear?.(), 'teleport.clear');
     this._try(() => {
       g.fx?.add?.clear?.();

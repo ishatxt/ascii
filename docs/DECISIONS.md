@@ -3913,3 +3913,47 @@ the Ash Disciple — controllable when F1 (the Lab) is pressed, and fast.
 ROADMAP item is open. The pilot is a dev tool, documented as one; it changes nothing unless someone
 presses F1. A future regular enemy should be judged on screen before it is wired in, and can reuse
 this pilot to walk its body around.
+
+---
+
+## ADR-131 — The Magical Horse is a player state, and the field's mount writes the hero's position (2026-12-09)
+
+**Context.** The owner asked for a magical horse in the Verdant Field: approach and mount it, ride it
+at a walk / trot / gallop, turn and brake, dismount, and a bounded Starlight Dash — all in the existing
+ASCII look, with no new dependency, no expensive physics and nothing changed in the boss fights. The
+game already has one mount: the summoned broom, which is player state `'fly'` (ADR-126) and whose
+`BroomFlight.tick` writes the hero's position while the walk / combat / collision paths stand down.
+
+**Decisions.**
+- **Reuse the mount shape: state `'ride'`.** `MagicalHorse.update` runs from `Player.update` before
+  the input read; in `'ride'` it writes `player.position` and `player.yaw`, `_integrate` returns
+  early, and the hero's own combat bindings are not read (so Space / Shift / LMB cannot fire a dodge,
+  a sprint or a swing from the saddle). The camera, flow and test harness keep working unchanged —
+  this is the reason not to build a second controller or a vehicle entity.
+- **The horse is owned by the player, built once per page.** It draws one `THREE.Group` in the scene,
+  is ticked from the player's own update, and is disarmed on any level without
+  `CONFIG.world.horseSpawn`: only `world/field.js` sets one, so the three boss arenas and their
+  encounters are untouched. The spawn is data ({14, 8}), pushed clear of the static circles and the
+  bonfire and clamped inside `playerBound`.
+- **One body, speed + heading, existing collision.** Walk / trot / gallop are one target speed with
+  exponential damping at any frame rate; a short W press is a walk and holding it a trot. A / D turn
+  with a rate that tightens at a walk and widens at a gallop. The horse is a single circle moved
+  through `world.colliders.resolve` inside the walking bound, so stones, trunks and the edge of the
+  meadow behave exactly as they do on foot.
+- **The controls are read only in the saddle.** Space (dodge) is the brake, Shift (sprint) the gallop,
+  and a new remappable `dash` action (Q, no pad default) the Starlight Dash. On foot every one of them
+  keeps its old meaning; no existing binding is taken away.
+- **The horse leaves on any interruption.** A hit, a death, a bonfire rest, a flow reset or a boss
+  encounter (the Lab can spawn one in the field) puts the hero down at a clear spot beside it and
+  returns state to `'idle'`. Mounts only start from `explore`, so a fight is never ridden through.
+- **House style, and no new look.** Every part is a surface-glyph creature built with
+  `createSurfaceGlyphMaterial` + `FLAG.ART` and the wyrm's `wyrm` source (a midnight coat, a starlight
+  mane / tail, emissive eyes); the dash trail and the dust are fire-field heat and glyph particles, and
+  the only new motion is `anim.js`'s seated `horseRide` pose. No mesh, sprite, font or pipeline is
+  added.
+
+**Consequences.** A second mount (or a boss-level horse) is a spawn point plus its own tuning, not a
+new system. The horse is cosmetic to combat: blows land on the hero, never on the animal, and the
+mount is not a way to skip a fight. The rider's saddle height (`HORSE.saddleY` 1.70) and the
+`horseRide` pose are a pair; changing one moves the other. Pad bindings for mount / dash and a
+dedicated hoofbeat sound remain open (ROADMAP).

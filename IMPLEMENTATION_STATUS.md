@@ -344,10 +344,72 @@ is touched: no new dependencies, no renderer / camera / level-loading changes.
 | climb / sink while riding | **Space** / **Shift** |
 | teleport | **T** |
 
-## 8. Verification (phases 1A – 1D)
+## 7E. Phase 1E — the Magical Horse (what changed)
+
+Goal: one magical horse in the Verdant Field — approach, mount and dismount, walk / trot / gallop,
+turn, brake, and a bounded Starlight Dash — reusing the existing systems and leaving the boss levels
+untouched. Built in four stages.
+
+- **`src/entities/horse/horse.js` (new)** — one `MagicalHorse` owned by the Player (`player.horse`),
+  ticked from `player.update` before the input read. Riding is a new player state `'ride'`, modelled
+  on the broom's `'fly'` (ADR-131): the horse writes the hero's position and yaw, `_integrate`
+  early-returns, and the hero's combat bindings are not read. The horse runs
+  `idle → mount (0.5 s) → ridden → dismount (0.38 s) → idle`.
+- **The field only** — the spawn point is data: `FIELD.horse` {14, 8} → `FIELD_WORLD.horseSpawn`. A
+  level with no spawn builds no horse, so the Cinder Wyrm, Ash Disciple and Starless Lord levels are
+  unchanged. The point is nudged clear of the static circles and the bonfire and clamped inside
+  `playerBound`.
+- **Movement** — **W / S** forward / back, **A / D** turn, **Shift** gallop, **Space** brake,
+  **E** mount / dismount. Speed is one target eased with exponential damping at any frame rate; a
+  short W press walks and holding it eases into a trot. The body is one circle moved through
+  `world.resolve` inside the walking bound, so stones / trunks stop it and it cannot leave the meadow.
+- **Starlight Dash** — new remappable `dash` action (**Q**) on a 4.5 s cooldown, mounted only: a 0.4 s
+  forward burst (20 m/s), collision-checked like the walk, with a cold trail of heat in the fire field,
+  additive starlight motes, a light and a small shake. Refused on foot or while cooling; the HUD prompt
+  shows the time left.
+- **Riding pose** — `anim.js` `horseRide`: hips on the saddle (`HORSE.saddleY` 1.70), knees spread
+  around the barrel, feet hung along the sides, both hands low on the reins. It reads the horse's
+  speed and bank, so he leans into the gallop and into turns.
+- **Interruptions** — a hit, a death, a bonfire rest, a flow reset or a boss encounter sets him down
+  at a clear spot beside the horse (`horse.cancel`); mounting is refused outside `explore`, so a Lab
+  boss spawned in the field is fought on foot. The flow no longer offers the bonfire rest to a rider.
+- **Art** — `createSurfaceGlyphMaterial` + `FLAG.ART` with the wyrm's `wyrm` source (midnight coat,
+  starlight mane / tail, cold emissive eyes); the dash and dust are fire-field heat and glyph
+  particles. No new renderer, glyph set or style.
+- **Events / docs** — `player:horse {state, reason?, speed?}` (mounted / ridden / dismounting /
+  dismounted / trot / gallop / dash) in the ARCHITECTURE catalogue, with an audio consumer (mount /
+  dismount blip, dash takeoff); the gait reuses `player:footstep` for hoofbeats. ADR-131, DEVLOG,
+  CHANGELOG / WHAT'S NEW, ROADMAP.
+
+### Stage status
+
+| Stage | Scope | Status |
+| --- | --- | --- |
+| 1. Foundation | module, spawn data, level gate, art build, player ownership | **Done** |
+| 2. Mounting / movement | `'ride'` state, mount / dismount, walk / trot / gallop, turn, brake, collision, pose, interruptions | **Done** |
+| 3. Starlight Dash | new action, burst, cooldown, trail / motes / light, collision-safe | **Done** |
+| 4. Polish / testing | prompts, events + audio, seeded noise, integration scenario, no hot-path allocation | **Done** |
+
+### Controls (phase 1E adds, in the saddle only)
+
+| Action | Keyboard / mouse |
+| --- | --- |
+| mount / dismount the horse | **E** |
+| forward / back | **W** / **S** |
+| turn left / right | **A** / **D** |
+| gallop | **Shift** |
+| brake | **Space** |
+| Starlight Dash | **Q** |
+
+## 8. Verification (phases 1A – 1E)
 
 _Filled from the actual runs of 2026-12-07 (phase 1D)._
 
+- `node tests/integration/integ.mjs . horse` — **ALL PASSED** (50 checks; phase 1E: spawn clear of the colliders
+  and inside the bound, one horse in the scene, none on a boss level, the mount prompt, E mounts,
+  saddle height + `horseRide`, Space / LMB do not fight from the saddle, W / Shift / coast / Space /
+  S, both turns, the dash's distance and cooldown, a stone stop, the walking bound, E dismounts beside
+  it, a reset returns the horse, no errors).
 - `node tests/integration/integ.mjs . broomflight` — **ALL PASSED** (16 checks: one broom, second call
   refused, V mounts, takeoff → cruise, W north in the camera's frame 10.86 m / 1 s, 30 fps vs 60 fps
   10.86 vs 10.97 m, climb / sink, obstacle push at 1.5 m vs fly-over at 9 m, airborne bound 75.5 m,
@@ -382,8 +444,8 @@ _Filled from the actual runs of 2026-12-07 (phase 1D)._
 3. ~~**Caster kit** (1C)~~: wand / staff, a cast state, five data-driven spells, the HUD strip.
 4. ~~**Broom flight and teleport** (1D)~~: riding the summoned broom across the world; four-charge
    teleport with validation, HUD pips and game-time regen (ADR-126).
-5. **A resource meter (mana) and a riding pose / broom audio**: the caster kit's missing feel; then
-   the Lab's flight and teleport rows could join the spells section.
+5. **A resource meter (mana), broom audio, pad bindings for the mounts**: the caster kit's missing feel;
+   then the Lab's flight and teleport rows could join the spells section.
 6. **Shared projectiles/hazards**: extract from `dragon/bullets|hazards|terrain` so player and enemies
    use one system.
 7. **One regular enemy** (1E): **deferred** — the first pass (a data-only Hollow Warden with an F3
@@ -410,4 +472,8 @@ _Filled from the actual runs of 2026-12-07 (phase 1D)._
   binding for mount or teleport (keyboard V / T are remappable).
 - The ground has no collider heights, so flight's obstacle rule is a flat 2.4 m clearance; a real
   height per collider would make low flight feel better.
+- The Magical Horse (7E) is headless-tested only: its silhouette, scale and the saddle seam against
+  the hero need the owner's on-screen check (`?level=field`). No pad binding for mount / dash yet; the
+  hoofbeats reuse `player:footstep` rather than a dedicated clip, and the horse has no stable,
+  hitching post or persistence.
 - Open-world bounds/colliders, streaming, mobs and progression remain out of scope for phase 1.
