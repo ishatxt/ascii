@@ -459,9 +459,9 @@ async function scenarioLevel() {
   {
     const U = G.game.U, pl = G.game.player, snap = () => ['uHeroPartInk', 'uHeroPartFill', 'uHeroPartRim'].map((k) => U[k].value[19].toArray().join());
     const s0 = snap();
-    pl.setLook('robe');
-    pl.setLook('shroud');
-    assert(snap().join('|') === s0.join('|') && U.uHeroPartInk.value[19].x > 1.5 && pl.look === 'shroud', "a hero outfit switch keeps the Lord's red part-19 line");
+    pl.setLook('king');
+    pl.setLook('hermit');
+    assert(snap().join('|') === s0.join('|') && U.uHeroPartInk.value[19].x > 1.5 && pl.look === 'hermit', "a hero outfit switch keeps the Lord's red part-19 line");
   }
   bad = 0;
   d.object3d.traverse((m) => { const pos = m.geometry?.attributes?.position; if (pos) for (const v of pos.array) if (!Number.isFinite(v)) bad++; });

@@ -43,6 +43,16 @@ phone; any asymmetry in her skirt for the stride. The knight / king / hermit are
 new names — no visual change to review. Quality presets need a strong-GPU check: MAX at 3x DPR with
 500k blades is a desktop setting.
 
+**Known-red suite (not from this work).** `npm test` is not green on the tree this work was committed
+to. Besides the two checks fixed here (the batch scenario's hardcoded three preset shadows, and
+`lord.mjs`'s `setLook('robe')` / `setLook('shroud')`), these fail on that tree alone: the HERO /
+HEROLIFE / HEROSTANCE / HEROARMS scenarios still assert the Shrouded default's coat strips, five
+cloak sheets, hood hair and skin count (stale since the wizard became the default, ADR-124); REMAP's
+"bind Q to dodge: Space is free" (Q is the horse's dash, ADR-131); the event-consumer check
+(`player:cast`, `player:weapon`, …); and WORLD's `destructibles.update` p99.9 / worst frame time
+(8.31 / 10.48 ms against 1.5 / 8, printed on a loaded 2-at-a-time run). None touches the outfits or
+the presets; they want their own pass.
+
 ---
 
 ## 2026-12-09 — Session 74: the Magical Horse — a mount for the Verdant Field

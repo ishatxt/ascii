@@ -8994,7 +8994,7 @@ async function scenarioBatch() {
     else delete globalThis.location;
     assert(offCfg.render.batch === false && onCfg.render.batch === true && CONFIG.render.batch === true, '?nobatch in the URL turns CONFIG.render.batch off');
   }
-  assert(CONFIG.quality.map((q) => q.shadow).join() === '1024,2048,2048', `quality presets carry a shadow map size (${CONFIG.quality.map((q) => `${q.name} ${q.shadow}`).join(', ')})`);
+  assert(CONFIG.quality.map((q) => q.shadow).join() === '1024,2048,2048,4096,8192', `quality presets carry a shadow map size (${CONFIG.quality.map((q) => `${q.name} ${q.shadow}`).join(', ')})`);
   return G;
 }
 
