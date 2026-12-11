@@ -4,6 +4,7 @@ import { MOON_ITEMS } from './moon.js';
 import { SWALLOW_ITEMS } from './swallow.js';
 import { WARDEN_ITEMS } from './warden.js';
 import { WIZARD_ITEMS } from './wizard.js';
+import { QUEEN_ITEMS } from './queen.js';
 import { BASE_ITEMS, BASE_LOADOUT } from './base.js';
 import { MOONBLADE_ITEMS, SWORD_PARAM } from './moonblade.js';
 
@@ -33,10 +34,11 @@ export function getItem(id) {
   return typeof id === 'string' && Object.hasOwn(GEAR, id) ? GEAR[id] : null;
 }
 
-// (the outfit options' items, moon / swallow / warden: gear/looks.js; the sword looks:
-// gear/moonblade.js. Both are kept for later use: the owner, 2026-11-14, keeps today's look and sword
-// as the default)
-for (const item of [...WANDERER_ITEMS, ...SHROUD_ITEMS, ...MOON_ITEMS, ...SWALLOW_ITEMS, ...WARDEN_ITEMS, ...WIZARD_ITEMS, ...BASE_ITEMS, ...MOONBLADE_ITEMS]) registerItem(item);
+// (the outfit options' items, moon / swallow / warden / queen: gear/looks.js owns the five looks; the
+// Swallow's art is still registered though it is no longer an option; the sword looks:
+// gear/moonblade.js. The sword options are kept for later use: the owner, 2026-11-14, keeps the
+// day-one sword as the default)
+for (const item of [...WANDERER_ITEMS, ...SHROUD_ITEMS, ...MOON_ITEMS, ...SWALLOW_ITEMS, ...WARDEN_ITEMS, ...WIZARD_ITEMS, ...QUEEN_ITEMS, ...BASE_ITEMS, ...MOONBLADE_ITEMS]) registerItem(item);
 
 /** ?sword= (the owner's pick of the sword looks, gear/moonblade.js): value → weapon item id. */
 export { SWORD_PARAM };

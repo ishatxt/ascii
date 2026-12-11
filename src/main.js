@@ -39,7 +39,7 @@ function qualityFromSearch(search) {
   }
   if (raw == null) return CONFIG.defaultQuality;
   const k = String(raw).trim().toLowerCase();
-  const i = ['low', 'medium', 'high'].indexOf(k);
+  const i = ['low', 'medium', 'high', 'ultra', 'max'].indexOf(k);
   if (i >= 0) return i;
   const n = Number(k);
   return Number.isInteger(n) && n >= 0 && n < CONFIG.quality.length ? n : CONFIG.defaultQuality;
@@ -52,8 +52,8 @@ async function boot() {
   // (`?stage=lab`: the same boss on the training room, the lab stage)
   const level = withStage(levelFromSearch(location.search), location.search);
   applyLevel(level);
-  // the hero's look (`?heroLook=shroud`; gear/looks.js): the wizard by default, the four older
-  // outfits one parameter away
+  // the hero's look (`?heroLook=knight`; gear/looks.js): the wizard by default, the knight, hermit,
+  // king and queen one parameter away
   const heroLook = heroLookFromSearch(location.search);
 
   const canvas = document.getElementById('game');

@@ -213,7 +213,7 @@ export const BREAK = Object.freeze({
  * glyphs a break throws, the flames of burning wood, how much wreckage lies at once, how many fires and
  * smouldering logs, and how many marks stay on the floor.
  */
-export const QUALITY = Object.freeze({ LOW: 0.5, MEDIUM: 0.75, HIGH: 1 });
+export const QUALITY = Object.freeze({ LOW: 0.5, MEDIUM: 0.75, HIGH: 1, ULTRA: 1, MAX: 1 });
 
 // (How a broken piece comes apart is the owner's pick of three filmed looks, 2026-11-15: "digits",
 // a shower of the characters it is drawn in. Chunks and shards were turned down: destructibles.js

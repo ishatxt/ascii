@@ -4,7 +4,19 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Sixty-three pieces of work since 0.4.0:
+Sixty-five pieces of work since 0.4.0:
+- **Five heroes to choose from: the wizard, knight, hermit, king and queen** (2026-12-11, ADR-132).
+  *Changed:* the outfit options are exactly five now — the **Wizard** (the hero as he is), the
+  **Knight** in dark lamellar plates with a moon-silver capelet, the **Hermit** in the wanderer's
+  hood and tattered cloak, the **King** in the long moonlit robe and crown, and the **Queen**, a new
+  woman in a violet gown with long hair and a gold circlet. *Removed:* the Swallow outfit and the
+  shaded-face twins of the older looks, so the Lab's OUTFIT row and `?heroLook=` list only these
+  five. All five can be worn in any level and keep their colours through a rebuild.
+- **Two more graphics settings: ULTRA and MAX** (2026-12-11). *Added:* **F2** now cycles five
+  quality presets (and `?quality=` accepts them): **ULTRA** (350,000 grass blades, 2.5x resolution,
+  4096 shadows) and **MAX** (500,000 blades, 3x resolution, 8192 shadows) above HIGH, for a strong
+  desktop. *Changed:* the resolution cap rises from 2x to 3x so the top presets are not clamped.
+  Phones still start on LOW.
 - **A magical horse waits in the Verdant Field** (2026-12-09, ADR-131). *Added:* one magical horse in
   the meadow, east of the bonfire — walk up and press **E** to mount, **W / S** to ride forward and
   back, **A / D** to turn, **Shift** to gallop and **Space** to brake; a short press of W walks and

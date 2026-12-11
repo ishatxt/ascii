@@ -5,6 +5,46 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-11 — Session 75: five outfits (wizard, knight, hermit, king, queen), and ULTRA / MAX quality
+
+**Goal.** The owner asked for the outfit picker to be exactly five looks — keep the wizard, add a
+knight, a hermit, a king and a new female player, the queen — and remove the rest. Same session, a
+second ask: two graphics presets above HIGH.
+
+**Outfits (ADR-132).** `HERO_LOOKS` (`gear/looks.js`) is now `wizard`, `knight`, `hermit`, `king`,
+`queen`; `DEFAULT_LOOK` stays `wizard`. The eight-entry registry is gone: the Shrouded wanderer is
+the **hermit** (its own loadout, no tint), the Moon Warden the **knight**, the Moonlit Robe the
+**king**, so three of the five reuse existing art untouched. The **queen** is new: `gear/queen.js`
+adds `queen.crown` (long hair, a five-point gold circlet, a brow gem) and `queen.skirt` (six wider,
+longer panels with a pale-gold hem) over the tinted hermit robe, sleeves and rowan wand, with a royal
+violet `QUEEN_TINT`; it is built from the shared `heroGeo.js` / `sheet.js` / `hands.js` helpers, no
+sculpted parts. The Swallow and the three `<id>-shade` twins are no longer options (the files stay as
+unused art). `?heroLook=`, `heroLookUrl`, the Lab's OUTFIT row (five buttons) and `player.setLook`
+all follow `LOOK_IDS` as before.
+
+**Quality.** `CONFIG.quality` gains **ULTRA** (350k grass, DPR 2.5, 4096 shadow) and **MAX**
+(500k, DPR 3, 8192); `?quality=`/the F2 cycle accept them, `world/breakTuning.js`'s `QUALITY` map
+matches, and `render.maxPixelRatio` rises 2 → 3 so the top presets are not clamped. Phones still
+default to LOW.
+
+**Tests.** The LOOKS scenario now walks `hermit` first (today's cloth reference), `knight`, `king`,
+`queen`, `wizard`; its per-look branches were renamed (`robe`→`king`, `warden`→`knight`,
+`shroud`→`hermit`), the registry assertion expects the five ids, and the Lab check clicks Queen and
+then checks the hermit's ink restore. One stale assertion was corrected: the wizard branch still
+expected the pointed hat, but `wizard.js` has been the hatless wilderness sage since ADR-124, so it
+now checks the mane, brow-cord, brow line and bead instead. `looks` is green: queen 91 meshes /
+18,604 tris / 19 materials, 0 frames with cloth through the body or the blade.
+
+**Docs.** ADR-132; `gear/README.md`, `dev/README.md`, `CHANGELOG.md` → Unreleased (two headlines,
+"Sixty-five pieces") and the WHAT'S NEW entries; ROADMAP M5 checked off.
+
+**Open.** The owner's look at the queen (hair, crown, gown flare) at the game camera and on the
+phone; any asymmetry in her skirt for the stride. The knight / king / hermit are existing art under
+new names — no visual change to review. Quality presets need a strong-GPU check: MAX at 3x DPR with
+500k blades is a desktop setting.
+
+---
+
 ## 2026-12-09 — Session 74: the Magical Horse — a mount for the Verdant Field
 
 **Owner:** a nine-section spec for a magical horse in the meadow: find it on foot and mount with

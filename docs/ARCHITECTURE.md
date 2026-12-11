@@ -101,7 +101,7 @@ ADR-120).
 | `world` | `resolve(pos, radius, bound, soft = false)` circle collision (`soft`: pass through the circles marked `soft`, the trunks and stumps of breakable wood: the wyrm's body, ADR-119); `setQuality(k)` (the destruction's phone budget 0.3 .. 1; `setGrassQuality` sets it from the preset, `QUALITY` in breakTuning.js); `setPusher(slot, x, y, z, r)` grass trample (slot 0 = player, 1–9 = dragon; y > 1.5 = airborne, ignored); `clearPushers(from, to)`; `gust(x, z, strength 0..2, radius)`; `scorch.burnCircle(x, z, r, burn 0..1, heat 0..1)`, `scorch.reset()`; `colliders.blocked(ax,az,bx,bz)`; `setGrassQuality(count)` (instanced grass blades drawn; main.js applies the quality preset); **destruction** (ADR-107, see Destruction): `impact(x, z, r, power, o)`, `ignite(x, z, r, k, grass = true)`, `restore()`, `destructibles`, `fire`, `scars` (the tests' world mocks lack them: every caller outside `src/world` guards with `?.`); `bonfire {x,z}`; `nest {x,z}`; `atmosphere.setBonfireLit(bool)`; `atmosphere.skyGlow(k 0..1)` (the sky over the clearing glows orange: warms the shared ambient and fog colours; call every frame while it should show, it eases in and out and lets go 0.2 s after the last call; Armageddon, ADR-053); Lab only: `debug.setVisible(bool)` hides / restores the environment (ground, grass, forest group = trees, stones, flagstones, nest bones, bonfire; atmosphere paused and in-flight particles in `fx.*` dropped; the exact previous `visible` flags come back; lights, scorch and colliders untouched), `debug.visible` |
 | `player`, `dragon`, `hud`, `audio`, `flow`, `lab`, `pilot` | the modules below. `dragon` is **the boss slot** (the wyrm in Cinderwood, the Ash Disciple in Ashfall; see Levels and the boss slot); `boss` is the same object. `pilot` is the Lab's keyboard control of a duelist (`src/dev/pilot.js`: built before the Lab, stepped after the boss; see Lab → PILOT); the Lab's **SPAWN BOSS** writes the slot directly from `src/dev/spawner.js` (see Lab → SPAWN BOSS) |
 | `level`, `levels`, `pickLevel(id)` | the level this page load built (`levels/index.js` definition), every level as `{ id, name }` (the title's stage picker, the Lab's LEVEL row), and a reload into another one (`?level=<id>`, other parameters kept). Tests may leave them out: flow falls back to Cinderwood's lines |
-| `heroLook`, `heroLooks`, `pickHeroLook(id)` | the hero's outfit option (kept for later use: the owner, 2026-11-14, keeps today's look as the default; `player/gear/looks.js`): the id main.js read from `?heroLook=` (the Player wears it), every option as `{ id, name }` (the Lab's OUTFIT row), and a live switch (`player.setLook(id)`, the URL updated in place; `pickLevel` keeps the parameter). Tests may leave them out: the Player wears the default look |
+| `heroLook`, `heroLooks`, `pickHeroLook(id)` | the hero's outfit option (five looks, ADR-132, `player/gear/looks.js`): the id main.js read from `?heroLook=` (the Player wears it), every option as `{ id, name }` (the Lab's OUTFIT row), and a live switch (`player.setLook(id)`, the URL updated in place; `pickLevel` keeps the parameter). Tests may leave them out: the Player wears the default look |
 | `state` | owned by flow: `'title' | 'explore' | 'bossIntro' | 'boss' | 'dead' | 'victory' | 'paused'` |
 | `time`, `realTime`, `dt`, `realDt`, `timeScale`, `fps` | clocks (`dt` / `realDt` / `fxDt`: of the running simulation step) |
 | `frameDt`, `simSteps` | the rendered frame's real time and the number of simulation steps it was cut into (Frame order) |
@@ -924,15 +924,17 @@ glowK? } }`), never the shared `U.*`. `player.setLoadout` puts the shared per-pa
 after the build, also when the build throws: a boss's own part ink (the Starless Lord's red part 19)
 survives a hero rebuild. **Outfit options** (the URL switch `?heroLook=`; the old head switch `?lordLook=` of ADR-084 is gone,
 and since ADR-122 that name switches the Starless Lord's body: STYLE.md "The look switches"):
-`player/gear/looks.js` `HERO_LOOKS` = id → `{ id, name, loadout, tint, of? }` (`wizard` "Wizard" =
-`WIZARD_LOADOUT` + `WIZARD_TINT` (`gear/wizard.js`), **the default and `DEFAULT_LOOK` since ADR-124**:
-a wide-brimmed pointed hat, a pale beard, a midnight robe with bell sleeves and a long pale-hemmed
-skirt, and **no weapon** — the animator still poses the sword joint, only the mesh is gone; `shroud`
-"Wanderer" = `DEFAULT_LOADOUT`, no tint, the look the game was built with and the reference the
-cost / cloth tests measure against; `robe` "Moonlit Robe", `swallow` "Swallow", `warden` "Moon
-Warden": `gear/moon.js`, `gear/swallow.js`, `gear/warden.js`; each of the three also as
-`<id>-shade`, "<look> (shaded)": the same loadout and tint with the head item's `shadowsFace` twin,
-`of` = the lit look's id, so the owner picks the face from renders), `LOOK_IDS`, `DEFAULT_LOOK`,
+`player/gear/looks.js` `HERO_LOOKS` = id → `{ id, name, loadout, tint }` — exactly the owner's five,
+and no shaded twins (ADR-132): `wizard` "Wizard" = `WIZARD_LOADOUT` + `WIZARD_TINT`
+(`gear/wizard.js`), **the default and `DEFAULT_LOOK` since ADR-124**: a hatless wilderness sage —
+wild silver mane and beard, a leather brow-cord, a weathered cross-wrap robe with bell sleeves and a
+long pale-hemmed skirt, and the rowan wand in hand; `knight` "Knight" = `WARDEN_LOADOUT` +
+`WARDEN_TINT` (the Moon Warden's lamellar plates, `gear/warden.js`); `hermit` "Hermit" =
+`DEFAULT_LOADOUT`, no tint (the Shrouded wanderer, the look the game was built with and the reference
+the cost / cloth tests measure against); `king` "King" = `MOON_LOADOUT` + `MOON_TINT` (the Moonlit
+Robe, `gear/moon.js`); `queen` "Queen" = `QUEEN_LOADOUT` + `QUEEN_TINT` (`gear/queen.js`, a new
+female look: long hair, a five-point gold circlet, a violet gown with a pale-gold hem, over the
+tinted hermit robe and wand). `LOOK_IDS`, `DEFAULT_LOOK`,
 `getLook(id)`, `heroLookFromSearch(search)`, `heroLookUrl(id, href)`. The Player wears
 `game.heroLook` (`player.look`; unknown or absent: the default) and tints its rig with the look's
 `tint`; `player.setLook(id)` wears another one live (its loadout with the equipped weapon kept, through

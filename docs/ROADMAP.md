@@ -270,7 +270,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [ ] Follow-ups:
   - [ ] The owner's look at it in play and on the phone
   - [ ] The idle actions re-posed from the hand on the belt, if they read wrong
-  - [ ] The other outfits (`?heroLook=`) looked at in both stances
+  - [ ] The other outfits (`?heroLook=`: Knight, Hermit, King, Queen) looked at in both stances
 
 ## M1.38 — The world breaks (2026-11-15, `world/destruction`, ADR-107; staged PRs by parallel sessions)
 - [x] Breakables in a rigid batch, ground fire that burns where it lands, cover, marks, the reset;
@@ -656,8 +656,12 @@ Spec: `docs/specs/ash-disciple.md`.
       flat collision, existing ASCII ground/grass/bonfire, night sky from the fog)
 - [x] Movement pass on the flat field (1B: the wizard walks facing his direction, sprints, dodges,
       turns smoothly; roll / death / grass checks green in LOOKS)
-- [x] The wizard's look (1B: hat, beard, robe, bell sleeves, six-panel skirt, `?heroLook=` keeps the
-      older outfits; ADR-124)
+- [x] The wizard's look (1B: a wilderness sage — hatless wild mane and beard, cross-wrap robe, bell
+      sleeves, `?heroLook=` keeps the outfits; ADR-124)
+- [x] The five hero outfits (1B: wizard, knight, hermit, king and the new queen; the Swallow and the
+      shaded-face twins removed, Lab OUTFIT row and `?heroLook=` list exactly five; ADR-132)
+- [x] ULTRA and MAX quality presets (F2 / `?quality=`: 350,000 and 500,000 grass blades, 2.5x and 3x
+      resolution, 4096 and 8192 shadows; the resolution cap raised to 3x)
 - [x] A caster kit (1C: a wand and a switchable staff, a `cast` state, five data-driven spells with
       cooldowns, effects and the HUD `SP` strip; ADR-124)
 - [x] Test targets on the field (1C: three wicker dummies owned by the spell system, hit by the

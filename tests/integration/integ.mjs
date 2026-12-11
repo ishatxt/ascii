@@ -7117,15 +7117,16 @@ async function scenarioHeroArms() {
 // through HEROLOOK's route (the rig finite; hems and cloth tips above the grass; the cloth out of the
 // body; the blade through the skirt and the sheets as rarely as today's; the free hand clear of the
 // cloth), each look's own shape, and the Lab's OUTFIT row / live switching with the shared-ink
-// restore. Today's look (`shroud`) runs the same route for comparison: its cloth numbers are printed,
-// not asserted (its cape sheets were never held out of the body, and the left-arm drape covers the
-// hand by design).
+// restore. Today's look (`hermit`, the old Shrouded set) runs the same route for comparison: its cloth
+// numbers are printed, not asserted (its cape sheets were never held out of the body, and the
+// left-arm drape covers the hand by design).
 async function scenarioLooks() {
   out('\n== scenario LOOKS (outfit options behind ?heroLook=: switch, registry, each look built and worn through the route, the Lab row) ==');
   const { HERO_LOOKS, LOOK_IDS, DEFAULT_LOOK, heroLookFromSearch, heroLookUrl } = await imp('src/entities/player/gear/looks.js');
   const { DEFAULT_LOADOUT, BASE_LOADOUT, SLOTS, resolveLoadout, getItem } = await imp('src/entities/player/gear/index.js');
   const { BODY, HERO_INK, sheetOffset, tintHero } = await imp('src/entities/player/model.js');
-  const { SWALLOW_TINT } = await imp('src/entities/player/gear/swallow.js');
+  const { WARDEN_TINT } = await imp('src/entities/player/gear/warden.js');
+  const { QUEEN_TINT } = await imp('src/entities/player/gear/queen.js');
   const D = HERO_DIM;
   const { ell, cap, shell, restSpine } = heroShapes(BODY, D);
   const PART_U = ['uHeroPartInk', 'uHeroPartFill', 'uHeroPartRim'];
@@ -7167,11 +7168,11 @@ async function scenarioLooks() {
   // (A) the URL switch
   {
     const f = heroLookFromSearch;
-    const u1 = new URL(heroLookUrl('robe', 'http://x/?level=ash&lab'));
+    const u1 = new URL(heroLookUrl('knight', 'http://x/?level=ash&lab'));
     const u2 = new URL(heroLookUrl('wizard', u1.toString()));
-    assert(f('?heroLook=robe') === 'robe' && f('?level=ash&heroLook=SWALLOW&lab') === 'swallow' && f('?herolook=warden') === 'warden' && f('?heroLook=Warden-Shade') === 'warden-shade'
+    assert(f('?heroLook=knight') === 'knight' && f('?level=ash&heroLook=QUEEN&lab') === 'queen' && f('?herolook=hermit') === 'hermit' && f('?heroLook=King') === 'king'
       && ['?heroLook=nope', '', undefined, '%%%'].every((s) => f(s) === DEFAULT_LOOK)
-      && u1.searchParams.get('heroLook') === 'robe' && u1.searchParams.get('level') === 'ash' && u1.searchParams.has('lab') && !u2.searchParams.has('heroLook') && u2.searchParams.get('level') === 'ash',
+      && u1.searchParams.get('heroLook') === 'knight' && u1.searchParams.get('level') === 'ash' && u1.searchParams.has('lab') && !u2.searchParams.has('heroLook') && u2.searchParams.get('level') === 'ash',
       `?heroLook= picks an outfit (case-insensitive; unknown or absent: ${DEFAULT_LOOK}); heroLookUrl sets / clears it and keeps the other params`);
   }
   // (B) the registry and its data: every loadout resolves, every tint names a cloth / metal part (never
@@ -7184,7 +7185,7 @@ async function scenarioLooks() {
       const L = HERO_LOOKS[id];
       if (L.id !== id) bad.push(`${id}: id`);
       try { resolveLoadout(L.loadout); } catch (e) { bad.push(`${id}: ${e.message}`); }
-      if (L.loadout.weapon !== DEFAULT_LOADOUT.weapon && L.loadout.weapon !== null) bad.push(`${id}: weapon ${L.loadout.weapon}`);
+      if (L.loadout.weapon !== null && getItem(L.loadout.weapon)?.slot !== 'weapon') bad.push(`${id}: weapon ${L.loadout.weapon}`);
       // a shaded-face twin: its lit look's loadout and colours, the head item's `shadowsFace` twin
       if (L.of) {
         const B = HERO_LOOKS[L.of], h = getItem(L.loadout.head), h0 = getItem(B?.loadout.head);
@@ -7200,7 +7201,7 @@ async function scenarioLooks() {
         for (const k of ['rim', 'sub', 'inkGlow', 'glowK']) if (t[k] != null && !Number.isFinite(t[k])) bad.push(`${id}: ${name}.${k}`);
       }
     }
-    assert(!bad.length && HERO_LOOKS.shroud.loadout === DEFAULT_LOADOUT && HERO_LOOKS.shroud.tint === null && LOOK_IDS.join() === 'wizard,shroud,robe,robe-shade,swallow,swallow-shade,warden,warden-shade' && DEFAULT_LOOK === 'wizard',
+    assert(!bad.length && HERO_LOOKS.hermit.loadout === DEFAULT_LOADOUT && HERO_LOOKS.hermit.tint === null && LOOK_IDS.join() === 'wizard,knight,hermit,king,queen' && DEFAULT_LOOK === 'wizard',
       `the outfit options: ${LOOK_IDS.map((id) => `${id} "${HERO_LOOKS[id].name}"`).join(', ')}; every loadout resolves and every tint is a cloth / metal part (${bad.join('; ') || 'ok'})`);
   }
 
@@ -7208,7 +7209,7 @@ async function scenarioLooks() {
   const rates = {}, headSlot = {};
   // the Shrouded wanderer first: it is the reference the cost / hand / mantle budgets were measured
   // on (the default look is the wizard now, and it has no mantle to measure against)
-  const ORDER = ['shroud', ...LOOK_IDS.filter((id) => id !== 'shroud')];
+  const ORDER = ['hermit', ...LOOK_IDS.filter((id) => id !== 'hermit')];
   for (const id of ORDER) {
     // "new" = a look other than the old default's loadout (the Shrouded wanderer, the reference the
     // cloth / cost budgets were measured on): every new look must meet them
@@ -7307,7 +7308,7 @@ async function scenarioLooks() {
       go(G, 1.2);
       return res;
     };
-    if (id === 'robe') {
+    if (id === 'king') {
       const lowF = Math.min(...fronts.map((C) => hemLow(p, C))), lowT = tails.map((C) => hemLow(p, C));
       const onSpine = r.streamers.filter((S) => rootOf(S) === r.spine), onArmL = r.streamers.filter((S) => rootOf(S) === r.arms.L.upper);
       out(`   robe: hems front ${lowF.toFixed(2)} m, back tails ${lowT.map((x) => x.toFixed(2)).join(' / ')} m`);
@@ -7348,7 +7349,7 @@ async function scenarioLooks() {
       out(`   swallow: the tails' idle swing ${x0.toFixed(3)} rad at their own idleFlare (${own.join(' / ')}), ${x1.toFixed(3)} rad at 0.6`);
       assert(tk.length === 2 && own.every((x) => Number.isFinite(x)) && Math.abs(x1 - x0) > 0.15,
         `swallow: the tails take their own idle flare (a panel idleFlare of 0.6 swings them ${(x1 - x0).toFixed(2)} rad from ${x0.toFixed(2)})`);
-    } else if (id === 'warden') {
+    } else if (id === 'knight') {
       const lows = r.coat.map((C) => hemLow(p, C));
       const rib = r.streamers.find((S) => rootOf(S) === r.head), man = r.streamers.find((S) => rootOf(S) === r.chest);
       ends(p, rib, a, b);
@@ -7386,19 +7387,21 @@ async function scenarioLooks() {
       assert(ds > 0.15, `warden sprinting: the ribbon streams ${ds.toFixed(2)} m behind its root (> 0.15)`);
     } else if (id === 'wizard') {
       const lows = r.coat.map((C) => hemLow(p, C));
-      let hatCoat = 0, hatBand = 0, hatBuckle = 0, beard = 0;
+      let mane = 0, cord = 0, brow = 0, bead = 0;
       r.head.traverse((o) => {
         if (!o.isMesh || o.userData.slot !== 'head') return;
-        if (o.material === M.coat) hatCoat++;
-        if (o.material === M.facing) hatBand++;
-        if (o.material === M.trim) hatBuckle++;
-        if (o.material === M.hem) beard++;
+        if (o.material === M.hem) mane++;
+        if (o.material === M.leather) cord++;
+        if (o.material === M.piping) brow++;
+        if (o.material === M.trim) bead++;
       });
-      out(`   wizard: hems ${lows.map((x) => x.toFixed(2)).join(' / ')} m; the hat ${hatCoat} crown/brim / ${hatBand} band / ${hatBuckle} buckle meshes, ${beard} beard meshes, ${r.slots.weapon.length} wand meshes`);
+      out(`   wizard: hems ${lows.map((x) => x.toFixed(2)).join(' / ')} m; the hermit head ${mane} mane / ${cord} brow-cord / ${brow} brow line / ${bead} bead meshes, ${r.slots.weapon.length} wand meshes`);
       assert(r.coat.length === 6 && strips === 0 && lows.every((x) => x >= 0.2 && x <= 0.5),
         `wizard: the long robe: 6 panels, no strips, every hem ${Math.min(...lows).toFixed(2)}-${Math.max(...lows).toFixed(2)} m (0.20-0.50)`);
-      assert(hatCoat >= 1 && hatBand >= 1 && hatBuckle >= 1 && beard >= 1 && r.slots.weapon.length >= 4 && !!r.gem && !r.slots.back.length && !r.slots.shoulders.length,
-        `wizard: a pointed hat (${hatCoat} crown/brim, ${hatBand} band, ${hatBuckle} buckle), a beard (${beard}), a wand (${r.slots.weapon.length} meshes, gem ${!!r.gem}) / no back / shoulders`);
+      // the wizard is the wilderness sage (wizard.js, ADR-124 phase 1B): wild silver mane and beard
+      // instead of a pointed hat, bound by a leather brow-cord with a brass bead
+      assert(mane >= 1 && cord >= 1 && brow >= 1 && bead >= 1 && r.slots.weapon.length >= 4 && !!r.gem && !r.slots.back.length && !r.slots.shoulders.length,
+        `wizard: a wild mane (${mane} hair, ${cord} brow-cord, ${brow} brow line, ${bead} bead), a wand (${r.slots.weapon.length} meshes, gem ${!!r.gem}) / no back / shoulders`);
     }
 
     p.debug.fightStance = null;
@@ -7484,7 +7487,7 @@ async function scenarioLooks() {
       if (fpen > pen) { pen = fpen; penAt = fAt; }
       if (fpen > 0.02) penFrames++;
       // the drawn blade into the Warden's plates (the torso shell + 2.2 cm, rows 1.2-1.462 m)
-      if (id === 'warden') {
+      if (id === 'knight') {
         for (let z = 0.2; z <= tip + 1e-6; z += 0.05) {
           q.set(0, 0, z).applyMatrix4(r.sword.matrixWorld).applyMatrix4(inv[0]);
           const h = q.y + restSpine;
@@ -7585,9 +7588,9 @@ async function scenarioLooks() {
     }
     if (shoulderCloth.length) {
       out(`   ${id}: the cloth over the sword shoulder in the right upper arm: ${(capeIdle * 100).toFixed(1)} cm standing, deepest ${(capeWorst * 100).toFixed(1)} cm (${capeAt}), ${capeDeep} of ${counted} frames > 2 cm`);
-      if (id === 'shroud') cape0 = { worst: capeWorst, deep: capeDeep };
+      if (id === 'hermit') cape0 = { worst: capeWorst, deep: capeDeep };
     }
-    if (id === 'warden') {
+    if (id === 'knight') {
       out(`   warden: the drawn blade ${(plate * 100).toFixed(1)} cm into the cuirass's plates at most (${plateAt || 'never'})`);
       assert(plate < 0.035, `warden: the drawn blade sinks at most ${(plate * 100).toFixed(1)} cm into the lamellar plates (< 3.5)`);
       // the capelet off the sword arm: clear of the hanging arm, and through the route no deeper and no
@@ -7600,7 +7603,7 @@ async function scenarioLooks() {
 
   // (L) the Lab's OUTFIT row and live switching; a rebuild keeps the look's colours; a bad look or a
   // bad loadout throws and changes nothing, the shared part ink included
-  const G = build({ heroLook: 'robe' });
+  const G = build({ heroLook: 'king' });
   {
     const { game } = G, p = game.player;
     game.heroLooks = LOOK_IDS.map((id) => ({ id, name: HERO_LOOKS[id].name }));
@@ -7609,18 +7612,18 @@ async function scenarioLooks() {
     G.tick(DT);
     const btns = game.lab.ui.lookBtns ?? [];
     const B = (id) => btns.find((x) => x.id === id);
-    const robeOn = !!B('robe')?.el.classList.contains('on');
-    B('swallow')?.el.dispatch('click');
+    const robeOn = !!B('king')?.el.classList.contains('on');
+    B('queen')?.el.dispatch('click');
     G.tick(DT);
-    assert(btns.length === LOOK_IDS.length && robeOn && p.look === 'swallow' && p.loadout.head === 'swallow.tail' && B('swallow').el.classList.contains('on') && !B('robe').el.classList.contains('on'),
-      `the Lab's OUTFIT row: ${btns.length} buttons; a click wears the Swallow (${p.look}, ${p.loadout.head}) and moves the highlight`);
+    assert(btns.length === LOOK_IDS.length && robeOn && p.look === 'queen' && p.loadout.head === 'queen.crown' && B('queen').el.classList.contains('on') && !B('king').el.classList.contains('on'),
+      `the Lab's OUTFIT row: ${btns.length} buttons; a click wears the Queen (${p.look}, ${p.loadout.head}) and moves the highlight`);
     const fillIs = (c) => ['r', 'g', 'b'].every((k, i) => Math.abs(p.rig.materials.coat.uniforms.uArtFill.value[k] - c[i]) < 1e-6);
     p.setLoadout(p.loadout);
-    const keeps = fillIs(SWALLOW_TINT.coat.fill);
-    p.setLook('shroud');
+    const keeps = fillIs(QUEEN_TINT.coat.fill);
+    p.setLook('hermit');
     const back = fillIs(HERO_INK.coat.fill) && SLOTS.every((sl) => p.loadout[sl] === (DEFAULT_LOADOUT[sl] ?? null));
     p.equip('weapon', null);
-    p.setLook('warden');
+    p.setLook('knight');
     const unarmed = p.loadout.weapon === null && p.loadout.chest === 'warden.cuirass';
     assert(keeps && back && unarmed, 'a rebuild keeps the look\'s colours; back to today\'s look and its colours; a look change keeps the equipped weapon (none)');
     // (a boss's own part ink on the page, as the Starless Lord's red part 19)
@@ -7630,7 +7633,7 @@ async function scenarioLooks() {
     try { p.setLook('nope'); } catch { t1 = true; }
     const same1 = p.look === look0 && JSON.stringify(p.loadout) === lo0 && snapU(game.U) === u0;
     try { p.setLoadout({ ...p.loadout, back: 'no.such' }); } catch { t2 = true; }
-    p.setLook('robe');
+    p.setLook('king');
     p.setLook(look0);
     const kept = snapU(game.U) === u0;
     assert(t1 && t2 && same1 && kept && p.look === look0, 'an unknown look or item throws and changes nothing (the look, the loadout, the shared part ink); a look change keeps a boss rig\'s own part ink');

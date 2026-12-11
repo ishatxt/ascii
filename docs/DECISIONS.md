@@ -3957,3 +3957,37 @@ new system. The horse is cosmetic to combat: blows land on the hero, never on th
 mount is not a way to skip a fight. The rider's saddle height (`HORSE.saddleY` 1.70) and the
 `horseRide` pose are a pair; changing one moves the other. Pad bindings for mount / dash and a
 dedicated hoofbeat sound remain open (ROADMAP).
+
+## ADR-132 — Five hero outfits: wizard, knight, hermit, king and queen (2026-12-11)
+
+**Context.** The outfit picker had grown to eight entries: the wizard (the default since ADR-124)
+plus the Shrouded wanderer and three older outfits (Moonlit Robe, Swallow, Moon Warden), each of the
+three also as a shaded-face twin. The owner asked for exactly five: keep the wizard and add a knight,
+a hermit, a king and a new female player, the queen — and remove everything else.
+
+**Decisions.**
+- **The registry is five entries, no twins.** `HERO_LOOKS` (gear/looks.js) is `wizard`, `knight`,
+  `hermit`, `king`, `queen`; `DEFAULT_LOOK` stays `wizard`. The `<id>-shade` entries and their `of`
+  field are gone, so `?heroLook=` and the Lab's OUTFIT row list only the five. Unknown ids still fall
+  back to the default, and `heroLookUrl` still removes the parameter for the default.
+- **Reuse the art that already exists.** Knight = the Moon Warden's kit and tint (`WARDEN_LOADOUT` /
+  `WARDEN_TINT`), hermit = the old default Shrouded wanderer's loadout with no tint (so it restores
+  the shared `HERO_INK`), king = the Moonlit Robe (`MOON_LOADOUT` / `MOON_TINT`). No item, geometry
+  or tint changed for these three; only the look ids and their names are new, and the underlying
+  files stay where the tests and READMEs point.
+- **The queen is new art, built from the shared helpers.** `gear/queen.js` adds `queen.crown` (long
+  hair through `buildHoodHair`, a five-point gold circlet and a brow gem) and `queen.skirt`
+  (`QUEEN_PANELS`: six wider, longer panels with a pale-gold hem, through `panelSkirt`), worn over the
+  tinted hermit robe, bell sleeves and rowan wand (`QUEEN_LOADOUT`), with `QUEEN_TINT` a royal violet.
+  It uses no sculpted parts, so `npm run hero-parts` is not involved, and it meets the new-look
+  budgets the LOOKS test applies (meshes, triangles, materials, draws, cloth freedom).
+- **Nothing else moves.** The Swallow file remains in the tree as unused art (like the other turned-
+  down options) but is no longer registered as a look; the shaded-head items similarly stay
+  unregistered. `main.js`'s `game.heroLooks` is derived from `LOOK_IDS`, so the Lab and the tests
+  pick up the five automatically.
+
+**Consequences.** Adding or removing an outfit is now one edit in `looks.js` plus its item file.
+A future pick by the owner collapses the list to one look and makes it `DEFAULT_LOADOUT` as before.
+The queen's long panels and hair are the first female silhouette, so her cloth numbers live in the
+same LOOKS route as the other four: any further asymmetry (a skirt cut for the stride) is tuned
+there, not in `anim.js`.

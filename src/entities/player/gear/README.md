@@ -24,13 +24,15 @@ buildHero(U, {});                                         // the plain undersuit
 | `moonblade.js` | the moon looks, for the owner's pick (2026-11-14): `moon.sheet` (the sheet's blade, built in code from a profile, `bladeGeometry(spec)`, on the longsword's swept guard with a silver rim round the pommel), `moon.ribbon` (the same with an unforked strip of the cloak's hem off the pommel: it echoes the Ash Disciple's tassel), `moon.crescent` (a silver crescent moon cradling the star gem in place of the swept quillons: it echoes the Starless Lord's crescents). `SWORD_LOOKS`, `SWORD_PARAM`, `MOONBLADE_ITEMS`. Each keeps the longsword's `dims` and its materials (part 17 flares). `?sword=today\|sheet\|ribbon\|crescent` (`swordFromUrl`, player.js) and the Lab's 'sword' row wear one. After the pick the winner becomes `wanderer.sword` (its build replaces `buildSword`) and the others, `SWORD_PARAM` and `swordFromUrl` go; a winner that is not today's also drops the `blade.*` parts from hero_parts.py / heroParts.js |
 | `hands.js` | `buildFreeHand(ctx)`: the free hand every `arms` item that draws hands calls (one hand for every outfit) |
 | `sheet.js` | `hangSheet(ctx, parent, d, mats)`: one cloth sheet or ribbon on the streamer springs, from data; `panelSkirt(ctx, PANELS, { seed })`: a skirt of coat panels on the pelvis |
-| `looks.js` | the outfit options: the **wizard** is the hero and `DEFAULT_LOOK` since ADR-124; the four looks the game was built with stay one `?heroLook=` away (the owner, 2026-11-14, keeps them as options). `HERO_LOOKS` (id → `{ id, name, loadout, tint, of? }`; each older look also as `<id>-shade`, its face in shadow, `of` = the lit look), `LOOK_IDS`, `DEFAULT_LOOK`, `getLook`, `heroLookFromSearch`, `heroLookUrl`. Read by `main.js` (`?heroLook=`) and `player.js`; nothing in `gear/` imports it |
-| `moon.js`, `swallow.js`, `warden.js` | the three older outfit options' items, loadouts (`MOON_LOADOUT`, ...) and colours (`MOON_TINT`, ...): the Moonlit Robe, the Swallow, the Moon Warden |
+| `looks.js` | the outfit options (the owner's five, 2026-12-11): **wizard** (`DEFAULT_LOOK`), **knight**, **hermit**, **king**, **queen**. `HERO_LOOKS` (id → `{ id, name, loadout, tint }`), `LOOK_IDS`, `DEFAULT_LOOK`, `getLook`, `heroLookFromSearch`, `heroLookUrl`. Read by `main.js` (`?heroLook=`) and `player.js`; nothing in `gear/` imports it |
+| `moon.js`, `warden.js` | the knight's and king's art: the Moon Warden (`WARDEN_LOADOUT` / `WARDEN_TINT`, the knight) and the Moonlit Robe (`MOON_LOADOUT` / `MOON_TINT`, the king). `swallow.js`'s set is no longer an option |
+| `queen.js` | the queen (2026-12-11): a crowned woman in a long violet gown — long hair and a five-point gold circlet (`queen.crown`), six wide panels with a pale-gold hem (`queen.skirt`, `QUEEN_PANELS`) over the (tinted) hermit robe and wand. `QUEEN_LOADOUT`, `QUEEN_TINT` |
+| `swallow.js` | the Swallow's items, loadout and colours — unused art since ADR-132 (registered, no longer an outfit option) |
 | `wizard.js` | the wizard (ADR-124): `wizard.hat` (wide-brimmed pointed hat, band and buckle, the beard and locks), `wizard.robe` (the robe's body, deep V collar, rope belt), `wizard.sleeves` (bell sleeves to the wrist, violet cuffs, the hands), `wizard.skirt` (`WIZARD_PANELS`: six long panels with a pale hem), `wizard.wand` / `wizard.staff` (the weapon slot: an ash rod with a violet shard, and a tall ironwood stave with a moonstone in silver claws — same `sword` joint and ground clamp as the longsword; swapped with X), `WIZARD_LOADOUT` (wand in hand, the Wanderer's boots), `WIZARD_TOOLS` and `WIZARD_TINT` |
 | `../heroGeo.js` | the geometry builders every item is made of |
 | `../heroDims.js` | `DIM`, `BODY`, `REST`, `HAIR_CLUSTERS` (the body's measurements) |
 
-### Outfit options (the wizard is the default since ADR-124; the older outfits stay as options)
+### Outfit options (the owner's five, 2026-12-11)
 
 An outfit option is a loadout plus its colours: a `tint` (`{ <HERO_INK name>: { fill?, ink?,
 emissive?, spec?, rim?, sub?, inkGlow?, glowK? } }`) that `tintHero(rig.materials, tint)` (`model.js`)
@@ -38,13 +40,13 @@ writes on ONE rig's material instances. A tint never names `skin`, `eye`, `blade
 or `flask`, and never touches the shared `U.*` (the per-part ink every rig on the page reads; the
 bosses build from `HERO_INK` too). To add one: a file here with its items (`<set>.<piece>` ids, built
 from `heroGeo.js`, `sheet.js` and `hands.js`), registered in `index.js`'s loop; a `HERO_LOOKS` entry
-in `looks.js`. A look whose bare head may read as a "gold face" at the game camera also gets a
-shaded twin: a second head item with `shadowsFace: true` (same `build`), a `<id>-shade` entry with
-`of: '<id>'`. `?heroLook=<id>` wears it, the Lab's OUTFIT row switches it live. The wizard
-(`wizard.js`, ADR-124) is `DEFAULT_LOOK`; the four older looks (the Shrouded wanderer and the three
-outfit options) stay behind `?heroLook=` as the reference the cost / cloth tests measure against.
-Once the owner picks one of a new set, `looks.js`, the switch and the losing options go and the pick
-becomes `DEFAULT_LOADOUT` (its tint applied beside it).
+in `looks.js`. `?heroLook=<id>` wears it, the Lab's OUTFIT row switches it live. The wizard
+(`wizard.js`, ADR-124) is `DEFAULT_LOOK`; the knight wears the Moon Warden's lamellar plates, the
+hermit the Shrouded wanderer's hood and cloak (the old default loadout, untinted), the king the
+Moonlit Robe, and the queen is the new female look (`queen.js`, ADR-132). The shaded-face twins and
+the Swallow are gone with the picker.
+Once the owner picks one, `looks.js` and the losing art go and the pick becomes `DEFAULT_LOADOUT`
+(its tint applied beside it).
 
 ## Slots
 

@@ -133,7 +133,7 @@ export const CONFIG = {
   },
 
   render: {
-    maxPixelRatio: 2,
+    maxPixelRatio: 3,
     shadowSize: 2048, // default moon shadow map size (texels); the quality presets set their own
     shadowExtent: 80, // half-size in meters of the moon's orthographic shadow frustum
     batch: !NO_BATCH, // rigid batching of the hero and the wyrm (false with ?nobatch)
@@ -158,6 +158,8 @@ export const CONFIG = {
     { name: 'LOW', grass: 90000, dpr: 1, shadow: 1024 },
     { name: 'MEDIUM', grass: 170000, dpr: 1.25, shadow: 2048 },
     { name: 'HIGH', grass: 260000, dpr: 2, shadow: 2048 },
+    { name: 'ULTRA', grass: 350000, dpr: 2.5, shadow: 4096 },
+    { name: 'MAX', grass: 500000, dpr: 3, shadow: 8192 },
   ],
   defaultQuality: 2,
   defaultQualityTouch: 0, // touch devices start on LOW (phones with DPR 3 + 260k blades crawl)

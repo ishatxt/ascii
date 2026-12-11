@@ -18,6 +18,24 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-11',
+        title: 'Five heroes to choose from: the wizard, knight, hermit, king and queen',
+        notes: [
+          'The outfit options are now five: the Wizard (the hero as he is), the Knight in dark plates and a pale capelet, the Hermit in a hood and tattered cloak, the King in a long moonlit robe and crown, and the Queen, a new woman in a violet gown with long hair and a gold circlet.',
+          'Switch them in the Lab’s OUTFIT row or with heroLook in the address, and the choice stays through a reload.',
+          'The Swallow outfit and the shaded-face twins are gone, so the list is only these five.',
+        ],
+      },
+      {
+        date: '2026-12-11',
+        title: 'Two more graphics settings: ULTRA and MAX',
+        notes: [
+          'F2 now cycles five quality presets: LOW, MEDIUM, HIGH, then the new ULTRA and MAX for a strong desktop.',
+          'ULTRA draws 350,000 grass blades at 2.5x resolution with 4096-pixel shadows; MAX draws 500,000 at 3x resolution with 8192-pixel shadows.',
+          'The resolution cap rises to 3x so the top two settings are not held back. Phones still start on LOW.',
+        ],
+      },
+      {
         date: '2026-12-09',
         title: 'A magical horse waits in the Verdant Field',
         notes: [
