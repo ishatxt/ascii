@@ -8,7 +8,7 @@ stamina — see [docs/COMBAT.md](docs/COMBAT.md).
 
 ## Play it
 
-**Online:** https://avadra.vercel.app
+**Online:** https://ishatxt.github.io/ascii
 
 **Offline:** open `dist/index.html` in Chrome or Edge (double-click; it's one self-contained file).
 
