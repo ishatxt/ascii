@@ -169,7 +169,7 @@ const SPELL_ACTIONS = [
 export class Player {
   constructor(game) {
     this.game = game;
-    this.name = 'Wanderer';
+    this.name = '𝗶';
     /** His drawn size (model metres → world; model.js PLAYER_SCALE, ADR-064): the lean and the
      *  animator's foot planner read it. */
     this.drawScale = PLAYER_SCALE;
