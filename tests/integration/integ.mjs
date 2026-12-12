@@ -7125,7 +7125,7 @@ async function scenarioLooks() {
   const { HERO_LOOKS, LOOK_IDS, DEFAULT_LOOK, heroLookFromSearch, heroLookUrl } = await imp('src/entities/player/gear/looks.js');
   const { DEFAULT_LOADOUT, BASE_LOADOUT, SLOTS, resolveLoadout, getItem } = await imp('src/entities/player/gear/index.js');
   const { BODY, HERO_INK, sheetOffset, tintHero } = await imp('src/entities/player/model.js');
-  const { WARDEN_TINT } = await imp('src/entities/player/gear/warden.js');
+  const { KNIGHT_TINT } = await imp('src/entities/player/gear/knight.js');
   const { QUEEN_TINT } = await imp('src/entities/player/gear/queen.js');
   const D = HERO_DIM;
   const { ell, cap, shell, restSpine } = heroShapes(BODY, D);
@@ -7381,7 +7381,7 @@ async function scenarioLooks() {
       out(`   warden: the cuirass ${(worstArm * 100).toFixed(1)} cm into an upper arm at most (idle; ${armAt || 'none'})`);
       assert(worstArm <= 0.012, `warden: the cuirass stays off the hanging arms (deepest ${(worstArm * 100).toFixed(1)} cm ≤ 1.2)`);
       assert(r.slots.shoulders.length > 0 && r.slots.shoulders.every((o) => o.parent === r.arms.L.upper) && !r.pauldron.children.some((o) => o.userData.slot === 'shoulders')
-        && r.arms.L.fore.children.some((o) => o.isMesh && o.userData.slot === 'arms' && o.material === M.spike) && headSkin > 0 && p.loadout.legs === 'warden.legs',
+        && r.arms.L.fore.children.some((o) => o.isMesh && o.userData.slot === 'arms' && o.material === M.spike) && headSkin > 0 && p.loadout.legs === 'knight.legs',
         'warden: the pauldron rides the free upper arm (none on the right shoulder joint), the splinted free forearm, a lit face, its own boots');
       const ds = sprint(() => sprintEnds(rib));
       assert(ds > 0.15, `warden sprinting: the ribbon streams ${ds.toFixed(2)} m behind its root (> 0.15)`);
@@ -7624,7 +7624,7 @@ async function scenarioLooks() {
     const back = fillIs(HERO_INK.coat.fill) && SLOTS.every((sl) => p.loadout[sl] === (DEFAULT_LOADOUT[sl] ?? null));
     p.equip('weapon', null);
     p.setLook('knight');
-    const unarmed = p.loadout.weapon === null && p.loadout.chest === 'warden.cuirass';
+    const unarmed = p.loadout.weapon === null && p.loadout.chest === 'knight.cuirass';
     assert(keeps && back && unarmed, 'a rebuild keeps the look\'s colours; back to today\'s look and its colours; a look change keeps the equipped weapon (none)');
     // (a boss's own part ink on the page, as the Starless Lord's red part 19)
     game.U.uHeroPartInk.value[19].set(1.7, 0.34, 0.24, 1.6);

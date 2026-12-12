@@ -39,7 +39,7 @@ export function hangSheet({ joint, mesh }, parent, d, mats) {
     put(s0, foldLines(tatterStrip(L0 + 0.01, w0, { tip: false, curl: 0.05, seed }), ribbonCrease(w0, cr)), mats.face);
     put(s1, foldLines(tatterStrip(L1, w1, { fork: !!d.fork, tip: true, curl: 0.12, seed: seed + 5 }), ribbonCrease(w1, cr + 1.3)), hf < 1 ? mats.hem : mats.face);
   } else {
-    // drawn folds fanning down the sheet (as on the cloak's sheets, shroud.js)
+    // drawn folds fanning down the sheet (as on the cloak's sheets, hermit.js)
     const nF = Math.max(1, Math.round(w2 / 0.11)) + 0.5, ph = seed * 0.37;
     const wAt = (dd) => (dd < L0 ? lerp(w0, w1, dd / L0) : lerp(w1, w2, Math.min(1, (dd - L0) / L1)));
     const pleat = (d0) => (x, y, z, u, gy) => {
