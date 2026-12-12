@@ -313,10 +313,10 @@ export const WIZARD_ITEMS = [
 /** The two tools the wizard carries (player.switchWeapon cycles them). */
 export const WIZARD_TOOLS = Object.freeze(['wizard.wand', 'wizard.staff']);
 
-/** The wizard's kit: Arcane Rune Wand in hand (Archmage Crystal Staff one swap away). */
+/** The wizard's kit: Archmage Crystal Staff in hand (Arcane Rune Wand one swap away). */
 export const WIZARD_LOADOUT = Object.freeze({
   head: 'wizard.hat', chest: 'wizard.robe', shoulders: null, arms: 'wizard.sleeves',
-  legs: 'wanderer.legs', waist: 'wizard.skirt', back: null, weapon: 'wizard.wand',
+  legs: 'wanderer.legs', waist: 'wizard.skirt', back: null, weapon: 'wizard.staff',
 });
 
 /** High-contrast Archmage palette tuned for crisp ASCII glyph definition: deep midnight-indigo

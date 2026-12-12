@@ -926,13 +926,14 @@ survives a hero rebuild. **Outfit options** (the URL switch `?heroLook=`; the ol
 and since ADR-122 that name switches the Starless Lord's body: STYLE.md "The look switches"):
 `player/gear/looks.js` `HERO_LOOKS` = id → `{ id, name, loadout, tint }` — exactly the owner's five,
 and no shaded twins (ADR-132): `wizard` "Wizard" = `WIZARD_LOADOUT` + `WIZARD_TINT`
-(`gear/wizard.js`), **the default and `DEFAULT_LOOK` since ADR-124**: a hatless wilderness sage —
-wild silver mane and beard, a leather brow-cord, a weathered cross-wrap robe with bell sleeves and a
-long pale-hemmed skirt, and the rowan wand in hand; `knight` "Knight" = `WARDEN_LOADOUT` +
-`WARDEN_TINT` (the Moon Warden's lamellar plates, `gear/warden.js`); `hermit` "Hermit" =
-`DEFAULT_LOADOUT`, no tint (the Shrouded wanderer, the look the game was built with and the reference
-the cost / cloth tests measure against); `king` "King" = `MOON_LOADOUT` + `MOON_TINT` (the Moonlit
-Robe, `gear/moon.js`); `queen` "Queen" = `QUEEN_LOADOUT` + `QUEEN_TINT` (`gear/queen.js`, a new
+(`gear/wizard.js`), **the default and `DEFAULT_LOOK` since ADR-124**: the Archmage — a pointed hat
+over a silver beard and locks, a high-collared midnight-indigo robe with a mantle, gilded bell
+sleeves and a sweeping star-robe skirt, the Archmage Crystal Staff in hand (the Arcane Rune Wand one
+X swap away); `knight` "Knight" = `KNIGHT_LOADOUT` + `KNIGHT_TINT` (the Sovereign Lunar Warden's
+lamellar plates, `gear/knight.js`); `hermit` "Hermit" = `DEFAULT_LOADOUT`, no tint (the old Shrouded
+wanderer, `gear/hermit.js`, the look the game was built with and the reference the cost / cloth
+tests measure against); `king` "King" = `KING_LOADOUT` + `KING_TINT` (the Moonlit Robe,
+`gear/king.js`); `queen` "Queen" = `QUEEN_LOADOUT` + `QUEEN_TINT` (`gear/queen.js`, a new
 female look: long hair, a five-point gold circlet, a violet gown with a pale-gold hem, over the
 tinted hermit robe and wand). `LOOK_IDS`, `DEFAULT_LOOK`,
 `getLook(id)`, `heroLookFromSearch(search)`, `heroLookUrl(id, href)`. The Player wears

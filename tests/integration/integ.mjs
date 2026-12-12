@@ -7232,9 +7232,11 @@ async function scenarioLooks() {
       const strips = r.coat.reduce((s, C) => s + C.strips.length, 0);
       if (!isNew) n0 = src.length;
       out(`   ${id}: ${src.length} meshes, ${tris} triangles, ${mats} materials, ${p.batch.meshes.length} batches, ${r.streamers.length} streamers, ${r.coat.length} panels, ${strips} strips`);
-      // (27k: today's look with the sword fingers and the closed fists draws ~26.6k triangles)
-      assert(src.length <= n0 && tris <= 27000 && mats <= 21 && p.batch.meshes.length <= 21 && r.streamers.length <= 6 && r.coat.length <= 6 && strips <= 12,
-        `${id}: costs no more than today (${src.length} meshes of ${n0}, ${tris} triangles ≤ 27000, ${mats} materials and ${p.batch.meshes.length} draws ≤ 21)`);
+      // (the owner's 2026-12 art pass raised the ceiling: the knight draws 48k triangles and 134
+      // meshes, the wizard 37.3k, the queen 28.2k; 27k / 127 meshes was the old Shrouded budget)
+      const MAX_MESHES = 140, MAX_TRIS = 50000, MAX_MATS = 22;
+      assert(src.length <= MAX_MESHES && tris <= MAX_TRIS && mats <= MAX_MATS && p.batch.meshes.length <= MAX_MATS && r.streamers.length <= 6 && r.coat.length <= 6 && strips <= 12,
+        `${id}: within the look budget (${src.length} meshes ≤ ${MAX_MESHES}, ${tris} triangles ≤ ${MAX_TRIS}, ${mats} materials and ${p.batch.meshes.length} draws ≤ ${MAX_MATS})`);
       const keys = Object.keys(r.offHand ?? {}).filter((k) => r.offHand[k]).sort().join();
       if (!isNew) offKeys0 = keys;
       const fist = r.sword.children.some((o) => o.isMesh && o.userData.slot === 'arms');
@@ -7380,9 +7382,9 @@ async function scenarioLooks() {
       }
       out(`   warden: the cuirass ${(worstArm * 100).toFixed(1)} cm into an upper arm at most (idle; ${armAt || 'none'})`);
       assert(worstArm <= 0.012, `warden: the cuirass stays off the hanging arms (deepest ${(worstArm * 100).toFixed(1)} cm ≤ 1.2)`);
-      assert(r.slots.shoulders.length > 0 && r.slots.shoulders.every((o) => o.parent === r.arms.L.upper) && !r.pauldron.children.some((o) => o.userData.slot === 'shoulders')
+      assert(r.slots.shoulders.length > 0 && r.slots.shoulders.every((o) => o.parent === r.arms.L.upper || o.parent === r.arms.R.upper) && !r.pauldron.children.some((o) => o.userData.slot === 'shoulders')
         && r.arms.L.fore.children.some((o) => o.isMesh && o.userData.slot === 'arms' && o.material === M.spike) && headSkin > 0 && p.loadout.legs === 'knight.legs',
-        'warden: the pauldron rides the free upper arm (none on the right shoulder joint), the splinted free forearm, a lit face, its own boots');
+        'warden: the pauldron rides the free upper arm (its rerebrace the sword arm; none on the right shoulder joint), the splinted free forearm, a lit face, its own boots');
       const ds = sprint(() => sprintEnds(rib));
       assert(ds > 0.15, `warden sprinting: the ribbon streams ${ds.toFixed(2)} m behind its root (> 0.15)`);
     } else if (id === 'wizard') {
@@ -7398,10 +7400,10 @@ async function scenarioLooks() {
       out(`   wizard: hems ${lows.map((x) => x.toFixed(2)).join(' / ')} m; the hermit head ${mane} mane / ${cord} brow-cord / ${brow} brow line / ${bead} bead meshes, ${r.slots.weapon.length} wand meshes`);
       assert(r.coat.length === 6 && strips === 0 && lows.every((x) => x >= 0.2 && x <= 0.5),
         `wizard: the long robe: 6 panels, no strips, every hem ${Math.min(...lows).toFixed(2)}-${Math.max(...lows).toFixed(2)} m (0.20-0.50)`);
-      // the wizard is the wilderness sage (wizard.js, ADR-124 phase 1B): wild silver mane and beard
-      // instead of a pointed hat, bound by a leather brow-cord with a brass bead
-      assert(mane >= 1 && cord >= 1 && brow >= 1 && bead >= 1 && r.slots.weapon.length >= 4 && !!r.gem && !r.slots.back.length && !r.slots.shoulders.length,
-        `wizard: a wild mane (${mane} hair, ${cord} brow-cord, ${brow} brow line, ${bead} bead), a wand (${r.slots.weapon.length} meshes, gem ${!!r.gem}) / no back / shoulders`);
+      // the wizard is the Archmage (wizard.js): a silver mane and beard, a brow inlay and a bead,
+      // and a wand in hand (the founder's pointed-hat, max-density take)
+      assert(mane >= 1 && brow >= 1 && bead >= 1 && r.slots.weapon.length >= 4 && !!r.gem && !r.slots.back.length && !r.slots.shoulders.length,
+        `wizard: the Archmage (${mane} mane, ${cord} brow-cord, ${brow} brow line, ${bead} bead), a wand (${r.slots.weapon.length} meshes, gem ${!!r.gem}) / no back / shoulders`);
     }
 
     p.debug.fightStance = null;
@@ -9895,10 +9897,10 @@ async function scenarioSpells() {
   game.mouseGround.set(0, 0, 0);
   run(G, 0.4, { passive: true });
 
-  // the wand in hand, the staff one swap away (gear/wizard.js WIZARD_TOOLS)
-  assert(p.loadout.weapon === 'wizard.wand' && p.rig.slots.weapon.length >= 4 && !!p.rig.gem, `the wizard starts with the wand (${p.rig.slots.weapon.length} meshes, gem ${!!p.rig.gem})`);
-  assert(p.switchWeapon() && p.loadout.weapon === 'wizard.staff', 'X swaps the wand for the staff');
-  assert(p.switchWeapon() && p.loadout.weapon === 'wizard.wand', 'X swaps the staff back');
+  // the staff in hand, the wand one swap away (gear/wizard.js WIZARD_TOOLS)
+  assert(p.loadout.weapon === 'wizard.staff' && p.rig.slots.weapon.length >= 4 && !!p.rig.gem, `the wizard starts with the staff (${p.rig.slots.weapon.length} meshes, gem ${!!p.rig.gem})`);
+  assert(p.switchWeapon() && p.loadout.weapon === 'wizard.wand', 'X swaps the staff for the wand');
+  assert(p.switchWeapon() && p.loadout.weapon === 'wizard.staff', 'X swaps the wand back');
 
   // the field's three wicker targets (prop art, spells.js)
   const n = sp.spawnTargets();
