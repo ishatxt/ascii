@@ -5,17 +5,9 @@ import { createSurfaceGlyphMaterial, FLAG } from '../../render/materials.js';
 import { markCaster } from '../../render/pipeline.js';
 import { ellipsoidGeometry, limbGeometry, hornGeometry } from '../../render/glyphGeometry.js';
 
-// The Celestial War-Steed (ultra-dense ASCII upgrade of MagicalHorse). Drop-in compatible with
-// world/field.js (`horseSpawn`), player.js / anim.js (`horseRide`), and all movement, collision,
-// mounting, dismounting, and Starlight Dash mechanics.
-//
-// Visual overhaul:
-//   - Deep obsidian-ebony coat with sculpted muscular anatomy (pectorals, shoulders, ribcage, haunches)
-//   - Burnished celestial-gold barding (chanfron head-plate, crinet neck-bands, peytral chest-plate
-//     with sunburst medallion, crupper rump armor, gilded knee-guards, and shod hooves)
-//   - Royal crimson-velvet caparison, imperial saddle with high pommel/cantle, reins & stirrups
-//   - Blazing molten-gold / solar-ember layered mane, wind-swept forelock, feathered fetlocks,
-//     3-stage articulated streaming tail, and piercing solar-amber eyes & brow star
+// Realistic White Horse (clean equine anatomy + spring-damper mane & tail physics).
+// Drop-in compatible with world/field.js (`horseSpawn`), player.js / anim.js (`horseRide`),
+// and all movement, collision, mounting, dismounting, and Starlight Dash mechanics.
 
 export const HORSE = Object.freeze({
   mountRange: 3.4, // m: he must stand this close to the horse to mount it
@@ -50,26 +42,35 @@ let seed = 0x2f6e1b91;
 const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 const rr = (a, b) => a + (b - a) * rnd();
 
-// High-contrast Obsidian, Burnished Gold, Royal Crimson & Solar-Ember palette tuned for dense ASCII
-// glyph separation across every muscle plane, armor edge, and flowing hair strand.
-const LIT = { key: [-0.5, 0.92, 1.0], envSat: 0.36 };
-const COAT = { ...LIT, light: [1.05, 0.78, 0.42, 0.02], strokes: 'axis', strokeEdge: 0.48, ink: [0.055, 0.052, 0.072] };
-const MANE = { ...LIT, light: [1.1, 0.95, 1.35, 0.06], strokes: 'axis', strokeEdge: 0.34, ink: [0.96, 0.68, 0.24], glow: [0, 0.68] };
-const TACK = { ...LIT, light: [1.0, 0.84, 0.95, 0.02], strokes: 'axis', strokeEdge: 0.4, ink: [0.42, 0.075, 0.11] };
-const GOLD = { ...LIT, light: [1.15, 0.96, 1.25, 0.04], strokes: 'axis', strokeEdge: 0.52, ink: [0.88, 0.7, 0.26] };
-const STEEL = { ...LIT, light: [1.05, 0.88, 1.1, 0.03], strokes: 'axis', strokeEdge: 0.46, ink: [0.34, 0.36, 0.42] };
-const EYE = { ...LIT, light: [0.4, 0.2, 0.2, 0.12], strokes: 'none', ink: [2.2, 1.45, 0.45], glow: [0, 1] };
+// Natural White Horse palette tuned for crisp ASCII shading:
+// luminous pearl-white coat with clean shadow falloff, silky snow-white mane & tail,
+// rich dark espresso leather tack, subtle brushed iron hardware, dark hooves, and natural dark eyes.
+const LIT = { key: [-0.5, 0.92, 1.0], envSat: 0.22 };
+const COAT = { ...LIT, light: [1.08, 0.72, 0.34, 0.03], strokes: 'axis', strokeEdge: 0.44, ink: [0.86, 0.88, 0.91] };
+const MANE = { ...LIT, light: [1.12, 0.84, 0.48, 0.04], strokes: 'axis', strokeEdge: 0.32, ink: [0.97, 0.98, 1.0] };
+const TACK = { ...LIT, light: [1.0, 0.76, 0.45, 0.02], strokes: 'axis', strokeEdge: 0.4, ink: [0.16, 0.105, 0.075] };
+const GOLD = { ...LIT, light: [1.1, 0.86, 0.68, 0.03], strokes: 'axis', strokeEdge: 0.46, ink: [0.58, 0.6, 0.64] };
+const STEEL = { ...LIT, light: [0.95, 0.72, 0.42, 0.02], strokes: 'axis', strokeEdge: 0.44, ink: [0.15, 0.15, 0.17] };
+const EYE = { ...LIT, light: [0.6, 0.4, 0.3, 0.02], strokes: 'none', ink: [0.06, 0.055, 0.07] };
 
-const HIP_Y = 1.16; // the leg pivot (inside the body)
+const HIP_Y = 1.15; // the leg pivot (inside the body)
 const UPPER_LEG = 0.54;
-const LOWER_LEG = 0.55;
-const HOOF = 0.085;
-const NECK_BASE = -0.84; // the neck's local +Z points up / forward
-const HEAD_BASE = 0.62; // ... and the head levels out again
-const TAIL_BASE = 2.18; // the tail's local +Z points back / down
+const LOWER_LEG = 0.54;
+const HOOF = 0.075;
+const NECK_BASE = -0.82; // local +Z points up / forward
+const HEAD_BASE = 0.66; // head levels out naturally forward-down
+const TAIL_BASE = 1.92; // local +Z points down / back (Math.PI/2 = straight down, Math.PI = straight back)
 
-// High-resolution geometry helpers for crisp ASCII silhouette and smooth normal gradients
+// High-resolution geometry helper for smooth ASCII normal gradients
 const ell = (rx, ry, rz, w = 22, h = 16) => ellipsoidGeometry(rx, ry, rz, { widthSegs: w, heightSegs: h });
+
+// Second-order spring-damper step for organic hair/tail motion
+function springStep(state, target, stiffness, damping, dt) {
+  const acc = (target - state.x) * stiffness - state.v * damping;
+  state.v += acc * dt;
+  state.x += state.v * dt;
+  return state.x;
+}
 
 export class MagicalHorse {
   constructor(game, player) {
@@ -104,10 +105,27 @@ export class MagicalHorse {
 
     this._mats = null;
     this._legs = [];
+    this._maneLocks = [];
+    this._forelock = null;
     this.neck = null;
     this.head = null;
     this.tail = null;
     this._tailTip = null;
+    this._tailWisps = [];
+
+    // Secondary physics state for mane, tail, and turning inertia
+    this._prevYaw = this.yaw;
+    this._yawRate = 0;
+    this._prevBob = 0;
+    this._bobVel = 0;
+    this._tailPhys = {
+      pitch: { x: TAIL_BASE, v: 0 },
+      sway: { x: 0, v: 0 },
+      midPitch: { x: -0.22, v: 0 },
+      midSway: { x: 0, v: 0 },
+      tipPitch: { x: -0.18, v: 0 },
+      tipSway: { x: 0, v: 0 },
+    };
 
     this._build();
     if (!this.enabled) {
@@ -157,7 +175,6 @@ export class MagicalHorse {
         if (clear(x, z)) return { x, z };
       }
     }
-    // hemmed in (or no colliders in a test): the preferred point, pushed clear / inside the bound
     const out = { x: base.x, z: base.z };
     g.world?.resolve?.(out, HORSE.radius, bound);
     if (!Number.isFinite(out.x + out.z)) { out.x = 0; out.z = 0; }
@@ -168,20 +185,12 @@ export class MagicalHorse {
     const U = this.game.U;
     if (!U) return;
     const coat = createSurfaceGlyphMaterial(U, { ...COAT, wyrm: COAT, flag: FLAG.ART, glowMask: 1, seed: 1.7 });
-    const mane = createSurfaceGlyphMaterial(U, {
-      ...MANE, wyrm: MANE, flag: FLAG.ART, glowMask: 0.45, inkGlow: 0.4,
-      emissive: [1.35, 0.78, 0.2], seed: 4.3,
-    });
+    const mane = createSurfaceGlyphMaterial(U, { ...MANE, wyrm: MANE, flag: FLAG.ART, glowMask: 1, seed: 4.3 });
     const tack = createSurfaceGlyphMaterial(U, { ...TACK, wyrm: TACK, flag: FLAG.ART, glowMask: 1, seed: 7.1 });
-    const gold = createSurfaceGlyphMaterial(U, {
-      ...GOLD, wyrm: GOLD, flag: FLAG.ART, glowMask: 0.6, inkGlow: 0.14,
-      emissive: [0.65, 0.48, 0.12], seed: 11.3,
-    });
+    const gold = createSurfaceGlyphMaterial(U, { ...GOLD, wyrm: GOLD, flag: FLAG.ART, glowMask: 1, seed: 11.3 });
     const steel = createSurfaceGlyphMaterial(U, { ...STEEL, wyrm: STEEL, flag: FLAG.ART, glowMask: 1, seed: 14.7 });
-    const eye = createSurfaceGlyphMaterial(U, {
-      ...EYE, wyrm: EYE, flag: FLAG.ART, glowMask: 1, inkGlow: 2.2,
-      emissive: [1.9, 1.15, 0.25], seed: 9.9,
-    });
+    const eye = createSurfaceGlyphMaterial(U, { ...EYE, wyrm: EYE, flag: FLAG.ART, glowMask: 1, seed: 9.9 });
+
     this.coatMat = coat;
     this.maneMat = mane;
     this.tackMat = tack;
@@ -198,232 +207,213 @@ export class MagicalHorse {
     const home = this._safeSpawn(pref);
     this.enabled = true;
     this._home.set(home.x, 0, home.z);
-    this.yaw = 0; // facing south, toward the bonfire and the hero's approach
+    this.yaw = 0;
+    this._prevYaw = 0;
     this.group.add(this.bodyGroup);
 
-    // ---- body: high-density sculpted equine anatomy (barrel, deep pectorals, shoulders, withers, haunches)
+    // ---- body: sleek, athletic natural equine musculature (barrel, chest, withers, sloped croup, tucked flank)
     const body = mergeGeometries([
-      ell(0.45, 0.51, 1.08, 28, 20).translate(0, 1.34, 0.02),            // core barrel ribcage
-      ell(0.39, 0.44, 0.5, 24, 16).translate(0, 1.34, 0.78),             // deep warhorse chest
-      ell(0.24, 0.34, 0.34, 20, 14).translate(0.18, 1.24, 0.94),         // right pectoral muscle
-      ell(0.24, 0.34, 0.34, 20, 14).translate(-0.18, 1.24, 0.94),        // left pectoral muscle
-      ell(0.22, 0.36, 0.38, 20, 14).translate(0.28, 1.44, 0.62),         // right sculpted shoulder blade
-      ell(0.22, 0.36, 0.38, 20, 14).translate(-0.28, 1.44, 0.62),        // left sculpted shoulder blade
-      ell(0.3, 0.24, 0.44, 22, 14).translate(0, 1.75, 0.54),             // high muscular withers
-      ell(0.42, 0.47, 0.52, 24, 16).translate(0, 1.37, -0.76),           // powerful croup / rump
-      ell(0.25, 0.38, 0.42, 20, 14).translate(0.24, 1.36, -0.78),        // right haunch muscle
-      ell(0.25, 0.38, 0.42, 20, 14).translate(-0.24, 1.36, -0.78),       // left haunch muscle
-      ell(0.34, 0.26, 0.72, 20, 14).translate(0, 1.02, 0.08),            // tucked lower belly & girth
+      ell(0.39, 0.45, 1.02, 28, 20).translate(0, 1.34, 0.02),            // lean barrel ribcage
+      ell(0.34, 0.41, 0.48, 24, 16).translate(0, 1.34, 0.72),            // natural chest
+      ell(0.20, 0.31, 0.30, 18, 12).translate(0.15, 1.24, 0.87),         // right pectoral
+      ell(0.20, 0.31, 0.30, 18, 12).translate(-0.15, 1.24, 0.87),        // left pectoral
+      ell(0.18, 0.34, 0.36, 18, 12).translate(0.23, 1.44, 0.56),         // right shoulder slope
+      ell(0.18, 0.34, 0.36, 18, 12).translate(-0.23, 1.44, 0.56),        // left shoulder slope
+      ell(0.24, 0.22, 0.42, 20, 14).translate(0, 1.72, 0.50),            // defined withers
+      ell(0.37, 0.43, 0.50, 24, 16).translate(0, 1.38, -0.74),           // rounded athletic croup
+      ell(0.22, 0.36, 0.40, 18, 12).translate(0.20, 1.34, -0.75),        // right hindquarter
+      ell(0.22, 0.36, 0.40, 18, 12).translate(-0.20, 1.34, -0.75),       // left hindquarter
+      ell(0.29, 0.22, 0.66, 18, 12).translate(0, 1.03, 0.06),            // clean tucked belly
     ]);
     this.bodyGroup.add(new THREE.Mesh(body, coat));
 
-    // ---- royal crimson caparison (draped war-blanket), imperial saddle & saddlebags
-    const caparison = mergeGeometries([
-      ell(0.475, 0.46, 0.58, 28, 18).translate(0, 1.46, -0.02),          // main draped saddlecloth
-      ell(0.46, 0.36, 0.46, 24, 16).translate(0, 1.5, -0.64),            // rear crupper drape
-      ell(0.44, 0.34, 0.34, 24, 16).translate(0, 1.4, 0.86),             // front chest drape
-      ell(0.32, 0.09, 0.42, 24, 14).translate(0, 1.85, -0.02),           // deep contoured saddle seat
-      ell(0.25, 0.14, 0.12, 20, 12).translate(0, 1.94, -0.31),           // high armored cantle
-      ell(0.22, 0.13, 0.11, 20, 12).translate(0, 1.93, 0.29),            // raised war-pommel
-      // twin leather/crimson saddlebags tucked behind the cantle
-      ell(0.11, 0.16, 0.22, 16, 12).translate(0.42, 1.56, -0.44),
-      ell(0.11, 0.16, 0.22, 16, 12).translate(-0.42, 1.56, -0.44),
+    // ---- clean, realistic riding saddle, girth strap & stirrup leathers (no bulky barding)
+    const saddle = mergeGeometries([
+      ell(0.41, 0.34, 0.38, 24, 16).translate(0, 1.49, 0.0),             // slim saddle pad & flaps
+      ell(0.28, 0.08, 0.36, 22, 12).translate(0, 1.80, -0.02),           // contoured leather seat
+      ell(0.21, 0.09, 0.09, 18, 10).translate(0, 1.86, -0.27),           // subtle curved cantle
+      ell(0.18, 0.08, 0.08, 18, 10).translate(0, 1.86, 0.24),            // subtle pommel
+      // girth cinch wrapping cleanly around the barrel
+      ell(0.405, 0.44, 0.065, 24, 12).translate(0, 1.33, 0.16),
+      // stirrup leathers
+      limbGeometry({ length: 0.54, r0: 0.016, r1: 0.016, radial: 8, rings: 4 }).rotateX(Math.PI / 2).translate(0.40, 1.66, 0.03),
+      limbGeometry({ length: 0.54, r0: 0.016, r1: 0.016, radial: 8, rings: 4 }).rotateX(Math.PI / 2).translate(-0.40, 1.66, 0.03),
     ]);
-    this.bodyGroup.add(new THREE.Mesh(caparison, tack));
+    this.bodyGroup.add(new THREE.Mesh(saddle, tack));
 
-    // ---- burnished celestial-gold barding: peytral chest-plate, crupper plates, saddle trim & stirrups
-    const bodyGold = mergeGeometries([
-      // sculpted peytral chest breastplate + central sunburst boss
-      ell(0.43, 0.36, 0.22, 26, 16).translate(0, 1.38, 1.02),
-      ell(0.13, 0.14, 0.08, 18, 12).translate(0, 1.42, 1.2),
-      // twin shoulder pauldrons
-      ell(0.16, 0.26, 0.3, 18, 12).translate(0.38, 1.48, 0.66),
-      ell(0.16, 0.26, 0.3, 18, 12).translate(-0.38, 1.48, 0.66),
-      // gilded saddle pommel & cantle arches
-      ell(0.23, 0.06, 0.09, 18, 10).translate(0, 2.02, 0.3),
-      ell(0.26, 0.06, 0.1, 18, 10).translate(0, 2.04, -0.32),
-      // flank armor ribs & caparison gold trim bands
-      limbGeometry({ length: 1.54, r0: 0.036, r1: 0.036, radial: 12, rings: 8 }).translate(0.46, 1.18, -0.78),
-      limbGeometry({ length: 1.54, r0: 0.036, r1: 0.036, radial: 12, rings: 8 }).translate(-0.46, 1.18, -0.78),
-      // rear crupper flank plates
-      ell(0.14, 0.24, 0.34, 18, 12).translate(0.39, 1.48, -0.74),
-      ell(0.14, 0.24, 0.34, 18, 12).translate(-0.39, 1.48, -0.74),
-      // saddle cinch straps & hanging gilded stirrups
-      limbGeometry({ length: 0.56, r0: 0.022, r1: 0.022, radial: 10, rings: 4 }).rotateX(Math.PI / 2).translate(0.45, 1.72, 0.02),
-      limbGeometry({ length: 0.56, r0: 0.022, r1: 0.022, radial: 10, rings: 4 }).rotateX(Math.PI / 2).translate(-0.45, 1.72, 0.02),
-      ell(0.035, 0.075, 0.075, 14, 10).translate(0.46, 1.12, 0.02),
-      ell(0.035, 0.075, 0.075, 14, 10).translate(-0.46, 1.12, 0.02),
+    // subtle brushed iron stirrup irons & girth buckle
+    const hardware = mergeGeometries([
+      ell(0.026, 0.06, 0.06, 12, 8).translate(0.405, 1.09, 0.03),
+      ell(0.026, 0.06, 0.06, 12, 8).translate(-0.405, 1.09, 0.03),
     ]);
-    this.bodyGroup.add(new THREE.Mesh(bodyGold, gold));
+    this.bodyGroup.add(new THREE.Mesh(hardware, gold));
 
-    // glowing solar breastplate rune gem on the peytral
-    const chestGem = new THREE.Mesh(ell(0.06, 0.075, 0.045, 16, 12), eye);
-    chestGem.position.set(0, 1.42, 1.26);
-    this.bodyGroup.add(chestGem);
-
-    // ---- neck: arched muscular crest + armored crinet rings + cascading multi-layer solar mane
+    // ---- neck: graceful arched equine neck + articulated individual flowing white mane locks
     this.neck = new THREE.Group();
-    this.neck.position.set(0, 1.62, 0.68);
+    this.neck.position.set(0, 1.60, 0.64);
     this.neck.rotation.x = NECK_BASE;
     this.bodyGroup.add(this.neck);
 
     const neckGeo = mergeGeometries([
-      limbGeometry({ length: 0.84, r0: 0.32, r1: 0.19, radial: 20, rings: 12, bulge: 0.06 }),
-      ell(0.18, 0.22, 0.42, 18, 12).translate(0, 0.12, 0.38), // upper neck crest muscle
-      ell(0.16, 0.16, 0.36, 16, 12).translate(0, -0.14, 0.32), // throatlatch taper
+      limbGeometry({ length: 0.86, r0: 0.27, r1: 0.16, radial: 20, rings: 12, bulge: 0.045 }),
+      ell(0.14, 0.19, 0.42, 18, 12).translate(0, 0.11, 0.40),            // arched upper crest
+      ell(0.13, 0.13, 0.34, 16, 10).translate(0, -0.11, 0.34),           // clean throatlatch
     ]);
     this.neck.add(new THREE.Mesh(neckGeo, coat));
 
-    // gilded crinet neck armor bands & royal collar gorget
-    const neckGold = mergeGeometries([
-      ell(0.34, 0.34, 0.09, 22, 12).translate(0, 0.0, 0.08),
-      ell(0.28, 0.3, 0.065, 22, 12).translate(0, 0.02, 0.32),
-      ell(0.24, 0.26, 0.06, 20, 12).translate(0, 0.03, 0.56),
-    ]);
-    this.neck.add(new THREE.Mesh(neckGold, gold));
-
-    // dense 11-crest flowing molten-gold mane + wind-swept lateral locks
-    const maneParts = [
-      ell(0.065, 0.18, 0.28, 18, 12).translate(0, 0.29, 0.14),
-      ell(0.058, 0.22, 0.30, 18, 12).translate(0, 0.33, 0.34),
-      ell(0.052, 0.24, 0.30, 18, 12).translate(0, 0.34, 0.54),
-      ell(0.044, 0.22, 0.26, 18, 12).translate(0, 0.33, 0.72),
-      ell(0.036, 0.16, 0.20, 16, 10).translate(0, 0.25, 0.86),
-      // swept outer mane cascades framing both sides of the neck
-      ell(0.055, 0.14, 0.26, 14, 10).translate(0.11, 0.22, 0.24),
-      ell(0.055, 0.14, 0.26, 14, 10).translate(-0.11, 0.22, 0.24),
-      ell(0.05, 0.15, 0.26, 14, 10).translate(0.1, 0.24, 0.48),
-      ell(0.05, 0.15, 0.26, 14, 10).translate(-0.1, 0.24, 0.48),
-      ell(0.042, 0.14, 0.22, 14, 10).translate(0.08, 0.22, 0.7),
-      ell(0.042, 0.14, 0.22, 14, 10).translate(-0.08, 0.22, 0.7),
+    // Articulated mane locks along the neck crest: each lock pivots with real spring-damper physics!
+    const maneSpecs = [
+      { z: 0.10, y: 0.22, len: 0.30, rx: 0.042, ry: 0.034, side: 0.025, phase: 0.0 },
+      { z: 0.20, y: 0.23, len: 0.34, rx: 0.044, ry: 0.035, side: -0.022, phase: 0.45 },
+      { z: 0.30, y: 0.23, len: 0.36, rx: 0.044, ry: 0.036, side: 0.026, phase: 0.9 },
+      { z: 0.40, y: 0.22, len: 0.37, rx: 0.042, ry: 0.035, side: -0.024, phase: 1.35 },
+      { z: 0.50, y: 0.21, len: 0.36, rx: 0.040, ry: 0.034, side: 0.024, phase: 1.8 },
+      { z: 0.60, y: 0.19, len: 0.34, rx: 0.038, ry: 0.032, side: -0.020, phase: 2.25 },
+      { z: 0.70, y: 0.17, len: 0.30, rx: 0.035, ry: 0.030, side: 0.018, phase: 2.7 },
+      { z: 0.79, y: 0.15, len: 0.24, rx: 0.030, ry: 0.026, side: -0.015, phase: 3.15 },
     ];
-    this.neck.add(new THREE.Mesh(mergeGeometries(maneParts), mane));
+    for (const s of maneSpecs) {
+      const pivot = new THREE.Group();
+      pivot.position.set(s.side, s.y, s.z);
+      // Natural drape: local +Y points back/up from neck; rotate so lock hangs gracefully down-back
+      const lockGeo = mergeGeometries([
+        ell(s.rx, s.len * 0.52, s.ry, 12, 8).translate(0, s.len * 0.42, -0.02),
+        ell(s.rx * 0.72, s.len * 0.38, s.ry * 0.75, 10, 6).translate(s.side * 0.8, s.len * 0.74, -0.05),
+      ]);
+      pivot.add(new THREE.Mesh(lockGeo, mane));
+      this.neck.add(pivot);
+      this._maneLocks.push({
+        pivot,
+        baseX: -0.52, // natural drape angle along the neck crest
+        baseZ: s.side * 3.8, // slight natural fall to the side of the neck
+        phase: s.phase,
+        pitch: { x: -0.52, v: 0 },
+        roll: { x: s.side * 3.8, v: 0 },
+      });
+    }
 
-    // ---- head: sculpted cranium, cheekbones, tapered muzzle, alert ears, gold chanfron & celestial horn
+    // ---- head: refined natural equine head, slim tapered muzzle, nostrils, alert ears, clean leather bridle
     this.head = new THREE.Group();
-    this.head.position.set(0, 0, 0.8);
+    this.head.position.set(0, 0, 0.82);
     this.head.rotation.x = HEAD_BASE;
     this.neck.add(this.head);
 
     const headGeo = mergeGeometries([
-      ell(0.23, 0.26, 0.38, 24, 18).translate(0, 0.02, 0.05),                                // cranium
-      ell(0.2, 0.18, 0.22, 18, 12).translate(0.09, -0.02, 0.06),                             // right jowl/cheek
-      ell(0.2, 0.18, 0.22, 18, 12).translate(-0.09, -0.02, 0.06),                            // left jowl/cheek
-      limbGeometry({ length: 0.38, r0: 0.175, r1: 0.11, radial: 18, rings: 10, bulge: 0.01 }).translate(0, -0.03, 0.24),
-      ell(0.15, 0.115, 0.29, 18, 12).translate(0, -0.115, 0.26),                             // sculpted lower jaw
-      ell(0.125, 0.105, 0.12, 16, 12).translate(0, -0.04, 0.59),                             // soft muzzle tip
-      ell(0.055, 0.055, 0.065, 12, 10).translate(0.07, -0.015, 0.55),                        // right flared nostril
-      ell(0.055, 0.055, 0.065, 12, 10).translate(-0.07, -0.015, 0.55),                       // left flared nostril
-      // alert swept ears
-      hornGeometry(0.25, 0.06).rotateX(-Math.PI / 2 + 0.24).translate(0.115, 0.24, -0.01),
-      hornGeometry(0.25, 0.06).rotateX(-Math.PI / 2 + 0.24).translate(-0.115, 0.24, -0.01),
+      ell(0.185, 0.215, 0.33, 22, 16).translate(0, 0.02, 0.04),                              // refined cranium
+      ell(0.155, 0.145, 0.19, 16, 12).translate(0.065, -0.02, 0.05),                         // right cheek/jowl
+      ell(0.155, 0.145, 0.19, 16, 12).translate(-0.065, -0.02, 0.05),                        // left cheek/jowl
+      limbGeometry({ length: 0.39, r0: 0.14, r1: 0.088, radial: 18, rings: 10, bulge: 0.005 }).translate(0, -0.025, 0.21),
+      ell(0.115, 0.085, 0.27, 16, 10).translate(0, -0.095, 0.24),                            // slender lower jaw
+      ell(0.10, 0.088, 0.105, 16, 10).translate(0, -0.035, 0.58),                            // soft rounded muzzle
+      ell(0.042, 0.042, 0.05, 10, 8).translate(0.055, -0.015, 0.54),                         // right nostril
+      ell(0.042, 0.042, 0.05, 10, 8).translate(-0.055, -0.015, 0.54),                        // left nostril
+      // alert upright equine ears (no fantasy horn)
+      hornGeometry(0.22, 0.048).rotateX(-Math.PI / 2 + 0.26).translate(0.095, 0.21, -0.02),
+      hornGeometry(0.22, 0.048).rotateX(-Math.PI / 2 + 0.26).translate(-0.095, 0.21, -0.02),
     ]);
     this.head.add(new THREE.Mesh(headGeo, coat));
 
-    // gilded chanfron (armored warhorse faceplate), brow crest, cheek-guards, bridle & celestial horn
-    const headGold = mergeGeometries([
-      ell(0.15, 0.065, 0.32, 20, 12).translate(0, 0.145, 0.28),                              // sculpted nose/brow plate
-      ell(0.19, 0.12, 0.16, 18, 12).translate(0, 0.16, 0.08),                                // armored poll crown
-      ell(0.055, 0.085, 0.18, 14, 10).translate(0.18, 0.04, 0.16),                           // right cheek-guard
-      ell(0.055, 0.085, 0.18, 14, 10).translate(-0.18, 0.04, 0.16),                          // left cheek-guard
-      ell(0.135, 0.125, 0.045, 18, 10).translate(0, -0.035, 0.49),                           // gilded noseband
-      ell(0.042, 0.042, 0.042, 14, 10).translate(0.135, -0.07, 0.45),                        // right bit ring
-      ell(0.042, 0.042, 0.042, 14, 10).translate(-0.135, -0.07, 0.45),                       // left bit ring
-      // sleek celestial brow horn rising forward from the chanfron
-      hornGeometry(0.42, 0.046).rotateX(-0.52).translate(0, 0.23, 0.28),
+    // Simple, authentic leather bridle (browband, cheekpieces, noseband) + silver bit rings
+    const bridle = mergeGeometries([
+      ell(0.112, 0.102, 0.024, 18, 8).translate(0, -0.03, 0.48),                             // noseband
+      ell(0.165, 0.024, 0.024, 14, 8).translate(0, 0.14, 0.14),                              // browband
+      limbGeometry({ length: 0.42, r0: 0.012, r1: 0.012, radial: 8, rings: 4 }).translate(0.14, 0.01, 0.08),
+      limbGeometry({ length: 0.42, r0: 0.012, r1: 0.012, radial: 8, rings: 4 }).translate(-0.14, 0.01, 0.08),
     ]);
-    this.head.add(new THREE.Mesh(headGold, gold));
+    this.head.add(new THREE.Mesh(bridle, tack));
 
-    // piercing solar-amber emissive eyes + glowing brow star medallion
+    const bits = mergeGeometries([
+      ell(0.028, 0.028, 0.028, 12, 8).translate(0.108, -0.06, 0.46),
+      ell(0.028, 0.028, 0.028, 12, 8).translate(-0.108, -0.06, 0.46),
+    ]);
+    this.head.add(new THREE.Mesh(bits, gold));
+
+    // Articulated silky white forelock between the ears that sways with head movement & wind
+    const forelockPivot = new THREE.Group();
+    forelockPivot.position.set(0, 0.18, 0.12);
+    const forelockGeo = mergeGeometries([
+      ell(0.036, 0.028, 0.14, 12, 8).translate(0, -0.01, 0.10),
+      ell(0.024, 0.022, 0.10, 10, 6).translate(0.018, -0.025, 0.18),
+    ]);
+    forelockPivot.add(new THREE.Mesh(forelockGeo, mane));
+    this.head.add(forelockPivot);
+    this._forelock = { pivot: forelockPivot, pitch: { x: 0.22, v: 0 }, sway: { x: 0, v: 0 } };
+
+    // Natural dark equine eyes
     for (const sx of [-1, 1]) {
-      const e = new THREE.Mesh(ell(0.044, 0.052, 0.036, 16, 12), eye);
-      e.position.set(sx * 0.19, 0.068, 0.255);
+      const e = new THREE.Mesh(ell(0.032, 0.038, 0.028, 14, 10), eye);
+      e.position.set(sx * 0.155, 0.055, 0.22);
       this.head.add(e);
     }
-    const star = new THREE.Mesh(ell(0.052, 0.072, 0.035, 16, 12), eye);
-    star.position.set(0, 0.195, 0.27);
-    this.head.add(star);
 
-    // ---- tail: 3-stage articulated solar-flame plume (`children[1]` preserved for _gait)
+    // ---- tail: full, silky 3-stage articulated white tail with cascading side wisps (`children[1]` preserved)
     this.tail = new THREE.Group();
-    this.tail.position.set(0, 1.54, -1.03);
+    this.tail.position.set(0, 1.50, -0.99);
     this.tail.rotation.x = TAIL_BASE;
     this.bodyGroup.add(this.tail);
 
     const tail1Geo = mergeGeometries([
-      limbGeometry({ length: 0.52, r0: 0.105, r1: 0.072, radial: 16, rings: 10, bulge: 0.015 }),
-      ell(0.085, 0.095, 0.26, 14, 10).translate(0, 0.02, 0.14),
+      limbGeometry({ length: 0.44, r0: 0.072, r1: 0.082, radial: 16, rings: 10, bulge: 0.018 }),
+      ell(0.075, 0.078, 0.24, 14, 10).translate(0, 0.01, 0.22),
     ]);
     this.tail.add(new THREE.Mesh(tail1Geo, mane)); // children[0]
 
     const tail2 = new THREE.Group();
-    tail2.position.z = 0.5;
-    tail2.rotation.x = 0.26;
-    this.tail.add(tail2); // children[1] (used by _gait)
+    tail2.position.z = 0.42;
+    tail2.rotation.x = -0.22;
+    this.tail.add(tail2); // children[1] (preserved for compatibility)
     const tail2Geo = mergeGeometries([
-      limbGeometry({ length: 0.46, r0: 0.074, r1: 0.044, radial: 14, rings: 10, bulge: 0.01 }),
-      ell(0.045, 0.05, 0.24, 12, 8).translate(0.05, 0, 0.22),
-      ell(0.045, 0.05, 0.24, 12, 8).translate(-0.05, 0, 0.22),
+      limbGeometry({ length: 0.46, r0: 0.082, r1: 0.056, radial: 16, rings: 10, bulge: 0.014 }),
+      ell(0.05, 0.052, 0.24, 12, 8).translate(0.044, 0, 0.22),
+      ell(0.05, 0.052, 0.24, 12, 8).translate(-0.044, 0, 0.22),
     ]);
     tail2.add(new THREE.Mesh(tail2Geo, mane));
 
     const tail3 = new THREE.Group();
     tail3.position.z = 0.44;
-    tail3.rotation.x = 0.2;
+    tail3.rotation.x = -0.18;
     tail2.add(tail3);
-    tail3.add(new THREE.Mesh(limbGeometry({ length: 0.36, r0: 0.044, r1: 0.012, radial: 12, rings: 8 }), mane));
+    const tail3Geo = mergeGeometries([
+      limbGeometry({ length: 0.42, r0: 0.056, r1: 0.014, radial: 14, rings: 10 }),
+      ell(0.032, 0.034, 0.20, 10, 8).translate(0.028, 0, 0.16),
+      ell(0.032, 0.034, 0.20, 10, 8).translate(-0.028, 0, 0.16),
+    ]);
+    tail3.add(new THREE.Mesh(tail3Geo, mane));
     this._tailTip = tail3;
 
-    // ---- four high-detail armored legs: sculpted thighs, gilded knee guards, feathered fetlocks & shod hooves
-    for (const [x, z, front] of [[-0.34, 0.78, true], [0.34, 0.78, true], [-0.34, -0.82, false], [0.34, -0.82, false]]) {
+    // ---- four clean, athletic equine legs: sculpted upper thigh/forearm, knee/hock, slender cannon, pastern & dark hoof
+    for (const [x, z, front] of [[-0.29, 0.72, true], [0.29, 0.72, true], [-0.29, -0.78, false], [0.29, -0.78, false]]) {
       const leg = new THREE.Group();
       leg.position.set(x, HIP_Y, z);
       this.group.add(leg);
 
       const upperGeo = mergeGeometries([
-        limbGeometry({ length: UPPER_LEG, r0: front ? 0.15 : 0.165, r1: 0.105, radial: 16, rings: 10, bulge: 0.022 }).rotateX(Math.PI / 2),
-        ell(0.11, 0.105, 0.11, 16, 12).translate(0, -UPPER_LEG, 0.01), // sculpted knee / hock joint
+        limbGeometry({ length: UPPER_LEG, r0: front ? 0.125 : 0.145, r1: 0.072, radial: 16, rings: 10, bulge: 0.018 }).rotateX(Math.PI / 2),
+        ell(0.074, 0.072, 0.078, 14, 10).translate(0, -UPPER_LEG, front ? 0.008 : -0.016), // clean knee / hock
       ]);
       leg.add(new THREE.Mesh(upperGeo, coat));
-
-      // burnished gold knee / hock guard
-      const kneeArmor = new THREE.Mesh(ell(0.115, 0.11, 0.095, 16, 12), gold);
-      kneeArmor.position.set(0, -UPPER_LEG, front ? 0.04 : -0.02);
-      leg.add(kneeArmor);
 
       const knee = new THREE.Group();
       knee.position.y = -UPPER_LEG;
       leg.add(knee);
 
       const lowerGeo = mergeGeometries([
-        limbGeometry({ length: LOWER_LEG, r0: 0.095, r1: 0.074, radial: 16, rings: 10, bulge: -0.008 }).rotateX(Math.PI / 2),
-        ell(0.088, 0.075, 0.092, 14, 10).translate(0, -LOWER_LEG + 0.07, -0.01), // fetlock joint
+        limbGeometry({ length: LOWER_LEG, r0: 0.066, r1: 0.052, radial: 16, rings: 10, bulge: -0.006 }).rotateX(Math.PI / 2),
+        ell(0.062, 0.055, 0.066, 12, 8).translate(0, -LOWER_LEG + 0.08, -0.008), // fetlock joint
+        // subtle angled pastern leading cleanly into the hoof
+        limbGeometry({ length: 0.09, r0: 0.052, r1: 0.058, radial: 12, rings: 4 }).rotateX(Math.PI / 2 - 0.22).translate(0, -LOWER_LEG + 0.06, 0.012),
       ]);
       knee.add(new THREE.Mesh(lowerGeo, coat));
 
-      // armored cannon greave band
-      const greave = new THREE.Mesh(limbGeometry({ length: 0.24, r0: 0.1, r1: 0.088, radial: 16, rings: 6 }).rotateX(Math.PI / 2), gold);
-      greave.position.set(0, -0.1, 0.012);
-      knee.add(greave);
+      // Subtle natural white fetlock hair tuft (clean, not bulky)
+      const fetlockTuft = new THREE.Mesh(ell(0.042, 0.058, 0.048, 10, 8), mane);
+      fetlockTuft.position.set(0, -LOWER_LEG + 0.055, -0.045);
+      knee.add(fetlockTuft);
 
-      // luminous solar-gold feathered fetlock plumes swept behind each ankle
-      const feather = new THREE.Mesh(
-        mergeGeometries([
-          ell(0.068, 0.11, 0.085, 14, 10).translate(0, -LOWER_LEG + 0.05, -0.07),
-          ell(0.052, 0.09, 0.075, 12, 8).translate(0, -LOWER_LEG - 0.01, -0.105),
-        ]),
-        mane,
-      );
-      knee.add(feather);
-
-      // heavy forged steel & gold-rimmed warhorse hoof
-      const hoof = new THREE.Mesh(limbGeometry({ length: HOOF, r0: 0.095, r1: 0.135, radial: 16, rings: 5 }).rotateX(Math.PI / 2), steel);
-      hoof.position.y = -LOWER_LEG;
+      // Clean, natural dark equine hoof
+      const hoof = new THREE.Mesh(limbGeometry({ length: HOOF, r0: 0.066, r1: 0.088, radial: 16, rings: 5 }).rotateX(Math.PI / 2), steel);
+      hoof.position.set(0, -LOWER_LEG - 0.005, 0.025);
       knee.add(hoof);
-
-      const shoeRim = new THREE.Mesh(ell(0.138, 0.024, 0.138, 16, 8), gold);
-      shoeRim.position.y = -LOWER_LEG - HOOF + 0.015;
-      knee.add(shoeRim);
 
       this._legs.push({ leg, knee, front, off: 0 });
     }
@@ -432,6 +422,10 @@ export class MagicalHorse {
   _placeAtHome() {
     this.group.position.copy(this._home);
     this.group.rotation.set(0, this.yaw, 0);
+    this._prevYaw = this.yaw;
+    this._yawRate = 0;
+    this._prevBob = 0;
+    this._bobVel = 0;
     this.speed = 0;
     this.holdT = 0;
     this.dashT = 0;
@@ -443,10 +437,37 @@ export class MagicalHorse {
     this.bank = 0;
     this.bodyGroup.position.set(0, 0, 0);
     this.bodyGroup.rotation.set(0, 0, 0);
-    if (this.neck) this.neck.rotation.x = NECK_BASE;
+    if (this.neck) this.neck.rotation.set(NECK_BASE, 0, 0);
     if (this.head) this.head.rotation.set(HEAD_BASE, 0, 0);
     if (this.tail) this.tail.rotation.set(TAIL_BASE, 0, 0);
-    if (this._tailTip) this._tailTip.rotation.x = 0.2;
+    if (this.tail?.children?.[1]) this.tail.children[1].rotation.set(-0.22, 0, 0);
+    if (this._tailTip) this._tailTip.rotation.set(-0.18, 0, 0);
+    this._tailPhys.pitch.x = TAIL_BASE;
+    this._tailPhys.pitch.v = 0;
+    this._tailPhys.sway.x = 0;
+    this._tailPhys.sway.v = 0;
+    this._tailPhys.midPitch.x = -0.22;
+    this._tailPhys.midPitch.v = 0;
+    this._tailPhys.midSway.x = 0;
+    this._tailPhys.midSway.v = 0;
+    this._tailPhys.tipPitch.x = -0.18;
+    this._tailPhys.tipPitch.v = 0;
+    this._tailPhys.tipSway.x = 0;
+    this._tailPhys.tipSway.v = 0;
+    for (const m of this._maneLocks) {
+      m.pitch.x = m.baseX;
+      m.pitch.v = 0;
+      m.roll.x = m.baseZ;
+      m.roll.v = 0;
+      m.pivot.rotation.set(m.baseX, 0, m.baseZ);
+    }
+    if (this._forelock) {
+      this._forelock.pitch.x = 0.22;
+      this._forelock.pitch.v = 0;
+      this._forelock.sway.x = 0;
+      this._forelock.sway.v = 0;
+      this._forelock.pivot.rotation.set(0.22, 0, 0);
+    }
     for (const L of this._legs) {
       L.leg.rotation.x = 0;
       L.knee.rotation.x = 0;
@@ -454,8 +475,7 @@ export class MagicalHorse {
     this._updateMats(0);
   }
 
-  /** A reset (respawn / retry / level reset): off the horse, put it back at its meadow point. The hero
-   *  is placed by the caller (respawn / flow), never moved here. */
+  /** A reset (respawn / retry / level reset): off the horse, put it back at its meadow point. */
   reset() {
     if (!this.enabled) return;
     if (this.player.state === 'ride') this.player._toLoco(0.12);
@@ -467,7 +487,7 @@ export class MagicalHorse {
     this.holdT = 0;
     this.gait = 'idle';
     this.bank = 0;
-    this.yaw = 0; // facing south, toward the fire and the hero's approach
+    this.yaw = 0;
     this._placeAtHome();
     this.group.visible = true;
   }
@@ -482,8 +502,6 @@ export class MagicalHorse {
     const st = this.player.state;
     if (st !== 'idle' && st !== 'run' && st !== 'sprint') return false;
     const g = this.game;
-    // the meadow's mount is for exploring: a boss encounter (the Lab's spawn in the field) is fought
-    // on foot, exactly like the broom's own "an encounter starts once he is on the ground" rule
     if (g.state !== 'explore') return false;
     const p = this.player.position, h = this.group.position;
     return Math.hypot(p.x - h.x, p.z - h.z) <= HORSE.mountRange;
@@ -589,11 +607,11 @@ export class MagicalHorse {
     this.speed = Math.max(this.speed, HORSE.dashSpeed * 0.8);
     const x = this.group.position.x, z = this.group.position.z;
     this._emit('dash', { x: +x.toFixed(2), z: +z.toFixed(2) });
-    this._ring(x, z, 1.05, 32, 'steel', 1.25);
-    this._light(x, 1.15, z, [1.55, 1.05, 0.35], 2.8, 7.2, 0.38);
-    this._motes(x, 1.5, z, 16, [2.1, 1.45, 0.45]);
-    this.game.shake?.(0.11);
-    this.game.punch?.(0.5);
+    this._ring(x, z, 1.0, 26, 'steel', 0.95);
+    this._light(x, 1.15, z, [0.85, 0.92, 1.05], 2.1, 6.4, 0.34);
+    this._motes(x, 1.45, z, 14, [0.92, 0.96, 1.05]);
+    this.game.shake?.(0.09);
+    this.game.punch?.(0.45);
     return true;
   }
 
@@ -604,16 +622,16 @@ export class MagicalHorse {
     this.time += dt;
     if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - dt);
 
-    // a dead / teleported / reset hero never stays in the saddle
     if (!this.player?.alive) {
       if (this.player?.state === 'ride' || this.mode !== 'idle') this.cancel('dead');
-      if (this.mode === 'idle') this._idle(dt);
+      if (this.mode === 'idle') {
+        this._idle(dt);
+        this._hairPhysics(dt);
+      }
       return;
     }
-    // an encounter (the Lab's boss in the field) starts on foot: step down, never ride through it
     if (this.game.state !== 'explore' && this.mode !== 'idle') this.cancel('boss');
     if (this.player.state !== 'ride' && this.mode !== 'idle') {
-      // the state was changed from outside (a hit, a rest, a Lab move): step down in place
       this.mode = 'idle';
       this.modeT = 0;
       this.speed = 0;
@@ -627,6 +645,18 @@ export class MagicalHorse {
       case 'dismount': this._dismountStep(dt); break;
       default: this._idle(dt); break;
     }
+
+    // Track angular & vertical velocity for spring-damper mane & tail inertia
+    if (dt > 1e-5) {
+      const dyaw = wrapAngle(this.yaw - this._prevYaw);
+      this._yawRate = damp(this._yawRate, clamp(dyaw / dt, -4, 4), 10, dt);
+      const bob = this.bodyGroup.position.y;
+      this._bobVel = damp(this._bobVel, clamp((bob - this._prevBob) / dt, -3, 3), 12, dt);
+      this._prevBob = bob;
+    }
+    this._prevYaw = this.yaw;
+
+    this._hairPhysics(dt);
     this.group.rotation.y = this.yaw;
     this._updateMats(dt);
     this._prompt();
@@ -638,29 +668,19 @@ export class MagicalHorse {
     this.holdT = 0;
     this.bank = damp(this.bank, 0, 6, dt);
     const t = this.time;
-    const breathe = Math.sin(t * 1.35) * 0.012;
+    const breathe = Math.sin(t * 1.25) * 0.01;
     this.bodyGroup.position.y = breathe;
-    this.bodyGroup.rotation.x = Math.sin(t * 0.8) * 0.008;
-    this.bodyGroup.rotation.z = Math.sin(t * 0.63) * 0.006;
-    this.neck.rotation.x = NECK_BASE + Math.sin(t * 1.1 + 0.2) * 0.026;
-    this.head.rotation.x = HEAD_BASE + Math.sin(t * 1.35 + 0.7) * 0.03;
-    this.head.rotation.y = Math.sin(t * 0.42) * 0.13;
-    this.tail.rotation.x = TAIL_BASE + Math.sin(t * 0.85) * 0.06;
-    this.tail.rotation.z = Math.sin(t * 1.1) * 0.13;
-    if (this._tailTip) this._tailTip.rotation.x = 0.2 + Math.sin(t * 1.4) * 0.08;
+    this.bodyGroup.rotation.x = Math.sin(t * 0.72) * 0.006;
+    this.bodyGroup.rotation.z = Math.sin(t * 0.55) * 0.005;
+    this.neck.rotation.x = NECK_BASE + Math.sin(t * 0.95 + 0.2) * 0.024;
+    this.neck.rotation.y = Math.sin(t * 0.36) * 0.06;
+    this.head.rotation.x = HEAD_BASE + Math.sin(t * 1.15 + 0.7) * 0.026;
+    this.head.rotation.y = Math.sin(t * 0.42) * 0.14;
+    this.head.rotation.z = Math.sin(t * 0.31) * 0.025;
     for (let i = 0; i < this._legs.length; i++) {
       const L = this._legs[i];
       L.leg.rotation.x = damp(L.leg.rotation.x, 0, 4, dt);
       L.knee.rotation.x = damp(L.knee.rotation.x, 0, 4, dt);
-    }
-    // warm solar-gold embers drifting off the mane, fetlocks, and tail
-    this.moteT -= dt;
-    if (this.moteT <= 0) {
-      this.moteT = rr(0.24, 0.44);
-      const a = rr(0, TAU);
-      const x = this.group.position.x + Math.sin(this.yaw) * rr(-0.4, 0.6) + Math.cos(a) * 0.28;
-      const z = this.group.position.z + Math.cos(this.yaw) * rr(-0.4, 0.6) + Math.sin(a) * 0.28;
-      this._mote(x, rr(1.45, 2.2), z, [1.85, 1.2, 0.35]);
     }
   }
 
@@ -673,11 +693,11 @@ export class MagicalHorse {
     const tz = h.z + Math.cos(this.yaw) * -0.02;
     p.x = lerp(this._from.x, tx, k);
     p.z = lerp(this._from.z, tz, k);
-    p.y = lerp(this._from.y, HORSE.saddleY, k) + Math.sin(k * Math.PI) * 0.28;
+    p.y = lerp(this._from.y, HORSE.saddleY, k) + Math.sin(k * Math.PI) * 0.26;
     pl.yaw = dampAngle(this._fromYaw, this.yaw, 9, dt);
     pl.groundVel.x = pl.groundVel.z = 0;
     this.gait = 'idle';
-    this.bodyGroup.position.y = Math.sin(this.time * 1.5) * 0.008;
+    this.bodyGroup.position.y = Math.sin(this.time * 1.4) * 0.007;
     this._legsNeutral(dt);
     if (k >= 1) {
       this.mode = 'ridden';
@@ -689,7 +709,6 @@ export class MagicalHorse {
   _ride(dt) {
     const g = this.game, pl = this.player, p = pl.position, h = this.group.position;
     const inp = g.input;
-    // E steps down (the flow's rest at the bonfire is not offered to a rider: game/flow.js)
     if (inp?.actPressed?.('interact')) {
       this.requestDismount();
       return;
@@ -699,11 +718,10 @@ export class MagicalHorse {
     const left = !!inp?.act?.('left');
     const right = !!inp?.act?.('right');
     const gallop = !!inp?.act?.('sprint');
-    const brake = !!inp?.act?.('dodge'); // Space (the dodge action) is the horse's brake
+    const brake = !!inp?.act?.('dodge');
 
     if (inp?.actPressed?.('dash')) this.starlightDash();
 
-    // ---- speed: a short W press is a walk; holding it becomes a trot; Shift is the gallop
     let target = 0;
     let lambda = HORSE.decel;
     if (this.dashT > 0) {
@@ -728,14 +746,12 @@ export class MagicalHorse {
     this.speed = damp(this.speed, target, lambda, dt);
     if (target === 0 && Math.abs(this.speed) < 0.04) this.speed = 0;
 
-    // ---- turn: A / D (the walk turns tightest, the gallop widest; the dash barely steers).
     const turnIn = (left ? 1 : 0) - (right ? 1 : 0);
     const sp = clamp(Math.abs(this.speed) / HORSE.gallopSpeed, 0, 1);
     const turnRate = lerp(HORSE.turn, HORSE.turnGallop, sp) * (this.dashT > 0 ? HORSE.dashTurn : 1);
     this.yaw = wrapAngle(this.yaw + turnIn * turnRate * dt);
-    this.bank = damp(this.bank, -turnIn * 0.11 * sp, 5, dt);
+    this.bank = damp(this.bank, -turnIn * 0.12 * sp, 5.5, dt);
 
-    // ---- move the collision-checked body along its heading
     const ox = h.x, oz = h.z;
     h.x += Math.sin(this.yaw) * this.speed * dt;
     h.z += Math.cos(this.yaw) * this.speed * dt;
@@ -746,7 +762,6 @@ export class MagicalHorse {
     const wanted = Math.abs(this.speed) * dt;
     if (wanted > 1e-4 && moved < wanted * 0.45) this.speed = damp(this.speed, 0, 4, dt);
 
-    // ---- the rider sits on the saddle; the horse writes his position and facing
     p.x = h.x;
     p.z = h.z;
     this._gait(dt);
@@ -756,7 +771,6 @@ export class MagicalHorse {
     pl.groundVel.z = Math.cos(this.yaw) * this.speed;
     this.riderBob = this.bodyGroup.position.y;
 
-    // ---- the gait's state, hoofbeats and its dust
     const gait = Math.abs(this.speed) < 0.18 ? 'idle' : Math.abs(this.speed) < HORSE.gaitWalk ? 'walk' : Math.abs(this.speed) < HORSE.gaitGallop ? 'trot' : 'gallop';
     if (gait !== this.gait) {
       this.gait = gait;
@@ -768,26 +782,20 @@ export class MagicalHorse {
         this.stepT = gait === 'gallop' ? HORSE.stepGallop : HORSE.stepTrot;
         g.events?.emit?.('player:footstep', { x: +h.x.toFixed(2), z: +h.z.toFixed(2), sprint: gait === 'gallop' });
         if (gait === 'gallop') {
-          this._dust(h.x - Math.sin(this.yaw) * 0.7, h.z - Math.cos(this.yaw) * 0.7, 1.25);
-          if (rnd() < 0.5) this._mote(h.x - Math.sin(this.yaw) * 0.65, 0.2, h.z - Math.cos(this.yaw) * 0.65, [1.8, 1.15, 0.35]);
+          this._dust(h.x - Math.sin(this.yaw) * 0.72, h.z - Math.cos(this.yaw) * 0.72, 1.15);
         }
       }
     }
 
-    // ---- Starlight Dash's trail: golden heat wake behind the charger
+    // Starlight Dash wake: clean silver-white mist & wind motes
     if (this.dashT > 0) {
       this.trailT -= dt;
       if (this.trailT <= 0) {
-        this.trailT = 0.018;
+        this.trailT = 0.02;
         const bx = h.x - Math.sin(this.yaw) * 0.95;
         const bz = h.z - Math.cos(this.yaw) * 0.95;
-        g.fx?.fire?.spawn?.({
-          x: bx + rr(-0.2, 0.2), y: rr(0.5, 1.5), z: bz + rr(-0.2, 0.2),
-          vx: -Math.sin(this.yaw) * rr(0.9, 3.2), vy: rr(0, 0.45), vz: -Math.cos(this.yaw) * rr(0.9, 3.2),
-          life: rr(0.2, 0.38), size: rr(0.2, 0.38), sizeEnd: 0.05,
-          heat: rr(0.65, 1.2), heatEnd: 0.12, kind: 'steel', drag: 2.0,
-        });
-        if (rnd() < 0.65) this._mote(bx, rr(0.75, 1.75), bz, [2.1, 1.45, 0.4]);
+        this._dust(bx + rr(-0.18, 0.18), bz + rr(-0.18, 0.18), 1.35);
+        if (rnd() < 0.65) this._mote(bx, rr(0.75, 1.7), bz, [0.92, 0.96, 1.05]);
       }
     }
   }
@@ -816,30 +824,126 @@ export class MagicalHorse {
     }
   }
 
-  /** The legs, body, neck, head and 3-stage tail through walk / trot / gallop. */
+  /** Realistic equine biomechanics: 4-beat walk, 2-beat diagonal trot, and 3-beat rotary gallop
+   *  with proper front-knee (backward tuck) vs hind-hock (forward fold) flexion and neck nod. */
   _gait(dt) {
     const s = Math.abs(this.speed);
+    const dir = this.speed < -0.05 ? -1 : 1;
     const gait = this.gait;
-    const amp = gait === 'gallop' ? 0.9 : gait === 'trot' ? 0.62 : gait === 'walk' ? 0.38 : 0;
-    this.phase = (this.phase + dt * (2.2 + s * 1.18)) % TAU;
-    const offs = gait === 'gallop' ? [0, 0.55, 2.55, 3.1] : gait === 'trot' ? [0, Math.PI, Math.PI, 0] : [0, 0.7, Math.PI, Math.PI + 0.7];
+    const sp = sp01(s);
+
+    const amp = gait === 'gallop' ? 0.88 : gait === 'trot' ? 0.58 : gait === 'walk' ? 0.34 : 0;
+    const freq = gait === 'gallop' ? 3.2 + s * 0.95 : gait === 'trot' ? 2.4 + s * 1.08 : 2.0 + s * 1.1;
+    this.phase = (this.phase + dt * freq * dir + TAU) % TAU;
+
+    // Order of _legs: [0: FL, 1: FR, 2: BL, 3: BR]
+    const offs = gait === 'gallop'
+      ? [0.0, 0.52, 2.65, 3.18]           // asymmetric rotary gallop leads
+      : gait === 'trot'
+        ? [0.0, Math.PI, Math.PI, 0.0]    // diagonal 2-beat trot (FL+BR, FR+BL)
+        : [0.0, Math.PI, 1.57, 4.71];     // true 4-beat walk (BL -> FL -> BR -> FR)
+
     for (let i = 0; i < this._legs.length; i++) {
       const L = this._legs[i];
       const ph = this.phase + offs[i];
-      L.leg.rotation.x = Math.sin(ph) * amp;
-      L.knee.rotation.x = -Math.max(0, Math.sin(ph + 0.75)) * amp * 0.9;
+      const swing = Math.sin(ph);
+      // Forward reach (-X rotation swings leg forward, +X swings backward)
+      L.leg.rotation.x = damp(L.leg.rotation.x, -swing * amp, 18, dt);
+
+      // Realistic joint flexion during the swing/recovery phase:
+      // Front carpus (knee) bends BACKWARD (+X), hind hock folds FORWARD (-X)
+      const lift = Math.max(0, Math.cos(ph - 0.35));
+      const targetKnee = L.front
+        ? lift * amp * 1.05
+        : -lift * amp * 0.85;
+      L.knee.rotation.x = damp(L.knee.rotation.x, targetKnee, 18, dt);
     }
-    const bob = Math.sin(this.phase * 2) * (gait === 'gallop' ? 0.075 : gait === 'trot' ? 0.045 : gait === 'walk' ? 0.022 : 0);
-    this.bodyGroup.position.y = bob;
-    this.bodyGroup.rotation.x = -0.03 - (gait === 'gallop' ? 0.07 : gait === 'trot' ? 0.025 : 0) + Math.sin(this.phase * 2 + 0.5) * (gait === 'idle' ? 0 : 0.018);
+
+    // Natural suspension bounce & rocking pitch
+    const bobAmp = gait === 'gallop' ? 0.082 : gait === 'trot' ? 0.044 : gait === 'walk' ? 0.018 : 0;
+    const bobWave = gait === 'gallop' ? Math.sin(this.phase + 0.4) : Math.sin(this.phase * 2);
+    const bob = bobWave * bobAmp;
+    this.bodyGroup.position.y = damp(this.bodyGroup.position.y, bob, 16, dt);
+
+    const pitchAmp = gait === 'gallop' ? 0.072 : gait === 'trot' ? 0.02 : gait === 'walk' ? 0.01 : 0;
+    const pitchTarget = (gait === 'gallop' ? -0.045 : -0.015) + Math.cos(this.phase) * pitchAmp;
+    this.bodyGroup.rotation.x = damp(this.bodyGroup.rotation.x, pitchTarget, 12, dt);
     this.bodyGroup.rotation.z = this.bank;
-    this.neck.rotation.x = NECK_BASE + 0.02 * sp01(s) + Math.sin(this.phase * 2 + 0.4) * (gait === 'gallop' ? 0.035 : 0.018);
-    this.head.rotation.x = HEAD_BASE - Math.sin(this.phase * 2 + 0.4) * (gait === 'gallop' ? 0.05 : 0.025);
-    this.head.rotation.z = -this.bank * 0.5;
-    this.tail.rotation.x = TAIL_BASE - sp01(s) * 0.34 + Math.sin(this.phase * 2 + 1.1) * 0.035;
-    this.tail.rotation.z = Math.sin(this.phase + 0.8) * (gait === 'gallop' ? 0.16 : 0.1);
-    this.tail.children[1].rotation.x = 0.26 + sp01(s) * 0.28;
-    if (this._tailTip) this._tailTip.rotation.x = 0.2 + sp01(s) * 0.34 + Math.sin(this.phase * 2 + 1.8) * 0.08;
+
+    // Equine head-neck counter-balance: stretches slightly forward at gallop & nods organically
+    const neckStretch = sp * 0.14;
+    const neckNod = (gait === 'gallop' ? Math.sin(this.phase + 0.9) * 0.075 : Math.sin(this.phase * 2 + 0.4) * 0.025) * (gait === 'idle' ? 0 : 1);
+    this.neck.rotation.x = damp(this.neck.rotation.x, NECK_BASE + neckStretch + neckNod, 12, dt);
+    this.neck.rotation.y = damp(this.neck.rotation.y, clamp(this._yawRate * 0.14, -0.25, 0.25), 8, dt);
+
+    const headStabilize = -neckStretch * 0.55 - neckNod * 0.72;
+    this.head.rotation.x = damp(this.head.rotation.x, HEAD_BASE + headStabilize, 14, dt);
+    this.head.rotation.y = damp(this.head.rotation.y, clamp(this._yawRate * 0.12, -0.22, 0.22), 8, dt);
+    this.head.rotation.z = damp(this.head.rotation.z, -this.bank * 0.45, 10, dt);
+  }
+
+  /** Spring-damper physics for the 3-stage white tail, articulated mane locks, and forelock. */
+  _hairPhysics(dt) {
+    if (dt <= 0) return;
+    const t = this.time;
+    const sp = sp01(Math.abs(this.speed));
+    const dashBoost = this.dashT > 0 ? 0.22 : 0;
+    const wind = Math.sin(t * 2.1) * 0.06 + Math.sin(t * 4.7) * 0.03;
+    const turnWhip = clamp(-this._yawRate * (0.14 + sp * 0.22), -0.55, 0.55);
+    const bobKick = clamp(-this._bobVel * 0.14, -0.28, 0.28);
+
+    // ---- 1. Articulated 3-stage white tail: droops naturally at idle, streams back smoothly at gallop
+    // Idle occasional soft swish
+    const idleSwish = (1 - sp) * (Math.sin(t * 1.15) * 0.09 + Math.pow(Math.max(0, Math.sin(t * 0.42)), 6) * Math.sin(t * 6.5) * 0.22);
+    const rootPitchTarget = clamp(TAIL_BASE + sp * 0.86 + dashBoost + bobKick * 0.7 + wind * 0.35, 1.72, 3.02);
+    const rootSwayTarget = idleSwish + turnWhip + wind * (0.4 + sp * 0.8) + Math.sin(this.phase + 0.8) * (0.04 + sp * 0.1);
+
+    const rp = springStep(this._tailPhys.pitch, rootPitchTarget, 34, 6.2, dt);
+    const rs = springStep(this._tailPhys.sway, rootSwayTarget, 26, 5.2, dt);
+    this.tail.rotation.x = rp;
+    this.tail.rotation.z = rs;
+
+    // Mid-tail segment lags behind root with gravity droop when slow and horizontal extension when fast
+    const midPitchTarget = lerp(-0.24, 0.14, sp) + dashBoost * 0.25 + bobKick * 0.9 + Math.sin(t * 3.8 + 0.9) * (0.04 + sp * 0.09);
+    const midSwayTarget = turnWhip * 0.65 + (rs - rootSwayTarget) * 0.45 + Math.sin(t * 4.2 + 1.4) * (0.05 + sp * 0.12);
+    const mp = springStep(this._tailPhys.midPitch, midPitchTarget, 28, 5.0, dt);
+    const ms = springStep(this._tailPhys.midSway, midSwayTarget, 22, 4.4, dt);
+    const tail2 = this.tail.children[1];
+    if (tail2) {
+      tail2.rotation.x = mp;
+      tail2.rotation.z = ms;
+    }
+
+    // Lower tail tip trails with the longest lag & wind whip
+    if (this._tailTip) {
+      const tipPitchTarget = lerp(-0.18, 0.18, sp) + bobKick * 1.1 + Math.sin(t * 5.1 + 1.8) * (0.06 + sp * 0.14);
+      const tipSwayTarget = turnWhip * 0.85 + Math.sin(t * 5.6 + 2.3) * (0.07 + sp * 0.18);
+      this._tailTip.rotation.x = springStep(this._tailPhys.tipPitch, tipPitchTarget, 22, 4.0, dt);
+      this._tailTip.rotation.z = springStep(this._tailPhys.tipSway, tipSwayTarget, 18, 3.6, dt);
+    }
+
+    // ---- 2. Articulated mane locks: wave from poll to withers with speed, wind, bounce & turns
+    for (let i = 0; i < this._maneLocks.length; i++) {
+      const m = this._maneLocks[i];
+      const wave = Math.sin(t * (3.2 + sp * 5.8) - m.phase);
+      const flutter = Math.sin(t * (6.5 + sp * 7.0) - m.phase * 1.6);
+      // Faster speed sweeps the mane locks smoothly back along the neck crest
+      const targetPitch = m.baseX - sp * 0.56 - dashBoost * 0.45 + bobKick * 0.85 + wave * (0.045 + sp * 0.14) + flutter * (0.015 + sp * 0.06);
+      const targetRoll = m.baseZ + turnWhip * 0.72 + wave * (0.05 + sp * 0.12);
+
+      m.pivot.rotation.x = springStep(m.pitch, targetPitch, 42, 6.8, dt);
+      m.pivot.rotation.z = springStep(m.roll, targetRoll, 34, 5.8, dt);
+    }
+
+    // ---- 3. Forelock: sweeps back over the brow at speed and bobs lightly with stride
+    if (this._forelock) {
+      const f = this._forelock;
+      const fw = Math.sin(t * (3.8 + sp * 5.5) + 0.5);
+      const fPitchTarget = 0.22 - sp * 0.52 - dashBoost * 0.35 + bobKick * 0.7 + fw * (0.04 + sp * 0.12);
+      const fSwayTarget = turnWhip * 0.55 + fw * (0.05 + sp * 0.1);
+      f.pivot.rotation.x = springStep(f.pitch, fPitchTarget, 46, 7.2, dt);
+      f.pivot.rotation.z = springStep(f.sway, fSwayTarget, 36, 6.0, dt);
+    }
   }
 
   _legsNeutral(dt) {
@@ -852,20 +956,19 @@ export class MagicalHorse {
   _updateMats(dt) {
     if (!this._mats) return;
     const dash = this.dashT > 0;
-    const gallop = this.gait === 'gallop';
     const coatU = this.coatMat.uniforms;
-    coatU.uGlow.value = damp(coatU.uGlow.value, dash ? 0.72 : gallop ? 0.16 : 0.04, 6, dt);
-    coatU.uInkGlow.value = damp(coatU.uInkGlow.value, dash ? 0.25 : 0.04, 6, dt);
+    coatU.uGlow.value = damp(coatU.uGlow.value, dash ? 0.35 : 0.0, 6, dt);
+    coatU.uInkGlow.value = damp(coatU.uInkGlow.value, dash ? 0.18 : 0.0, 6, dt);
 
     const maneU = this.maneMat.uniforms;
-    maneU.uGlow.value = damp(maneU.uGlow.value, dash ? 1.65 : gallop ? 0.65 : 0.42, 6, dt);
-    maneU.uInkGlow.value = damp(maneU.uInkGlow.value, dash ? 2.2 : 0.38 + Math.sin(this.time * 1.6) * 0.08, 6, dt);
+    maneU.uGlow.value = damp(maneU.uGlow.value, dash ? 0.5 : 0.0, 6, dt);
+    maneU.uInkGlow.value = damp(maneU.uInkGlow.value, dash ? 0.25 : 0.0, 6, dt);
 
     const goldU = this.goldMat.uniforms;
-    goldU.uGlow.value = damp(goldU.uGlow.value, dash ? 0.95 : gallop ? 0.28 : 0.14, 6, dt);
-    goldU.uInkGlow.value = damp(goldU.uInkGlow.value, dash ? 0.55 : 0.14 + Math.sin(this.time * 1.1) * 0.04, 6, dt);
+    goldU.uGlow.value = damp(goldU.uGlow.value, 0.0, 6, dt);
+    goldU.uInkGlow.value = damp(goldU.uInkGlow.value, 0.0, 6, dt);
 
-    this.eyeMat.uniforms.uInkGlow.value = 1.9 + Math.sin(this.time * 2.6) * 0.38 + (dash ? 1.6 : 0);
+    this.eyeMat.uniforms.uInkGlow.value = 0.0;
   }
 
   /** The HUD's contextual line (the flow writes the bonfire prompt first; this wins beside the horse). */
@@ -877,7 +980,7 @@ export class MagicalHorse {
       const cd = this.dashCd > 0 ? ` (${this.dashCd.toFixed(1)} s)` : '';
       g.hud?.prompt?.(`[@dash] Starlight Dash${cd}  ·  [@interact] Dismount`);
     } else if (this.mode === 'idle' && this.canMount()) {
-      g.hud?.prompt?.('[@interact] Mount the celestial steed');
+      g.hud?.prompt?.('[@interact] Mount the white horse');
     }
   }
 
@@ -891,8 +994,8 @@ export class MagicalHorse {
       const a = (i / n) * TAU;
       this.game.fx?.fire?.spawn?.({
         x: x + Math.cos(a) * r, y: 0.07, z: z + Math.sin(a) * r,
-        vx: Math.cos(a) * 0.18, vy: rr(0.05, 0.3), vz: Math.sin(a) * 0.18,
-        life: rr(0.22, 0.4), size: 0.26, sizeEnd: 0.08, heat, heatEnd: 0.1, kind, drag: 2.2,
+        vx: Math.cos(a) * 0.18, vy: rr(0.05, 0.28), vz: Math.sin(a) * 0.18,
+        life: rr(0.2, 0.36), size: 0.22, sizeEnd: 0.06, heat, heatEnd: 0.1, kind, drag: 2.2,
       });
     }
   }
@@ -900,19 +1003,19 @@ export class MagicalHorse {
   _dust(x, z, k = 1) {
     this.game.fx?.alpha?.spawn?.({
       x, y: rr(0.06, 0.18), z,
-      vx: rr(-0.35, 0.35) + Math.sin(this.yaw) * 0.4, vy: rr(0.25, 0.75), vz: rr(-0.35, 0.35) + Math.cos(this.yaw) * 0.4,
+      vx: rr(-0.35, 0.35) + Math.sin(this.yaw) * 0.4, vy: rr(0.25, 0.72), vz: rr(-0.35, 0.35) + Math.cos(this.yaw) * 0.4,
       life: rr(0.28, 0.54), size: rr(0.08, 0.15) * k, sizeEnd: 0.02,
-      glyph: '.,', color: [0.22, 0.23, 0.25], colorEnd: [0.1, 0.11, 0.12], alpha: 0.6, alphaEnd: 0,
+      glyph: '.,', color: [0.32, 0.34, 0.36], colorEnd: [0.14, 0.15, 0.16], alpha: 0.55, alphaEnd: 0,
       drag: 1.6, gravity: -0.4, spin: rr(-2, 2),
     });
   }
 
   _mote(x, y, z, color) {
     this.game.fx?.add?.spawn?.({
-      x, y, z, vx: rr(-0.35, 0.35), vy: rr(0.12, 0.65), vz: rr(-0.35, 0.35),
-      life: rr(0.4, 0.95), size: rr(0.06, 0.13), sizeEnd: 0.01,
-      glyph: '.·*', color, colorEnd: [0.35, 0.2, 0.08], alpha: 0.88, alphaEnd: 0,
-      drag: 1.3, gravity: -0.5, spin: rr(-3, 3),
+      x, y, z, vx: rr(-0.32, 0.32), vy: rr(0.1, 0.55), vz: rr(-0.32, 0.32),
+      life: rr(0.35, 0.8), size: rr(0.05, 0.11), sizeEnd: 0.01,
+      glyph: '.·*', color, colorEnd: [0.45, 0.5, 0.58], alpha: 0.75, alphaEnd: 0,
+      drag: 1.4, gravity: -0.35, spin: rr(-2.5, 2.5),
     });
   }
 
@@ -921,7 +1024,7 @@ export class MagicalHorse {
   }
 
   _light(x, y, z, color, intensity, radius, life) {
-    return this.game.lights?.add?.({ x, y, z, color, intensity, radius, life, fade: 0.28, flicker: 0.08 }) ?? null;
+    return this.game.lights?.add?.({ x, y, z, color, intensity, radius, life, fade: 0.28, flicker: 0.05 }) ?? null;
   }
 }
 
