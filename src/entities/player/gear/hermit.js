@@ -9,12 +9,12 @@ import { buildFreeHand } from './hands.js';
 // from behind, the sword low in his right hand, the cloak thrown wide to his left; ADR-043). The
 // default outfit since then (gear/index.js DEFAULT_LOADOUT), worn over the Wanderer's boots, coat
 // tails and sword:
-//   head   shroud.hood    a hood worn pushed back, a rounded crown, the face in its shadow; gold
+//   head   hermit.hood    a hood worn pushed back, a rounded crown, the face in its shadow; gold
 //                         strands out of it: a spiky fringe, cheek locks, a strand a side onto the
 //                         collarbone (HOOD_HAIR; `hair`: the pieces of the body's hair kept)
-//   chest  shroud.tunic   a closed wrap tunic, a neck scarf, one belt
-//   arms   shroud.arms    cloth sleeves, bound forearms, bare hands
-//   back   shroud.cloak   a mantle over the shoulders and SHROUD_SHEETS: ragged sheets on the
+//   chest  hermit.tunic   a closed wrap tunic, a neck scarf, one belt
+//   arms   hermit.arms    cloth sleeves, bound forearms, bare hands
+//   back   hermit.cloak   a mantle over the shoulders and HERMIT_SHEETS: ragged sheets on the
 //                         streamer springs (anim.js): a narrow cape down the middle of his back and
 //                         a drape on each arm (ADR-073: his arms, waist and legs show beside it).
 //                         The sword arm stays clear of the cloth, so the arm and the blade read.
@@ -29,12 +29,12 @@ import { buildFreeHand } from './hands.js';
  * spring segments, `out` = how far it stands out at rest (tan of the angle; anim.js _streamers),
  * `strips` = the lengths (m) of the torn points along its hem (`fork`: 1 = a forked point),
  * `wrap` = the radius it curves round the body at the root, `lag` = how much it trails the motion
- * (1 = a light ribbon that streams out level at a run; SHROUD_LAG by default).
+ * (1 = a light ribbon that streams out level at a run; HERMIT_LAG by default).
  */
-const SHROUD_LAG = 0.5;
+const HERMIT_LAG = 0.5;
 /** How far a cloak sheet may swing from hanging (rad): just short of level. */
-const SHROUD_MAX = 1.45;
-export const SHROUD_SHEETS = [
+const HERMIT_MAX = 1.45;
+export const HERMIT_SHEETS = [
   // (Session 25, owner: "i want his cloak to be thinner in the back", "narrower from behind"; the
   // pick of three rendered widths: a NARROW CAPE. Three sheets down the middle of his back, about as
   // wide as his hips at the hem (0.24 m in the middle, the two beside it turned only 0.3 rad out), and
@@ -204,7 +204,7 @@ function buildArms(ctx) {
 }
 
 // ---------------------------------------------------------------- back: the tattered cloak
-/** The mantle (a short cape over both shoulders, on the chest joint) and SHROUD_SHEETS. Returns
+/** The mantle (a short cape over both shoulders, on the chest joint) and HERMIT_SHEETS. Returns
  *  `streamers`: the two-segment springs the animator drives (anim.js _streamers reads each one's
  *  segs, len and out). */
 function buildCloak({ chest, arms, M, REST, mesh, joint }) {
@@ -230,7 +230,7 @@ function buildCloak({ chest, arms, M, REST, mesh, joint }) {
     mesh(chest, boxGeometry(0.03, 0.03, 0.012, 0, yCh(1.485), 0.128, 0, 0, 0.78), M.trim); // the clasp
   }
   const streamers = [];
-  SHROUD_SHEETS.forEach((d, i) => {
+  HERMIT_SHEETS.forEach((d, i) => {
     const parent = d.on === 'armL' ? arms.L.upper : d.on === 'armR' ? arms.R.upper : chest;
     const base = joint(parent, ...d.at);
     base.rotation.y = d.ry; // local +Z = the sheet's outer face, +X = across it
@@ -267,7 +267,7 @@ function buildCloak({ chest, arms, M, REST, mesh, joint }) {
     }
     // `w` (widths) and `arm` (1 / 2: hung on the right / left upper arm, which then does not push it)
     // feed the animator's cloth-vs-steel bound; `wrap` (the root curve) is for the tests' sheet model
-    streamers.push({ segs: [s0, s1], len: d.len, out: d.out, lag: d.lag ?? SHROUD_LAG, max: SHROUD_MAX, w: d.w, arm: d.on === 'armR' ? 1 : d.on === 'armL' ? 2 : 0, wrap: d.wrap });
+    streamers.push({ segs: [s0, s1], len: d.len, out: d.out, lag: d.lag ?? HERMIT_LAG, max: HERMIT_MAX, w: d.w, arm: d.on === 'armR' ? 1 : d.on === 'armL' ? 2 : 0, wrap: d.wrap });
   });
   return { streamers };
 }
@@ -276,9 +276,9 @@ function buildCloak({ chest, arms, M, REST, mesh, joint }) {
  *  HAIR_CLUSTERS names; `hidesHair: true` = none); `shadowsFace`: the face and neck go dark (the
  *  hood's shadow) and the eyes are left out. The hood keeps only the scalp cap and builds its own
  *  strands (HOOD_HAIR); the body's clusters poked through the cloth or massed over the face. */
-export const SHROUD_ITEMS = [
-  { id: 'shroud.hood', slot: 'head', name: 'Tattered Hood', hair: ['cap'], shadowsFace: true, build: buildHood },
-  { id: 'shroud.tunic', slot: 'chest', name: 'Wrap Tunic', build: buildTunic },
-  { id: 'shroud.arms', slot: 'arms', name: 'Bound Sleeves', build: buildArms },
-  { id: 'shroud.cloak', slot: 'back', name: 'Tattered Shroud', build: buildCloak },
+export const HERMIT_ITEMS = [
+  { id: 'hermit.hood', slot: 'head', name: 'Tattered Hood', hair: ['cap'], shadowsFace: true, build: buildHood },
+  { id: 'hermit.tunic', slot: 'chest', name: 'Wrap Tunic', build: buildTunic },
+  { id: 'hermit.arms', slot: 'arms', name: 'Bound Sleeves', build: buildArms },
+  { id: 'hermit.cloak', slot: 'back', name: 'Tattered Shroud', build: buildCloak },
 ];

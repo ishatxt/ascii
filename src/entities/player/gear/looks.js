@@ -1,23 +1,21 @@
 import { DEFAULT_LOADOUT } from './index.js';
-import { WARDEN_LOADOUT, WARDEN_TINT } from './warden.js';
+import { KNIGHT_LOADOUT, KNIGHT_TINT } from './knight.js';
 import { WIZARD_LOADOUT, WIZARD_TINT } from './wizard.js';
-import { MOON_LOADOUT, MOON_TINT } from './moon.js';
+import { KING_LOADOUT, KING_TINT } from './king.js';
 import { QUEEN_LOADOUT, QUEEN_TINT } from './queen.js';
 
 // The hero's OUTFIT OPTIONS: each look is a loadout plus its colours (a tint on the rig's own
 // materials, model.js tintHero). main.js reads `?heroLook=<id>` into `game.heroLook`; the Player
 // wears it, the Lab's OUTFIT row and `game.pickHeroLook(id)` switch it live.
 //
-// The owner's five (2026-12-11): the wizard (the game's default), the knight (the Moon Warden's
-// lamellar plates), the hermit (the Shrouded wanderer's hood and cloak), the king (the Moonlit
-// Robe) and the queen (a new female look, gear/queen.js). The older outfit options' art is reused
-// here, not redrawn; the shaded-face twins are gone with the picker.
+// The owner's five (2026-12-11): the wizard (the game's default), the knight (lamellar plates),
+// the hermit (hood and cloak), the king (moonlit robe) and the queen (crown and gown).
 
 export const HERO_LOOKS = Object.freeze({
   wizard: Object.freeze({ id: 'wizard', name: 'Wizard', loadout: WIZARD_LOADOUT, tint: WIZARD_TINT }),
-  knight: Object.freeze({ id: 'knight', name: 'Knight', loadout: WARDEN_LOADOUT, tint: WARDEN_TINT }),
+  knight: Object.freeze({ id: 'knight', name: 'Knight', loadout: KNIGHT_LOADOUT, tint: KNIGHT_TINT }),
   hermit: Object.freeze({ id: 'hermit', name: 'Hermit', loadout: DEFAULT_LOADOUT, tint: null }),
-  king: Object.freeze({ id: 'king', name: 'King', loadout: MOON_LOADOUT, tint: MOON_TINT }),
+  king: Object.freeze({ id: 'king', name: 'King', loadout: KING_LOADOUT, tint: KING_TINT }),
   queen: Object.freeze({ id: 'queen', name: 'Queen', loadout: QUEEN_LOADOUT, tint: QUEEN_TINT }),
 });
 /** The look the game wears: the wizard (a look whose loadout is not the old default's is a "new"

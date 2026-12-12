@@ -1,8 +1,7 @@
 import { WANDERER_ITEMS } from './wanderer.js';
-import { SHROUD_ITEMS } from './shroud.js';
-import { MOON_ITEMS } from './moon.js';
-import { SWALLOW_ITEMS } from './swallow.js';
-import { WARDEN_ITEMS } from './warden.js';
+import { HERMIT_ITEMS } from './hermit.js';
+import { KING_ITEMS } from './king.js';
+import { KNIGHT_ITEMS } from './knight.js';
 import { WIZARD_ITEMS } from './wizard.js';
 import { QUEEN_ITEMS } from './queen.js';
 import { BASE_ITEMS, BASE_LOADOUT } from './base.js';
@@ -34,11 +33,10 @@ export function getItem(id) {
   return typeof id === 'string' && Object.hasOwn(GEAR, id) ? GEAR[id] : null;
 }
 
-// (the outfit options' items, moon / swallow / warden / queen: gear/looks.js owns the five looks; the
-// Swallow's art is still registered though it is no longer an option; the sword looks:
-// gear/moonblade.js. The sword options are kept for later use: the owner, 2026-11-14, keeps the
+// (the outfit options' items, king / knight / hermit / queen: gear/looks.js owns the five looks;
+// gear/moonblade.js: sword options kept for later use; the owner, 2026-11-14, keeps the
 // day-one sword as the default)
-for (const item of [...WANDERER_ITEMS, ...SHROUD_ITEMS, ...MOON_ITEMS, ...SWALLOW_ITEMS, ...WARDEN_ITEMS, ...WIZARD_ITEMS, ...QUEEN_ITEMS, ...BASE_ITEMS, ...MOONBLADE_ITEMS]) registerItem(item);
+for (const item of [...WANDERER_ITEMS, ...HERMIT_ITEMS, ...KING_ITEMS, ...KNIGHT_ITEMS, ...WIZARD_ITEMS, ...QUEEN_ITEMS, ...BASE_ITEMS, ...MOONBLADE_ITEMS]) registerItem(item);
 
 /** ?sword= (the owner's pick of the sword looks, gear/moonblade.js): value → weapon item id. */
 export { SWORD_PARAM };
@@ -54,17 +52,17 @@ export function swordFromUrl() {
   }
 }
 
-/** What the hero wears today: the Shrouded set (gear/shroud.js, ADR-043: a hood, a wrap tunic,
+/** What the hero wears today: the Hermit set (gear/hermit.js, ADR-043: a hood, a wrap tunic,
  *  bound sleeves and the tattered cloak) over the Wanderer's boots, coat tails and sword. No
  *  shoulder armour: the mantle carries the shoulders. */
 export const DEFAULT_LOADOUT = Object.freeze({
-  head: 'shroud.hood',
-  chest: 'shroud.tunic',
+  head: 'hermit.hood',
+  chest: 'hermit.tunic',
   shoulders: null,
-  arms: 'shroud.arms',
+  arms: 'hermit.arms',
   legs: 'wanderer.legs',
   waist: 'wanderer.skirt',
-  back: 'shroud.cloak',
+  back: 'hermit.cloak',
   weapon: 'wanderer.sword',
 });
 

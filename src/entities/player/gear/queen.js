@@ -1,7 +1,7 @@
 import { ellipsoidGeometry } from '../../../render/glyphGeometry.js';
 import { bandGeometry, boxGeometry, mergeGeometries, sub } from '../heroGeo.js';
 import { panelSkirt } from './sheet.js';
-import { buildHoodHair } from './shroud.js';
+import { buildHoodHair } from './hermit.js';
 
 // OUTFIT OPTION "Queen" (gear/looks.js `queen`): the female player look. A crowned sorceress-queen
 // in a long violet gown with a pale-gold hem: long hair falling down the back and over the
