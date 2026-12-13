@@ -771,3 +771,105 @@ export class Spellbook {
     return this.game.lights?.add?.({ x, y, z, color, intensity, radius, life, fade: 0.3, flicker: 0.08 }) ?? null;
   }
 }
+/////?/////// --- Green Lumos + Grindelwald Protego Diabolica (paste at the very bottom of spells.js) ---
+Spellbook.prototype._lumos = function () {
+  const L = this.lumos, t = this.tip(new THREE.Vector3());
+  if (L.on) {
+    L.on = false;
+    L.light?.kill?.();
+    L.light = null;
+    this._emit('player:lumos', { on: false });
+    this._spark(t.x, t.y, t.z, 5, [0.25, 1.45, 0.45]);
+    return;
+  }
+  L.on = true;
+  L.light = this.game.lights?.add?.({
+    x: t.x, y: t.y, z: t.z,
+    color: [0.2, 1.55, 0.45],
+    intensity: 2.8,
+    radius: 10,
+    life: Infinity,
+    fade: 0.35,
+    flicker: 0.1,
+  }) ?? null;
+  this._emit('player:lumos', { on: true });
+  this._ring(t.x, t.z, 0.55, 'steel', 0.75, 24);
+  this._spark(t.x, t.y, t.z, 10, [0.3, 2.0, 0.65]);
+};
+
+Spellbook.prototype._ward = function () {
+  const p = this.player.position, def = SPELLS.ward;
+  this.ward.t = def.duration;
+  this.ward.max = def.duration;
+  this.ward.reduce = def.reduce;
+  this.ward.cx = p.x;
+  this.ward.cz = p.z;
+  this.ward.burnT = 0;
+  this.ringT = 0;
+  this._emit('player:ward', { on: true, duration: def.duration });
+  // Perfect, dense ring of blue-violet fire (Grindelwald's Protego Diabolica)
+  this._ring(p.x, p.z, 3.1, 'void', 1.45, 72);
+  this._wardShell(p.x, p.z, true);
+  this._light(p.x, 1.0, p.z, [0.15, 0.65, 1.9], 3.8, 12, 0.9);
+  this._spark(p.x, 1.1, p.z, 12, [0.25, 1.15, 2.8]);
+};
+
+Spellbook.prototype._wardShell = function (x, z, burst = false) {
+  const R = 3.1;
+  const cx = Number.isFinite(this.ward.cx) ? this.ward.cx : x;
+  const cz = Number.isFinite(this.ward.cz) ? this.ward.cz : z;
+
+  // Crisp, exact circular base flame ring (high segment count = perfect circle)
+  this._ring(cx, cz, R, 'void', burst ? 1.45 : 1.15, 72);
+
+  // Tall curtain of blue fire rising strictly along the circle's perimeter
+  const steps = burst ? 36 : 18;
+  const spin = (this.ward.spin || 0) * 1.4;
+  for (let i = 0; i < steps; i++) {
+    const a = spin + (i / steps) * TAU;
+    const fx = cx + Math.cos(a) * R;
+    const fz = cz + Math.sin(a) * R;
+    const y = burst ? 0.35 + (i % 3) * 0.55 : 0.3 + ((i + Math.floor(this.time * 12)) % 3) * 0.55;
+    this._spark(fx, y, fz, 1, i % 2 === 0 ? [0.18, 0.85, 2.9] : [0.45, 1.45, 3.0]);
+  }
+  this._light(cx, 1.1, cz, [0.14, 0.58, 1.85], 3.2, 11, 0.25);
+};
+
+const _origSpellUpdate = Spellbook.prototype.update;
+Spellbook.prototype.update = function (dt) {
+  const res = _origSpellUpdate.call(this, dt);
+
+  // Keep Lumos light & tip motes vivid green while active
+  if (this.lumos?.on && this.lumos.light) {
+    const t = this.tip(_v);
+    this.lumos.light.x = t.x;
+    this.lumos.light.y = t.y;
+    this.lumos.light.z = t.z;
+    if (this.lumos.light.color) this.lumos.light.color = [0.2, 1.55, 0.45];
+    if ((this.tipT || 0) <= 0.02) {
+      this._spark(t.x, t.y, t.z, 2, [0.25, 1.9, 0.55]);
+    }
+  }
+
+  // Protego Diabolica: keep the ring centered on player & burn enemies touching the blue flames
+  if (this.ward?.t > 0) {
+    const p = this.player.position;
+    this.ward.cx = p.x;
+    this.ward.cz = p.z;
+    this.ward.burnT = (this.ward.burnT || 0) - dt;
+    if (this.ward.burnT <= 0) {
+      this.ward.burnT = 0.4;
+      const R = 3.1;
+      for (const T of this.targets) {
+        if (T.dead) continue;
+        const d = Math.hypot(T.x - p.x, T.z - p.z);
+        if (d <= R + 0.65) this._damage(T, 9, p.x, p.z, 'ward');
+      }
+      const boss = this._boss?.();
+      const B = boss ? this._bossSphere?.(boss, p.x, 1.1, p.z, R + 0.6) : null;
+      if (B) this._damageBoss?.(boss, B.h, 11, p.x, p.z, 'ward');
+    }
+  }
+
+  return res;
+};
