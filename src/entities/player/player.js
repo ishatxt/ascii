@@ -3827,52 +3827,97 @@ export class Player {
     this.game.events?.emit(name, data);
   }
 }
-///////// --- Auto-Fight Bot (add ?auto=1 to the URL, or run __game.player.autoFight = true in console) ---
+// --- Auto-Fight Bot v2 (paste at the very bottom of player.js) ---
 const _origPlayerUpdate = Player.prototype.update;
 Player.prototype.update = function (dt) {
   if (this.autoFight === undefined) {
     this.autoFight = new URLSearchParams(location.search).get('auto') === '1';
   }
   if (this.autoFight && this.alive && CONTROL.has(this.game?.state)) {
-    this._autoFight();
+    this._autoFight(dt);
   }
   return _origPlayerUpdate.call(this, dt);
 };
+
+function _findTell(d, g) {
+  const pools = [d, d?.ai, d?.brain, d?.combat, g?.combat, g?.flow];
+  for (const src of pools) {
+    if (!src || typeof src !== 'object') continue;
+    const cand = src.tell ?? src.activeTell ?? src.currentTell ?? src.currentAttack ?? src.attack ?? src.telegraph;
+    if (cand && typeof cand === 'object') {
+      const rem = [cand.timeToImpact, cand.rem, cand.left, cand.tLeft, cand.timer, cand.untilHit]
+        .find((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+      const raw = String(cand.tell ?? cand.kind ?? cand.type ?? cand.color ?? '').toLowerCase();
+      if (rem !== undefined || raw) {
+        return { rem: rem ?? 0.12, kind: raw, unblockable: !!(cand.unblockable || cand.red || raw.includes('red')) };
+      }
+    }
+    if (typeof src.tellType === 'string' || typeof src.currentTellType === 'string') {
+      const raw = String(src.tellType ?? src.currentTellType).toLowerCase();
+      const rem = [src.tellTimer, src.tellRem, src.impactIn, src.timeToImpact]
+        .find((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
+      if (raw && raw !== 'none') return { rem: rem ?? 0.12, kind: raw, unblockable: raw.includes('red') };
+    }
+  }
+  return null;
+}
 
 Player.prototype._autoFight = function () {
   const g = this.game, d = g.dragon, I = this.intent, Rb = this.rmb;
   if (!this._dragonTargetable(d)) return;
   if (!this.lockOn) this._setLock(true);
+
   d.lockPoint(this._lock);
-
   const dx = this._lock.x - this.position.x, dz = this._lock.z - this.position.z;
-  const dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
+  const dist = Math.hypot(dx, dz) || 1;
+  const nx = dx / dist, nz = dz / dist;
 
-  const atk = d.currentAttack ?? d.attack ?? g.combat?.currentAttack ?? null;
-  const rem = Number.isFinite(atk?.timeToImpact) ? atk.timeToImpact : Number.isFinite(atk?.rem) ? atk.rem : Infinity;
-  const kind = atk?.tell ?? tellOf(atk?.kind);
-
-  // Red / unblockable -> Ghostep dodge just before impact
-  if ((kind === TELL.RED || dodgeOnly(kind)) && rem <= DEFENSE.perfectDodgeWindow * 0.85) {
-    I.x = nx; I.z = nz; I.len = 1; I.sprint = false;
-    this._buffer('roll');
+  // 1. Heal with flask if HP drops below 55% and not already healing
+  if (this.hp < this.maxHp * 0.55 && this.flasks > 0 && this.state !== 'heal' && !this.buf.action) {
+    this._buffer('heal');
+    I.x = -nx; I.z = -nz; I.len = 1; I.sprint = true;
     return;
   }
 
-  // White / blue / parryable -> frame-perfect parry
-  if (rem <= DEFENSE.parryWindow * 0.75 && this._canGuard() && (Rb.chain || this.time - Rb.upT >= DEFENSE.parryRearm)) {
-    Rb.parryT = this.time; Rb.chain = false; Rb.held = true; Rb.edge = true;
-    return;
+  // 2. Check incoming attack tell & react immediately (even canceling mid-combo)
+  const tInfo = _findTell(d, g);
+  if (tInfo && tInfo.rem <= 0.24) {
+    const isRed = tInfo.unblockable || tInfo.kind.includes('red') || dodgeOnly(tInfo.kind);
+    if (isRed || tInfo.rem <= 0.14) {
+      // Strafe/step dodge for Ghostep & i-frames
+      I.x = -nz * 0.7 + nx * 0.7;
+      I.z = nx * 0.7 + nz * 0.7;
+      I.len = 1;
+      I.sprint = false;
+      this._buffer('roll');
+      return;
+    }
+    if (this._canGuard() && (Rb.chain || this.time - Rb.upT >= DEFENSE.parryRearm)) {
+      Rb.parryT = this.time;
+      Rb.chain = false;
+      Rb.held = true;
+      Rb.edge = true;
+      return;
+    }
   }
-  if (Rb.held && rem > 0.25) { Rb.held = false; Rb.upT = this.time; }
+  if (Rb.held && (!tInfo || tInfo.rem > 0.28)) {
+    Rb.held = false;
+    Rb.upT = this.time;
+  }
 
-  // Move into range & weave 3-hit combos / heavy crits
-  if (dist > 3.2) {
+  // 3. Paced melee: close gap, don't mash endless combos when low HP or close to danger
+  if (dist > 3.4) {
     I.x = nx; I.z = nz; I.len = 1; I.sprint = dist > 6.5;
+  } else if (dist < 1.65) {
+    // Back off slightly so we aren't glued to claws/fire
+    I.x = -nx * 0.65; I.z = -nz * 0.65; I.len = 0.65; I.sprint = false;
   } else {
-    I.x = -nz * 0.35; I.z = nx * 0.35; I.len = 0.35; I.sprint = false;
-    if (!this.buf.action && LOCO.has(this.state)) {
+    // Circling strafe + controlled single/two-hit pokes instead of reckless combo spam
+    I.x = -nz * 0.55; I.z = nx * 0.55; I.len = 0.55; I.sprint = false;
+    const busy = this.state === 'attack' || this.state === 'heavy' || this.state === 'roll' || this.state === 'heal';
+    if (!busy && !this.buf.action && LOCO.has(this.state)) {
       this._buffer(d.broken ? 'heavy' : 'light');
     }
   }
 };
+
