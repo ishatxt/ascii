@@ -3827,3 +3827,52 @@ export class Player {
     this.game.events?.emit(name, data);
   }
 }
+///////// --- Auto-Fight Bot (add ?auto=1 to the URL, or run __game.player.autoFight = true in console) ---
+const _origPlayerUpdate = Player.prototype.update;
+Player.prototype.update = function (dt) {
+  if (this.autoFight === undefined) {
+    this.autoFight = new URLSearchParams(location.search).get('auto') === '1';
+  }
+  if (this.autoFight && this.alive && CONTROL.has(this.game?.state)) {
+    this._autoFight();
+  }
+  return _origPlayerUpdate.call(this, dt);
+};
+
+Player.prototype._autoFight = function () {
+  const g = this.game, d = g.dragon, I = this.intent, Rb = this.rmb;
+  if (!this._dragonTargetable(d)) return;
+  if (!this.lockOn) this._setLock(true);
+  d.lockPoint(this._lock);
+
+  const dx = this._lock.x - this.position.x, dz = this._lock.z - this.position.z;
+  const dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
+
+  const atk = d.currentAttack ?? d.attack ?? g.combat?.currentAttack ?? null;
+  const rem = Number.isFinite(atk?.timeToImpact) ? atk.timeToImpact : Number.isFinite(atk?.rem) ? atk.rem : Infinity;
+  const kind = atk?.tell ?? tellOf(atk?.kind);
+
+  // Red / unblockable -> Ghostep dodge just before impact
+  if ((kind === TELL.RED || dodgeOnly(kind)) && rem <= DEFENSE.perfectDodgeWindow * 0.85) {
+    I.x = nx; I.z = nz; I.len = 1; I.sprint = false;
+    this._buffer('roll');
+    return;
+  }
+
+  // White / blue / parryable -> frame-perfect parry
+  if (rem <= DEFENSE.parryWindow * 0.75 && this._canGuard() && (Rb.chain || this.time - Rb.upT >= DEFENSE.parryRearm)) {
+    Rb.parryT = this.time; Rb.chain = false; Rb.held = true; Rb.edge = true;
+    return;
+  }
+  if (Rb.held && rem > 0.25) { Rb.held = false; Rb.upT = this.time; }
+
+  // Move into range & weave 3-hit combos / heavy crits
+  if (dist > 3.2) {
+    I.x = nx; I.z = nz; I.len = 1; I.sprint = dist > 6.5;
+  } else {
+    I.x = -nz * 0.35; I.z = nx * 0.35; I.len = 0.35; I.sprint = false;
+    if (!this.buf.action && LOCO.has(this.state)) {
+      this._buffer(d.broken ? 'heavy' : 'light');
+    }
+  }
+};
