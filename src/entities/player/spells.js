@@ -771,7 +771,7 @@ export class Spellbook {
     return this.game.lights?.add?.({ x, y, z, color, intensity, radius, life, fade: 0.3, flicker: 0.08 }) ?? null;
   }
 }
-/////?/////// --- Green Lumos + Grindelwald Protego Diabolica (paste at the very bottom of spells.js) ---
+// --- Green Lumos + Dense Blue-Fire Protego Diabolica (bottom of spells.js) ---
 Spellbook.prototype._lumos = function () {
   const L = this.lumos, t = this.tip(new THREE.Vector3());
   if (L.on) {
@@ -805,69 +805,79 @@ Spellbook.prototype._ward = function () {
   this.ward.cx = p.x;
   this.ward.cz = p.z;
   this.ward.burnT = 0;
+  this.ward.fireT = 0;
   this.ringT = 0;
   this._emit('player:ward', { on: true, duration: def.duration });
-  // Perfect, dense ring of blue-violet fire (Grindelwald's Protego Diabolica)
-  this._ring(p.x, p.z, 3.1, 'void', 1.45, 72);
   this._wardShell(p.x, p.z, true);
-  this._light(p.x, 1.0, p.z, [0.15, 0.65, 1.9], 3.8, 12, 0.9);
-  this._spark(p.x, 1.1, p.z, 12, [0.25, 1.15, 2.8]);
+  this.game.shake?.(0.28);
 };
 
 Spellbook.prototype._wardShell = function (x, z, burst = false) {
-  const R = 3.1;
+  const R = 3.2;
   const cx = Number.isFinite(this.ward.cx) ? this.ward.cx : x;
   const cz = Number.isFinite(this.ward.cz) ? this.ward.cz : z;
+  const heat = burst ? 2.4 : 1.85;
 
-  // Crisp, exact circular base flame ring (high segment count = perfect circle)
-  this._ring(cx, cz, R, 'void', burst ? 1.45 : 1.15, 72);
+  // 3 stacked real fireField rings = thick, continuous wall of blue-void fire
+  this._ring(cx, cz, R - 0.18, 'void', heat * 0.85, 96);
+  this._ring(cx, cz, R,        'void', heat,        112);
+  this._ring(cx, cz, R + 0.18, 'void', heat * 0.85, 96);
 
-  // Tall curtain of blue fire rising strictly along the circle's perimeter
-  const steps = burst ? 36 : 18;
-  const spin = (this.ward.spin || 0) * 1.4;
+  // Direct fireField heat stamps (if exposed) + tall roaring blue flame curtain
+  const ff = this.game.fireField;
+  const steps = burst ? 64 : 36;
+  const spin = (this.ward.spin || 0) * 1.6;
   for (let i = 0; i < steps; i++) {
     const a = spin + (i / steps) * TAU;
     const fx = cx + Math.cos(a) * R;
     const fz = cz + Math.sin(a) * R;
-    const y = burst ? 0.35 + (i % 3) * 0.55 : 0.3 + ((i + Math.floor(this.time * 12)) % 3) * 0.55;
-    this._spark(fx, y, fz, 1, i % 2 === 0 ? [0.18, 0.85, 2.9] : [0.45, 1.45, 3.0]);
+    ff?.stamp?.(fx, fz, 0.55, heat, 'void');
+    // Multi-layered flame tongues rising from ground (0.2m) up to 2.4m
+    const h = 0.25 + ((i * 7 + Math.floor(this.time * 24)) % 10) * 0.23;
+    const col = i % 3 === 0 ? [0.1, 0.75, 3.2] : i % 3 === 1 ? [0.25, 1.35, 3.4] : [0.55, 1.85, 3.5];
+    this._spark(fx, h, fz, 2, col);
   }
-  this._light(cx, 1.1, cz, [0.14, 0.58, 1.85], 3.2, 11, 0.25);
+
+  this._light(cx, 1.35, cz, [0.12, 0.65, 2.2], burst ? 4.8 : 3.8, 13, 0.3);
 };
 
 const _origSpellUpdate = Spellbook.prototype.update;
 Spellbook.prototype.update = function (dt) {
   const res = _origSpellUpdate.call(this, dt);
 
-  // Keep Lumos light & tip motes vivid green while active
+  // Keep Lumos green
   if (this.lumos?.on && this.lumos.light) {
     const t = this.tip(_v);
     this.lumos.light.x = t.x;
     this.lumos.light.y = t.y;
     this.lumos.light.z = t.z;
     if (this.lumos.light.color) this.lumos.light.color = [0.2, 1.55, 0.45];
-    if ((this.tipT || 0) <= 0.02) {
-      this._spark(t.x, t.y, t.z, 2, [0.25, 1.9, 0.55]);
-    }
+    if ((this.tipT || 0) <= 0.02) this._spark(t.x, t.y, t.z, 2, [0.25, 1.9, 0.55]);
   }
 
-  // Protego Diabolica: keep the ring centered on player & burn enemies touching the blue flames
+  // Keep Protego Diabolica roaring continuously & burning enemies on contact
   if (this.ward?.t > 0) {
     const p = this.player.position;
     this.ward.cx = p.x;
     this.ward.cz = p.z;
+
+    this.ward.fireT = (this.ward.fireT || 0) - dt;
+    if (this.ward.fireT <= 0) {
+      this.ward.fireT = 0.08;
+      this._wardShell(p.x, p.z, false);
+    }
+
     this.ward.burnT = (this.ward.burnT || 0) - dt;
     if (this.ward.burnT <= 0) {
-      this.ward.burnT = 0.4;
-      const R = 3.1;
+      this.ward.burnT = 0.35;
+      const R = 3.2;
       for (const T of this.targets) {
         if (T.dead) continue;
-        const d = Math.hypot(T.x - p.x, T.z - p.z);
-        if (d <= R + 0.65) this._damage(T, 9, p.x, p.z, 'ward');
+        if (Math.hypot(T.x - p.x, T.z - p.z) <= R + 0.7) this._damage(T, 11, p.x, p.z, 'ward');
       }
       const boss = this._boss?.();
-      const B = boss ? this._bossSphere?.(boss, p.x, 1.1, p.z, R + 0.6) : null;
-      if (B) this._damageBoss?.(boss, B.h, 11, p.x, p.z, 'ward');
+      const B = boss ? this._bossSphere?.(boss, p.x, 1.1, p.z, R + 0.65) : null;
+      if (B) this._damageBoss?.(boss, B.h, 13, p.x, p.z, 'ward');
     }
   }
 
