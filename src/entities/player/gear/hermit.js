@@ -364,7 +364,7 @@ export const HERMIT_ITEMS = [
   { id: 'hermit.scythe', slot: 'weapon', name: 'Spectral Blue Scythe', build: buildScythe },
 ];
 
-/** Full Grim Reaper loadout (wire into `gear/index.js` or `gear/looks.js` to equip the dress & scythe). */
+////////** Full Grim Reaper loadout (wire into `gear/index.js` or `gear/looks.js` to equip the dress & scythe). */
 export const HERMIT_LOADOUT = Object.freeze({
   head: 'hermit.hood', chest: 'hermit.tunic', shoulders: null, arms: 'hermit.arms',
   legs: 'wanderer.legs', waist: 'hermit.skirt', back: 'hermit.cloak', weapon: 'hermit.scythe',
@@ -384,3 +384,54 @@ export const HERMIT_TINT = {
   facing: { fill: [0.12, 0.56, 1.0], ink: [0.35, 1.15, 2.0], inkGlow: 0.9, glowK: 1.0 },   // blue blade aura
   gem: { fill: [0.42, 0.85, 1.0], ink: [0.85, 1.65, 2.35], inkGlow: 1.0, glowK: 1.0 },     // bright blue glowing edge
 };
+function buildScythe({ sword, M, mesh }) {
+  const shaft = mergeGeometries([
+    limb({ length: 1.16, r0: 0.017, r1: 0.013, radial: 14, rings: 8 }),
+    limb({ length: 0.96, r0: 0.017, r1: 0.02, radial: 14, rings: 8 }).rotateX(Math.PI),
+  ]);
+  mesh(sword, shaft, M.leather);
+
+  const fittings = mergeGeometries([
+    limb({ length: 0.16, r0: 0.015, r1: 0.003, radial: 10, rings: 3 }).translate(0, -1.08, 0),
+    bandGeometry(0.022, 0.022, 0.018, 14).translate(0, 0.095, 0),
+    bandGeometry(0.022, 0.022, 0.018, 14).translate(0, -0.095, 0),
+    bandGeometry(0.026, 0.026, 0.08, 16).translate(0, 0.92, 0.01),
+    boxGeometry(0.018, 0.14, 0.018, 0, 1.03, 0, 0.15, 0, 0),
+  ]);
+  mesh(sword, fittings, M.trim);
+
+  const N = 16;
+  const pt = (u) => [
+    0.955 + 0.075 * Math.sin(u * Math.PI * 0.72) - 0.36 * u * u,
+    0.03 + 0.76 * Math.sin(u * 1.44),
+  ];
+
+  const spine = [], glowEdge = [], aura = [];
+  for (let i = 0; i < N; i++) {
+    const u0 = i / N, u1 = (i + 1) / N, um = (u0 + u1) * 0.5;
+    const [y0, z0] = pt(u0), [y1, z1] = pt(u1);
+    const dy = y1 - y0, dz = z1 - z0;
+    const segLen = Math.hypot(dy, dz) + 0.01;
+    const rx = -Math.atan2(dy, dz);
+    const ym = (y0 + y1) * 0.5, zm = (z0 + z1) * 0.5;
+    const len = Math.hypot(dy, dz) || 1;
+    const ny = -dz / len, nz = dy / len;
+
+    const width = 0.095 * Math.pow(1 - um * 0.88, 0.78);
+    const spineW = width * 0.54, edgeW = width * 0.52;
+    const thick = 0.015 * (1 - um * 0.72) + 0.003;
+
+    spine.push(boxGeometry(thick, spineW, segLen, 0, ym, zm, rx, 0, 0));
+    glowEdge.push(boxGeometry(thick * 0.65, edgeW, segLen + 0.004, 0, ym + ny * (spineW * 0.5 + edgeW * 0.42), zm + nz * (spineW * 0.5 + edgeW * 0.42), rx, 0, 0));
+    aura.push(boxGeometry(thick * 0.36, edgeW * 0.65, segLen, 0, ym + ny * (spineW * 0.5 + edgeW * 0.78), zm + nz * (spineW * 0.5 + edgeW * 0.78), rx, 0, 0));
+  }
+
+  const [ty, tz] = pt(1);
+  glowEdge.push(boxGeometry(0.012, 0.025, 0.11, 0, ty - 0.04, tz + 0.03, 0.45, 0, 0));
+  aura.push(ellipsoidGeometry(0.022, 0.028, 0.022, { widthSegs: 10, heightSegs: 8 }).translate(0, 0.94, 0.045));
+
+  mesh(sword, mergeGeometries(spine), M.shirt);
+  const gem = mesh(sword, mergeGeometries(glowEdge), M.gem);
+  mesh(sword, mergeGeometries(aura), M.facing);
+  return { gem };
+}
