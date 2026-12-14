@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG } from './core/config.js';
+import { CONFIG, applyQuality } from './core/config.js';
 import { Input } from './core/input.js';
 import { Events } from './core/events.js';
 import { CameraRig, fovFor } from './core/cameraRig.js';
@@ -162,6 +162,7 @@ async function boot() {
 
   const applyQuality = () => {
     const q = CONFIG.quality[game.settings.quality];
+    CONFIG.render.qualityIndex = CONFIG.quality.indexOf(q);
     game.world.setGrassQuality?.(q.grass);
     pipeline.setShadowSize(q.shadow ?? CONFIG.render.shadowSize);
     const dpr = Math.min(q.dpr, devicePixelRatio || 1, CONFIG.render.maxPixelRatio);
@@ -282,10 +283,17 @@ async function boot() {
 
   // --- loop
   let last = performance.now();
+  let lastTick = last;
   let fpsAcc = 0, fpsFrames = 0;
   game.fps = 0;
   const frame = (now) => {
     requestAnimationFrame(frame);
+    // Frame limiting: respect the quality preset's targetFps (default 60)
+    const targetFps = CONFIG.render.quality[CONFIG.render.qualityIndex ?? 2]?.targetFps ?? 60;
+    const minFrameMs = 1000 / targetFps;
+    if (now - lastTick < minFrameMs) return;
+    lastTick = now;
+
     const realDt = Math.min(FRAME_MAX, (now - last) / 1000);
     last = now;
     fpsAcc += realDt;

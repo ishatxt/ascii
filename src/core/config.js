@@ -155,11 +155,11 @@ export const CONFIG = {
 
   // Quality presets (cycle with F2). grass = blade instances drawn, shadow = moon shadow map size.
   quality: [
-    { name: 'LOW', grass: 90000, dpr: 1, shadow: 1024 },
-    { name: 'MEDIUM', grass: 170000, dpr: 1.25, shadow: 2048 },
-    { name: 'HIGH', grass: 260000, dpr: 2, shadow: 2048 },
-    { name: 'ULTRA', grass: 350000, dpr: 2.5, shadow: 4096 },
-    { name: 'MAX', grass: 500000, dpr: 3, shadow: 8192 },
+    { name: 'LOW', grass: 90000, dpr: 1, shadow: 1024, targetFps: 30 },
+    { name: 'MEDIUM', grass: 170000, dpr: 1.25, shadow: 2048, targetFps: 60 },
+    { name: 'HIGH', grass: 260000, dpr: 2, shadow: 2048, targetFps: 60 },
+    { name: 'ULTRA', grass: 350000, dpr: 2.5, shadow: 4096, targetFps: 60 },
+    { name: 'MAX', grass: 500000, dpr: 3, shadow: 8192, targetFps: 60 },
   ],
   defaultQuality: 2,
   defaultQualityTouch: 0, // touch devices start on LOW (phones with DPR 3 + 260k blades crawl)
