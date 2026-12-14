@@ -6,6 +6,7 @@ import { markCaster } from '../../render/pipeline.js';
 import { carve } from '../../world/forest.js';
 import { BLOW } from '../../world/breakTuning.js';
 import { ARTS, ART_SCHOOLS, SCHOOL_ORDER, artIn, fireArt, updateArts } from './bossArts.js';
+import { buildGrim } from './grim.js';
 
 // The wizard's spells (phase 1C). Five spells, one shared cast pipeline:
 //
@@ -40,6 +41,10 @@ export const SPELLS = Object.freeze({
     id: 'destruct', name: 'Destructive Spell', castTime: 1.15, castAt: 0.75, cooldown: 7,
     range: 22, radius: 3.4, damage: 55, poise: 34, heavy: true, moveScale: 0.45,
   },
+  grim: {
+    id: 'grim', name: 'Grim Summoning', castTime: 1.2, castAt: 0.6, cooldown: 15,
+    count: 4, hits: 7, damage: 18, moveScale: 0.45,
+  },
   bolt: {
     id: 'bolt', name: 'Attack Spell', castTime: 0.5, castAt: 0.3, cooldown: 1.2,
     speed: 26, range: 30, damage: 16, poise: 10, heavy: false, radius: 0.85, moveScale: 0.6,
@@ -47,7 +52,7 @@ export const SPELLS = Object.freeze({
   lumos: { id: 'lumos', name: 'Lumos', castTime: 0.45, castAt: 0.22, cooldown: 1, moveScale: 0.7 },
   broom: { id: 'broom', name: 'Broom Summoning', castTime: 1.2, castAt: 0.6, cooldown: 18, moveScale: 0.45 },
 });
-export const SPELL_ORDER = Object.freeze(['ward', 'destruct', 'bolt', 'lumos', 'broom']);
+export const SPELL_ORDER = Object.freeze(['ward', 'grim', 'bolt', 'lumos', 'broom']);
 /** The six hotbar slots of a school (bossArts.js ART_SCHOOLS): 6 7 8 9 0 - on the keyboard. */
 export const ART_SLOTS = 6;
 
@@ -114,6 +119,7 @@ export class Spellbook {
     this.projectiles = [];
     this.targets = [];
     this.broom = null;
+    this.grims = []; // the summoned Grims (Grim Summoning spell: 4 hermit reapers, 7-hit combo, vanish)
     this.ringT = 0;
     this.tipT = 0;
     this.spawned = false;
@@ -229,6 +235,7 @@ export class Spellbook {
     switch (id) {
       case 'ward': this._ward(); break;
       case 'destruct': this._destruct(); break;
+      case 'grim': this._grim(); break;
       case 'bolt': this._bolt(); break;
       case 'lumos': this._lumos(); break;
       case 'broom': this._summonBroom(); break;
@@ -371,6 +378,63 @@ export class Spellbook {
     if (!b) return;
     if (remove) this.group.remove(b.group);
     this.broom = null;
+  }
+
+  // ------------------------------------------------------------------ Grim Summoning (spell 2 / Digit 2)
+  /** Summon 4 Grims from the hermit look: they appear on the ground around the caster, strike a
+   *  coordinated 7-hit combo together, then teleport away and vanish. Each Grim's onStrike callback
+   *  damages the boss / targets within scythe reach. */
+  _grim() {
+    const p = this.player.position;
+    const yaw = this.player.yaw;
+    const count = SPELLS.grim.count;
+    // four Grims in a compact circle around the caster, all facing inward
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2;
+      const g = buildGrim(this.game, this.game.U,
+        p.x + Math.sin(a) * 1.6, p.z + Math.cos(a) * 1.6,
+        yaw + a + Math.PI);
+      g.onStrike = (grim) => this._grimStrike(grim);
+      this.grims.push(g);
+    }
+    this._emit('player:grim', { count, spell: 'grim', name: SPELLS.grim.name });
+  }
+
+  /** One Grim's strike: damage everything within scythe reach of the Grim. */
+  _grimStrike(grim) {
+    const def = SPELLS.grim;
+    const p = grim.position;
+    let hit = 0;
+    for (const T of this.targets) {
+      if (T.dead) continue;
+      const d = Math.hypot(T.x - p.x, T.z - p.z);
+      if (d > grim.reach) continue;
+      this._damage(T, def.damage, p.x, p.z, 'grim');
+      hit++;
+    }
+    const boss = this._boss?.();
+    const B = boss ? this._bossSphere?.(boss, p.x, 1.1, p.z, grim.reach) : null;
+    if (B) {
+      if (this._damageBoss?.(boss, B.h, def.damage, p.x, p.z, 'grim') > 0) hit++;
+    }
+    if (!hit) this._spark(p.x, 1.2, p.z, 6, [1.2, 1.0, 1.6]);
+  }
+
+  /** Update all summoned Grims: remove ones that are done. */
+  _updateGrims(dt) {
+    for (let i = this.grims.length - 1; i >= 0; i--) {
+      const g = this.grims[i];
+      if (updateGrim(g, dt)) {
+        removeGrim(g);
+        this.grims.splice(i, 1);
+      }
+    }
+  }
+
+  /** Clear all summoned Grims (cleanup / level reset). */
+  _clearGrims() {
+    for (const g of this.grims) removeGrim(g);
+    this.grims.length = 0;
   }
 
   // ------------------------------------------------------------------ the field's test targets
@@ -517,6 +581,7 @@ export class Spellbook {
     this._updateTargets(dt);
     this._updateProjectiles(dt);
     this._updateBroom(dt);
+    this._updateGrims(dt);
     updateArts(this, dt);
   }
 
@@ -641,6 +706,7 @@ export class Spellbook {
     this.projectiles.length = 0;
     this.arts.length = 0;
     this._clearBroom(true);
+    this._clearGrims();
     this.lumos.on = false;
     this.lumos.light?.kill?.();
     this.lumos.light = null;

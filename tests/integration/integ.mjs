@@ -4,8 +4,8 @@
 // the real Colliders. A bot drives the input: it moves, attacks, blocks, parries and dodges.
 // usage: node integ.mjs <repoRoot> [scenario]   (env: AVADRA_SEED=n reseeds the AI, AVADRA_TRACE=1 logs combat events)
 //   scenario: gate | hero | batch | breath | parry | block | reach | red | plunge | flurry | deflect | lab | strings | plungeReact | terrain |
-//             timing | fire | music | herolook | wyrmface | herolife | herohand | heroweight | heroarms | herostance | looks | win | die | touch | pad | remap | all (default all)
-//             or a comma list of them (hero,looks,...)
+//             timing | fire | music | herolook | wyrmface | herolife | herohand | heroweight | heroarms | herostance | looks | win | die | touch | pad | remap | autoplay | all (default all)
+//             or a comma list of them (hero,looks,...)   (autoplay / probe / strategy are opt-in only)
 //   (timing: AVADRA_TM=name,name... probes only those attacks; AVADRA_TMV=1 prints its per-placement map;
 //    AVADRA_TM_SHARD=k/n probes every n-th attack of the list, starting at the k-th: n runs cover it all)
 //   AVADRA_WYRMFACE=old|skull|loong|demon builds every wyrm with that head (?wyrmFace=; e.g. a timing run per head)
@@ -33,6 +33,7 @@ const { buildDeadTree, buildBoulder, buildStump, geosHeight, createForest } = aw
 const { TELL, TELL_STYLE, RESULT, DEFENSE, POSTURE, GUARD } = await imp('src/combat/rules.js');
 const { Player, TUNE: TUNE_P } = await imp('src/entities/player/player.js');
 const { Spellbook, SPELLS, SPELL_ORDER } = await imp('src/entities/player/spells.js');
+const { ATTACK_DUR, VANISH_DUR } = await imp('src/entities/player/grim.js');
 const { ARTS } = await imp('src/entities/player/bossArts.js');
 const { Teleport, TELEPORT } = await imp('src/entities/player/teleport.js');
 const { FLIGHT } = await imp('src/entities/player/flight.js');
@@ -1306,6 +1307,88 @@ async function scenarioWin() {
   const again = run(G, 40, { god: true, attack: false }, () => game.state === 'boss');
   assert(again, 'second fight reaches boss state');
   out('   states: ' + evLog.filter((l) => l.includes(' state ')).map((l) => l.split(' state ')[1]).join(', '));
+  return G;
+}
+
+// ================================================================== scenario: auto-play (opt-in)
+// `node tests/integration/integ.mjs . autoplay`: the Lab's Auto-play bot in a live fight (real AI,
+// no god mode). It must answer the wyrm's tells with perfect parries / perfect dodges, cut it, and
+// stay on its feet.
+async function scenarioAutoPlay() {
+  out('\n== scenario AUTOPLAY (the Lab bot: perfect parries, perfect dodges, clean cuts) ==');
+  const G = build();
+  const { game, input, counts } = G;
+  run(G, 1.0);
+  input.tap('Space');
+  G.tick(DT);
+  // auto-play must not take the player's legs away (on the field, before the wyrm is targetable,
+  // the stick is the only thing moving him)
+  const pl = game.player;
+  pl.debug.autoPlay = true;
+  const z0 = pl.position.z;
+  for (let i = 0; i < 30; i++) {
+    input.axis = { x: 0, y: 1 }; // W = north
+    G.tick(DT);
+  }
+  input.axis = { x: 0, y: 0 };
+  assert(pl.position.z < z0 - 0.5, `auto-play keeps the player's stick (walked ${(z0 - pl.position.z).toFixed(2)} m)`);
+  // ... and the buttons: a manual cut and the teleport still go through
+  const atk0 = counts['player:attack'] || 0;
+  input.click(0);
+  G.tick(DT);
+  assert((counts['player:attack'] || 0) > atk0, 'auto-play keeps manual attacks');
+  for (let i = 0; i < 30; i++) G.tick(DT); // let the swing run out
+  const tp0 = counts['player:teleport'] || 0;
+  game.mouseGround.set(pl.position.x, 0, pl.position.z - 3);
+  input.tap('KeyT');
+  G.tick(DT);
+  assert((counts['player:teleport'] || 0) > tp0, `auto-play keeps the teleport (${counts['player:teleportFail'] || 0} fails)`);
+  pl.debug.autoPlay = false;
+  // a fresh page with ?auto=1 turns the bot on even over a Lab save that left it off
+  {
+    const had = 'location' in globalThis, prev = globalThis.location;
+    globalThis.location = { search: '?auto=1' };
+    pl.debug.autoPlay = false;
+    pl._apUrlT = undefined;
+    G.tick(DT);
+    assert(pl.debug.autoPlay === true, '?auto=1 turns Auto-play on over a saved off');
+    if (had) globalThis.location = prev;
+    else delete globalThis.location;
+    pl.debug.autoPlay = false;
+    pl._apUrlT = 1;
+  }
+  run(G, 30, { attack: false }, () => game.state === 'bossIntro');
+  run(G, 20, { attack: false }, () => game.state === 'boss');
+  const p = pl, d = game.dragon;
+  assert(game.state === 'boss' && d.state === 'combat', 'a live boss fight');
+  p.debug.autoPlay = true;
+  // in the fight too: a manual cut and a manual teleport go through while the bot is running
+  const fAtk0 = counts['player:attack'] || 0;
+  input.click(0);
+  G.tick(DT);
+  assert((counts['player:attack'] || 0) > fAtk0, 'auto-play keeps manual attacks in the fight');
+  run(G, 1.2, { passive: true }); // let the swing run out
+  const fTp0 = counts['player:teleport'] || 0;
+  game.mouseGround.set(p.position.x + 4, 0, p.position.z);
+  input.tap('KeyT');
+  G.tick(DT);
+  assert((counts['player:teleport'] || 0) > fTp0, `auto-play keeps the teleport in the fight (${counts['player:teleportFail'] || 0} fails)`);
+  let perfectParry = 0, hurt = 0;
+  G.watch = (n, e) => {
+    if (n === 'player:parry' && e?.perfect) perfectParry++;
+    if (n === 'player:hurt') hurt += e?.damage ?? 0;
+  };
+  const t0 = game.time;
+  const done = run(G, 120, { passive: true }, () => game.state === 'victory' || !p.alive);
+  G.watch = null;
+  const c = (n) => counts[n] || 0;
+  out(`   ${p.alive ? 'alive' : 'DIED'} after ${(game.time - t0).toFixed(1)} s · wyrm ${d.hp}/${d.maxHp} hp (${Math.round((100 * d.hp) / d.maxHp)} %) · hits ${c('player:hitDragon')} · parries ${c('player:parry')} (perfect ${perfectParry}) · perfect dodges ${c('player:perfectDodge')} · plunges ${c('player:plungeHit')} · hurt ${c('player:hurt')} (${Math.round(hurt)} dmg)`);
+  assert(done || game.state === 'victory' || p.alive, 'the bot survives its first two minutes');
+  assert(p.alive, 'still alive');
+  assert(c('player:parry') >= 2 && perfectParry >= 1, `perfect parries landed (${perfectParry} of ${c('player:parry')})`);
+  assert(c('player:perfectDodge') >= 1, `perfect dodges landed (${c('player:perfectDodge')})`);
+  assert(c('player:hitDragon') >= 1 && d.hp < d.maxHp, `the bot cut the wyrm (${c('player:hitDragon')} hits)`);
+  assert(c('player:hurt') <= 12 && hurt < 100, `it is rarely hit (${c('player:hurt')} blows, ${Math.round(hurt)} dmg)`);
   return G;
 }
 
@@ -3385,6 +3468,14 @@ async function scenarioLab() {
   assert((lab.overlay?.count?.hurt ?? 0) > 0, `hitbox overlay draws hurt spheres (${lab.overlay?.count?.hurt})`);
   const hb = d.debug.hitboxes();
   assert(Array.isArray(hb) && hb.length > 0 && hb.every((h) => [h.x, h.y, h.z, h.r].every(Number.isFinite) && (h.kind === 'hurt' || h.kind === 'attack')), 'dragon.debug.hitboxes() well-formed');
+  // PLAYER → Auto-play: the button toggles the bot (and shows it lit)
+  assert(game.lab.ui?.autoBtn, 'the Lab built the Auto-play button');
+  game.lab.ui.autoBtn.click();
+  G.tick(DT);
+  assert(p.debug.autoPlay === true && game.lab.ui.autoBtn.classList.contains('on'), 'Auto-play on (player.debug.autoPlay, the button lit)');
+  game.lab.ui.autoBtn.click();
+  G.tick(DT);
+  assert(p.debug.autoPlay === false && !game.lab.ui.autoBtn.classList.contains('on'), 'Auto-play off again');
   p.debug.god = true;
   assert(d.debug.setAI(false) === false && d.debug.aiEnabled === false, 'dragon.debug.setAI(false)');
   // Lab keys while open: digits trigger abilities, [ ] step time — and never reach the game
@@ -9963,6 +10054,24 @@ async function scenarioSpells() {
   assert(sp.cd.destruct > 0 && !sp.ready('destruct'), `the destructive spell cools down (${sp.cd.destruct.toFixed(1)} s)`);
   sp.cd.destruct = 0;
 
+  // 2b) Grim Summoning: four hermit Grims appear, strike a coordinated 7-hit combo, then vanish
+  p.state = 'idle';
+  p.position.set(0, 0, 0);
+  const grim0 = sp.grims.length;
+  assert(p._startCast('grim'), 'the grim summon cast starts');
+  run(G, SPELLS.grim.castAt + 0.15, { passive: true }); // cast fires at castAt, Grims appear
+  assert(sp.grims.length === grim0 + SPELLS.grim.count, `four Grims summoned (${sp.grims.length - grim0})`);
+  assert(sp.grims.every((g) => g.state === 'attack'), 'every Grim is attacking');
+  // all four strike 7 times each through the attack window
+  run(G, ATTACK_DUR + 0.2, { passive: true });
+  const totalHits = sp.grims.reduce((n, g) => n + g.hits, 0);
+  assert(totalHits === SPELLS.grim.count * SPELLS.grim.hits, `all ${SPELLS.grim.count} Grims landed ${SPELLS.grim.hits} hits each (${totalHits})`);
+  // after the attack they teleport away and vanish
+  run(G, VANISH_DUR + 0.2, { passive: true });
+  assert(sp.grims.length === 0, 'every Grim vanished and was cleaned up');
+  assert(sp.cd.grim > 0 && !sp.ready('grim'), `the grim summon cools down (${sp.cd.grim.toFixed(1)} s)`);
+  sp.cd.grim = 0;
+
   // 3) Attack Spell: the bolt flies at the aimed target and hits it
   const T1 = sp.targets[1];
   T1.hp = T1.maxHp;
@@ -10968,10 +11077,11 @@ const SCENARIOS = {
   melee: scenarioMelee,
   budget: scenarioBudget,
   wreckage: scenarioWreckage,
+  autoplay: scenarioAutoPlay,
   probe: scenarioProbe,
 };
 const runs = [];
-const OPT_IN = new Set(['probe', 'strategy']); // run only when named
+const OPT_IN = new Set(['probe', 'strategy', 'autoplay']); // run only when named
 // AVADRA_SKIP: scenarios left out of `all` because the caller runs them beside this process
 const SKIP = new Set((process.env.AVADRA_SKIP || '').split(',').filter(Boolean));
 for (const name of SKIP) if (!SCENARIOS[name]) { out(`AVADRA_SKIP: unknown scenario '${name}'`); process.exit(2); }

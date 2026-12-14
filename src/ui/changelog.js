@@ -18,6 +18,16 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-14',
+        title: 'Auto-play: the Lab bot fights beside you',
+        notes: [
+          'Turn on Auto-play in the Lab’s PLAYER row, or add auto to the address, and the bot answers the wyrm for you: a perfect parry of every parryable blow with the quick counter cut, and a perfect dodge of every red or black one.',
+          'Between blows it closes to reach, circles, drinks in a safe gap and cuts in the openings.',
+          'It adds to your play instead of taking it over: you can still move, attack, teleport, cast, block and swap. With no stick input the bot moves for you.',
+          'The Lab remembers the switch across a reload, like the other cheats.',
+        ],
+      },
+      {
         date: '2026-12-11',
         title: 'Five heroes to choose from: the wizard, knight, hermit, king and queen',
         notes: [
@@ -136,7 +146,7 @@ export const RELEASES = [
         notes: [
           'The hero is a storm-wizard now: wide-brimmed hat, beard and a long midnight robe. He faces where he walks.',
           'Two tools, one key apart: an ash wand and an ironwood staff. Press X to swap them.',
-          'Five spells on 1–5. 1: a protective circle that cuts damage for 8 seconds. 2: a destructive blast at the cursor that burns the grass. 3: a violet bolt. 4: Lumos, a light on the wand tip. 5: call a broom that flies in and waits beside you (it does not fly you).',
+          'Five spells on 1–5. 1: a protective circle that cuts damage for 8 seconds. 2: Grim Summoning — four reapers rise from the ground, strike a seven-hit combo together, then teleport away. 3: a violet bolt. 4: Lumos, a light on the wand tip. 5: call a broom that flies in and waits beside you (it does not fly you).',
           'Wicker dummies stand on the field to practice on. The HUD shows each spell key, its cooldown and when it is active.',
         ],
       },

@@ -4,7 +4,22 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Sixty-five pieces of work since 0.4.0:
+Sixty-seven pieces of work since 0.4.0:
+- **Grim Summoning on spell 2 / Digit 2** (2026-12-14). *Added:* pressing **2** summons **4 Grims**
+  built from the hermit look — hooded reapers in deep black with spectral blue scythes. They rise on
+  the ground around the caster, strike a coordinated **7-hit combo** together, then **teleport away
+  and vanish**. The cast has a dedicated animation: step back, plant feet shoulder-width apart, raise
+  the wand arm, pull it back near shoulder level, then thrust sharply forward. *Changed:* spell 2 now
+  summons Grims instead of the Destructive Spell (the destruct spell definition remains for direct
+  use). *Events:* `player:grim {count, spell, name}` announced on cast.
+- **Auto-play: the Lab bot fights beside you** (2026-12-14). *Added:* **Auto-play** in the Lab's
+  **PLAYER** row (also `?auto=1`): the bot reads the wyrm's real impact cues and answers each blow
+  at the last moment — a **perfect parry** of every parryable one (with the counter cut that
+  follows), a **perfect dodge** of every red / black one — then closes to reach, circles, drinks in
+  a safe gap and cuts in the openings. *Changed:* it **adds** to your play instead of taking it
+  over: movement, attacks, teleport, spells, block, swap and the rest are read as usual, so you can
+  steer and fight while the bot covers the defence (with no stick input it moves for you). The
+  Lab remembers the toggle across a reload, like the other cheats.
 - **Five heroes to choose from: the wizard, knight, hermit, king and queen** (2026-12-11, ADR-132).
   *Changed:* the outfit options are exactly five now — the **Wizard** (the hero as he is), the
   **Knight** in dark lamellar plates with a moon-silver capelet, the **Hermit** in the wanderer's

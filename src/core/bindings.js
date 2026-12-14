@@ -25,7 +25,7 @@ export const ACTIONS = [
   // the wizard's tools and spells (phase 1C): the wand / staff swap, and the five spells on 1–5
   { id: 'swap', label: 'wand / staff', kb: ['KeyX'], pad: null },
   { id: 'spell1', label: 'spell 1 · protective circle', kb: ['Digit1'], pad: null },
-  { id: 'spell2', label: 'spell 2 · destructive', kb: ['Digit2'], pad: null },
+  { id: 'spell2', label: 'spell 2 · grim summoning', kb: ['Digit2'], pad: null },
   { id: 'spell3', label: 'spell 3 · attack bolt', kb: ['Digit3'], pad: null },
   { id: 'spell4', label: 'spell 4 · lumos', kb: ['Digit4'], pad: null },
   { id: 'spell5', label: 'spell 5 · summon broom', kb: ['Digit5'], pad: null },

@@ -517,7 +517,7 @@ export class Hud {
       this.artRow.classList.toggle('on', on);
     }
     if (!on) return;
-    const G = { ward: 'W', destruct: 'D', bolt: 'A', lumos: 'L', broom: 'B' };
+    const G = { ward: 'W', grim: 'G', bolt: 'A', lumos: 'L', broom: 'B' };
     const cast = p.state === 'cast' ? p.castId : null;
     for (let i = 0; i < this.spellCells.length; i++) {
       const id = sp.order[i];

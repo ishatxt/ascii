@@ -1802,23 +1802,37 @@ function healPose(p, A) {
   p[P.flask] = smoothstep(0.0, 0.1, t) * (1 - smoothstep(0.74, 0.85, t));
 }
 
-/** Cast (spells.js): the legs keep walking, the weapon arm comes up and points at the aim, the free
- *  hand draws a sigil beside him. The release beat is the spell's own `castAt`, so the wand's thrust
- *  and the effect start together (the pose reads the same data the cast state fires). */
+/** Cast (spells.js): the caster steps back, plants his feet shoulder-width apart, raises the
+ *  wand arm, pulls the wand back near shoulder level, then thrusts it sharply forward toward the
+ *  target. The release beat is the spell's own `castAt`, so the wand's thrust and the effect start
+ *  together (the pose reads the same data the cast state fires). */
 function castPose(p, A) {
   loco(p, A);
   const pl = A.player;
   const def = pl?.game?.spells?.def?.(pl.castId);
   const t = A.t, at = fin(def?.castAt, 0.5), dur = fin(def?.castTime, 0.9);
+  // 1) step back: the weight settles onto the rear foot at the very start
+  const stepBack = smoothstep(0, 0.18, t) * (1 - smoothstep(0.18, 0.35, t));
+  p[P.bodyZ] = lerp(p[P.bodyZ], -0.18, stepBack); // draw back off the front foot
+  p[P.bodyY] -= 0.03 * stepBack; // sink slightly into the plant
+  // plant the feet shoulder-width apart (guard already holds the stance; just level the hips)
+  p[P.pelvY] = lerp(p[P.pelvY], 0.0, stepBack);
+  p[P.pelvZ] = lerp(p[P.pelvZ], 0.04, stepBack);
+  // 2) raise the wand arm: up before the chest
   const raise = smoothstep(0.03, Math.min(0.36, at * 0.9), t) * (1 - smoothstep(dur - 0.2, dur + 0.04, t));
-  const release = smoothstep(at - 0.16, at + 0.04, t) * (1 - smoothstep(at + 0.1, Math.min(dur, at + 0.38), t));
-  // the weapon hand: up before the chest, then thrust toward the aim at the release
   to3(p, P.rH, -0.04, -0.2, 0.22, raise);
-  to3(p, P.rH, 0.04, -0.1, 0.5, release);
   to3(p, P.rP, -0.75, -0.55, -0.25, raise);
   dirTo(p, P.swD, 0, 0.32, 0.95, raise);
-  dirTo(p, P.swD, 0.02, 0.02, 1, release);
   dirTo(p, P.swF, 0.15, 0.05, 1, raise);
+  // 3) pull the wand back near shoulder level (the wind, right before the thrust)
+  const pull = smoothstep(at - 0.26, at - 0.06, t) * (1 - smoothstep(at - 0.04, at + 0.04, t));
+  v3(p, P.rH, -0.14, -0.08, -0.12, pull); // hand comes back toward the shoulder
+  v3(p, P.rP, -0.55, -0.45, -0.6, pull); // elbow lifts back
+  dirTo(p, P.swD, -0.45, 0.15, -0.35, pull); // blade points back over the shoulder
+  // 4) thrust sharply forward at the release
+  const release = smoothstep(at - 0.12, at + 0.04, t) * (1 - smoothstep(at + 0.1, Math.min(dur, at + 0.38), t));
+  to3(p, P.rH, 0.04, -0.1, 0.5, release); // hand drives forward to the aim
+  dirTo(p, P.swD, 0.02, 0.02, 1, release); // blade snaps forward at the target
   // the free hand: out and up, a sigil in the air (the palm open)
   to3(p, P.lH, 0.21, -0.16, 0.3, raise);
   to3(p, P.lP, 0.9, -0.18, -0.35, raise);

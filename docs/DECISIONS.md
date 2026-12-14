@@ -3991,3 +3991,16 @@ A future pick by the owner collapses the list to one look and makes it `DEFAULT_
 The queen's long panels and hair are the first female silhouette, so her cloth numbers live in the
 same LOOKS route as the other four: any further asymmetry (a skirt cut for the stride) is tuned
 there, not in `anim.js`.
+
+## ADR-133 — Spell 2 / Digit 2 is Grim Summoning (replaces Destructive Spell) (2026-12-14)
+- **Context:** the owner asked for a new Digit 2 summon — four Grims from the hermit look, a
+  coordinated 7-hit combo, then teleport away and vanish — with a dedicated casting animation
+  (step back, planted stance, raised wand, shoulder-level pull-back, sharp forward thrust).
+  `SPELL_ACTIONS` mapped `spell2 → destruct`; something had to give way.
+- **Decision:** `spell2 → grim` replaces `destruct` on the hotbar. The `destruct` spell definition
+  remains in `SPELLS` (still castable directly via `_startCast('destruct')` and used by tests), but
+  it is removed from `SPELL_ORDER` so it no longer appears on the HUD strip or answers to Digit 2.
+- **Consequences:** players summon Grims with 2 instead of blasting with the Destructive Spell.
+  The destruct spell is not deleted — it can be restored to the hotbar by adding it back to
+  `SPELL_ORDER` and remapping `spell2`. Existing tests that call `_startCast('destruct')` directly
+  still pass.

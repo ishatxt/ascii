@@ -640,6 +640,9 @@ respawn(x, z)                          // full restore, idle, facing north, clea
 restAtBonfire()                        // refill hp/flasks (no teleport)
 update(dt)
 debug: { god: boolean, infiniteFlasks: boolean, heal(), teleport(x, z), kill(),   // used by the Lab
+         autoPlay: boolean,            // true: the bot adds perfect parries / dodges (and clean cuts) on top of
+                                       //   the player's input (the Lab's "Auto-play", also ?auto=1): movement, attacks,
+                                       //   teleport, spells and block keep working
          infiniteTeleports: boolean,   // true: a blink spends no charge (player/teleport.js)
          freeCasts: boolean,           // true: every spell and art is always ready, nothing starts a cooldown (spells.js)
          castWhileFlying: boolean,     // true: the spells and arts may be cast in the saddle (player._tickFlyCast): the ride
@@ -3188,7 +3191,9 @@ Player → hud/audio/fx/flow:
   `player:ward {on, duration}` (the Protective Circle rose / ran out), `player:lumos {on}` (the light at the wand tip
   toggled), `player:broom {state}` (called / arrived, and the ride: mounted / flying / landing / dismounted; a refused
   mount repeats it with state mountFail and a reason, a forced landing with state landed; the ONE summoned broom,
-  spells.js + player/flight.js), `player:horse {state, reason?, speed?}` (the meadow's magical horse: mounted / ridden /
+  spells.js + player/flight.js), `player:grim {count, spell, name}` (Grim Summoning cast: count hermit reapers rise,
+strike a 7-hit combo together, then teleport away and vanish; spells.js),
+  `player:horse {state, reason?, speed?}` (the meadow's magical horse: mounted / ridden /
   dismounting / dismounted / walk / trot / gallop / dash; a hit, a rest, a boss or a reset lands him beside it with
   dismounted and a reason; horse.js), `player:teleport {x, z, charges}` (a blink landed: the aim point and the pool left),
   `player:teleportFail {reason, x, z, charges}` (no charge spent: empty, noTarget, tooClose, tooFar, outOfBounds or

@@ -160,7 +160,7 @@ const GHOST_PTS = 420; // points of his body an afterimage is drawn from (_sampl
 // The wizard's five spells (spells.js SPELL_ORDER): the remappable action → the spell id.
 const SPELL_ACTIONS = [
   ['spell1', 'ward'],
-  ['spell2', 'destruct'],
+  ['spell2', 'grim'],
   ['spell3', 'bolt'],
   ['spell4', 'lumos'],
   ['spell5', 'broom'],
@@ -309,7 +309,7 @@ export class Player {
     this.deadDown = false; // he died where he lay
     this.bladeLock = null; // { att, meter, push, decay, dur } while blades are locked (startBladeLock)
 
-    // Lab hooks (ARCHITECTURE.md: debug = { god, infiniteFlasks, infiniteTeleports, freeCasts,
+    // Lab hooks (ARCHITECTURE.md: debug = { god, autoPlay, infiniteFlasks, infiniteTeleports, freeCasts,
     // castWhileFlying, attackSpeed, heal(), teleport(x, z) })
     this.debug = {
       god: false,
@@ -3827,97 +3827,206 @@ export class Player {
     this.game.events?.emit(name, data);
   }
 }
-// --- Auto-Fight Bot v2 (paste at the very bottom of player.js) ---
-const _origPlayerUpdate = Player.prototype.update;
-Player.prototype.update = function (dt) {
-  if (this.autoFight === undefined) {
-    this.autoFight = new URLSearchParams(location.search).get('auto') === '1';
+// --- Auto-play: perfect parries, perfect dodges, clean cuts -------------------------------
+// The Lab's PLAYER → Auto-play toggle (also `?auto=1`): a bot that fights by the same rules the
+// player is held to. It listens to the game's own cues (`combat:tell` / `combat:flash`, emitted by
+// the wyrm, its fire, bullets and hazards alike) and answers every impact at the last moment:
+//   · a PARRY tapped inside DEFENSE.perfectParryWindow (a perfect parry: posture x1.5 + the counter
+//     cut, which the bot follows with the quick light),
+//   · a DODGE started inside DEFENSE.perfectDodgeWindow for a red / black blow (the plunge / the
+//     Ghostep / the flurry, as for the player),
+// and between them it closes to its reach and cuts. It ADDS to the player: movement, attacks,
+// teleport, spells, block and the rest are read as usual, and the bot layers its perfect answers on
+// top (with no stick input it closes in and circles by itself). Turn it off in the Lab to drop the bot.
+const AP = {
+  flashLead: 0.35, // TUNING.flashLead (dragon/tuning.js): a flash is this long before impact
+  parryAt: 0.075, // s before impact the guard is tapped (perfectParryWindow = 0.08)
+  dodgeAt: 0.13, // s before impact the roll starts (perfectDodgeWindow = 0.2)
+  cutGap: 0.3, // no cut is started with an impact closer than this
+  healGap: 0.9, // ... nor a flask
+  reach: 3.2, // m from the lock point: cut from here
+  close: 2.0, // m: closer than this and he steps off the body
+  sprintAt: 6.5,
+  healBelow: 0.42,
+  dodgeCooldown: 0.18,
+};
+// states the bot must not talk over: a move with its own clock / no input of its own
+const AP_BUSY = new Set(['plunge', 'flurry', 'ghostep', 'mikiri', 'lock', 'knockdown', 'getup', 'dead', 'ride', 'fly']);
+const AP_URL = () => {
+  try {
+    return new URLSearchParams(globalThis.location?.search ?? '').get('auto') === '1';
+  } catch {
+    return false;
   }
-  if (this.autoFight && this.alive && CONTROL.has(this.game?.state)) {
-    this._autoFight(dt);
-  }
-  return _origPlayerUpdate.call(this, dt);
 };
 
-function _findTell(d, g) {
-  const pools = [d, d?.ai, d?.brain, d?.combat, g?.combat, g?.flow];
-  for (const src of pools) {
-    if (!src || typeof src !== 'object') continue;
-    const cand = src.tell ?? src.activeTell ?? src.currentTell ?? src.currentAttack ?? src.attack ?? src.telegraph;
-    if (cand && typeof cand === 'object') {
-      const rem = [cand.timeToImpact, cand.rem, cand.left, cand.tLeft, cand.timer, cand.untilHit]
-        .find((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
-      const raw = String(cand.tell ?? cand.kind ?? cand.type ?? cand.color ?? '').toLowerCase();
-      if (rem !== undefined || raw) {
-        return { rem: rem ?? 0.12, kind: raw, unblockable: !!(cand.unblockable || cand.red || raw.includes('red')) };
-      }
+/** One cue in the bot's ledger: an impact due at `at` (game time), and how it must be answered. */
+Player.prototype._apCue = function (e, flash) {
+  const S = this._ap;
+  if (!S || !this.debug?.autoPlay || !e) return;
+  const now = fin(this.game?.time, this.time);
+  const tell = tellOf(e.tell ?? TELL.NORMAL);
+  let cue = null;
+  if (flash) {
+    // the flash is authoritative (it accounts for a held windup): re-time its tell
+    const at = now + AP.flashLead;
+    for (const c of S.cues) {
+      if (c.flashed || c.at < now - 0.05 || c.attack !== (e.attack ?? '')) continue;
+      if (!cue || Math.abs(c.at - at) < Math.abs(cue.at - at)) cue = c;
     }
-    if (typeof src.tellType === 'string' || typeof src.currentTellType === 'string') {
-      const raw = String(src.tellType ?? src.currentTellType).toLowerCase();
-      const rem = [src.tellTimer, src.tellRem, src.impactIn, src.timeToImpact]
-        .find((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0);
-      if (raw && raw !== 'none') return { rem: rem ?? 0.12, kind: raw, unblockable: raw.includes('red') };
-    }
+    if (cue) Object.assign(cue, { at, tell, hazard: !!e.hazard, bullet: !!e.bullet, flashed: true });
+    else S.cues.push({ at, tell, attack: e.attack ?? '', hazard: !!e.hazard, bullet: !!e.bullet, flashed: true });
+  } else {
+    if (!Number.isFinite(e.impactIn)) return;
+    S.cues.push({ at: now + e.impactIn, tell, attack: e.attack ?? '', hazard: !!e.hazard, bullet: !!e.bullet, flashed: false });
   }
-  return null;
-}
+  if (S.cues.length > 32) S.cues.splice(0, S.cues.length - 32);
+};
 
-Player.prototype._autoFight = function () {
-  const g = this.game, d = g.dragon, I = this.intent, Rb = this.rmb;
-  if (!this._dragonTargetable(d)) return;
+Player.prototype._apInit = function () {
+  const S = this._ap = { cues: [], wired: false, lastDodge: -Infinity };
+  const ev = this.game?.events;
+  if (typeof ev?.on !== 'function') return S;
+  S.wired = true;
+  ev.on('combat:tell', (e) => this._apCue(e, false));
+  ev.on('combat:flash', (e) => this._apCue(e, true));
+  return S;
+};
+
+/** Tap the guard now (a perfect parry if the blow lands inside perfectParryWindow). Only the parry
+ *  clock is armed: a manual swing / teleport is not cancelled, and a held guard stays the player's. */
+Player.prototype._apParry = function () {
+  this.rmb.parryT = this.time;
+  this.rmb.chain = false;
+};
+
+Player.prototype._autoPlayTick = function () {
+  const g = this.game, d = g?.dragon, st = this.state;
+  const S = this._ap ?? this._apInit();
+  // per-frame: the bot's footing / the answer it is arming (applied after the real input is read)
+  S.move = null;
+  S.arm = false;
+  S.roll = false;
+  if (!this.alive || !g || AP_BUSY.has(st)) return;
+  // the player still walks: the physical stick wins over the bot's footing, so auto-play never
+  // feels stuck (and on the field, before the wyrm is targetable, it is the only thing moving him)
+  const inp = g.input;
+  const stick = inp?.moveAxis?.();
+  const sx = fin(stick?.x), sy = fin(stick?.y);
+  const stickLen = Math.hypot(sx, sy);
+  const manual = stickLen > 0.12;
+  const I = this.intent;
+  if (manual) {
+    I.x = sx;
+    I.z = -sy; // W = north = −Z
+    I.len = Math.min(1, stickLen);
+    I.sprint = !!inp.act?.('sprint');
+  }
+  if (!this._dragonTargetable(d)) {
+    if (!manual) {
+      I.x = I.z = I.len = 0;
+      I.sprint = false;
+    }
+    return;
+  }
   if (!this.lockOn) this._setLock(true);
-
   d.lockPoint(this._lock);
-  const dx = this._lock.x - this.position.x, dz = this._lock.z - this.position.z;
+  const p = this.position;
+  const dx = this._lock.x - p.x, dz = this._lock.z - p.z;
   const dist = Math.hypot(dx, dz) || 1;
   const nx = dx / dist, nz = dz / dist;
+  const now = fin(g.time, this.time);
+  const cues = S.cues;
+  for (let i = cues.length - 1; i >= 0; i--) if (cues[i].at < now - 0.12) cues.splice(i, 1);
+  let cue = null;
+  for (const c of cues) if (c.at >= now - 0.02 && (!cue || c.at < cue.at)) cue = c;
+  const rem = cue ? cue.at - now : Infinity;
 
-  // 1. Heal with flask if HP drops below 55% and not already healing
-  if (this.hp < this.maxHp * 0.55 && this.flasks > 0 && this.state !== 'heal' && !this.buf.action) {
+  // 1. the next blow: answer it at the last moment (armed here, applied after _readInput so a
+  //    manual attack / teleport pressed on this frame cannot swallow the dodge)
+  if (cue && rem <= AP.dodgeAt && rem >= -0.02) {
+    if (dodgeOnly(cue.tell)) {
+      if (st !== 'roll' && st !== 'heal' && now - S.lastDodge > AP.dodgeCooldown) {
+        if (!manual) {
+          // roll across the blow: a sidestep that keeps the wyrm in front
+          I.x = -nz; I.z = nx; I.len = 1; I.sprint = false;
+          S.move = { x: I.x, z: I.z, len: 1, sprint: false };
+        }
+        S.roll = true;
+        S.lastDodge = now;
+        return;
+      }
+    } else if (rem <= AP.parryAt && this._canGuard()) {
+      S.arm = true;
+      return;
+    }
+  }
+  // a cue inside the parry window is close enough to hold position for it
+  if (cue && rem <= AP.parryAt) return;
+
+  // 2. the flask, only with a clear moment (a heal cannot be dodged out of)
+  if (
+    st !== 'heal' && LOCO.has(st) && !this.buf.action &&
+    this.hp < this.maxHp * AP.healBelow && (this.flasks > 0 || this.debug.infiniteFlasks) &&
+    rem > AP.healGap
+  ) {
     this._buffer('heal');
-    I.x = -nx; I.z = -nz; I.len = 1; I.sprint = true;
+    if (!manual) {
+      I.x = -nx; I.z = -nz; I.len = 1; I.sprint = false;
+      S.move = { x: I.x, z: I.z, len: 1, sprint: false };
+    }
     return;
   }
 
-  // 2. Check incoming attack tell & react immediately (even canceling mid-combo)
-  const tInfo = _findTell(d, g);
-  if (tInfo && tInfo.rem <= 0.24) {
-    const isRed = tInfo.unblockable || tInfo.kind.includes('red') || dodgeOnly(tInfo.kind);
-    if (isRed || tInfo.rem <= 0.14) {
-      // Strafe/step dodge for Ghostep & i-frames
-      I.x = -nz * 0.7 + nx * 0.7;
-      I.z = nx * 0.7 + nz * 0.7;
-      I.len = 1;
-      I.sprint = false;
-      this._buffer('roll');
-      return;
+  // 3. footing: close in, keep off the body, otherwise circle (unless the player is steering)
+  if (!manual) {
+    if (dist > AP.reach) {
+      I.x = nx; I.z = nz; I.len = 1; I.sprint = dist > AP.sprintAt;
+    } else if (dist < AP.close) {
+      I.x = -nx * 0.7; I.z = -nz * 0.7; I.len = 0.7; I.sprint = false;
+    } else {
+      I.x = -nz; I.z = nx; I.len = 0.55; I.sprint = false;
     }
-    if (this._canGuard() && (Rb.chain || this.time - Rb.upT >= DEFENSE.parryRearm)) {
-      Rb.parryT = this.time;
-      Rb.chain = false;
-      Rb.held = true;
-      Rb.edge = true;
-      return;
-    }
-  }
-  if (Rb.held && (!tInfo || tInfo.rem > 0.28)) {
-    Rb.held = false;
-    Rb.upT = this.time;
+    S.move = { x: I.x, z: I.z, len: I.len, sprint: I.sprint };
   }
 
-  // 3. Paced melee: close gap, don't mash endless combos when low HP or close to danger
-  if (dist > 3.4) {
-    I.x = nx; I.z = nz; I.len = 1; I.sprint = dist > 6.5;
-  } else if (dist < 1.65) {
-    // Back off slightly so we aren't glued to claws/fire
-    I.x = -nx * 0.65; I.z = -nz * 0.65; I.len = 0.65; I.sprint = false;
-  } else {
-    // Circling strafe + controlled single/two-hit pokes instead of reckless combo spam
-    I.x = -nz * 0.55; I.z = nx * 0.55; I.len = 0.55; I.sprint = false;
-    const busy = this.state === 'attack' || this.state === 'heavy' || this.state === 'roll' || this.state === 'heal';
-    if (!busy && !this.buf.action && LOCO.has(this.state)) {
-      this._buffer(d.broken ? 'heavy' : 'light');
-    }
-  }
+  // 4. clean cuts: only in a real opening (the quick counter cut after a perfect parry first)
+  if (st === 'heal' || !LOCO.has(st) || this.buf.action || rem <= AP.cutGap) return;
+  if (this.time <= fin(this.quickUntil, -Infinity)) this._buffer('light');
+  else if (dist <= AP.reach) this._buffer(d.broken ? 'heavy' : 'light');
 };
 
+const _origPlayerUpdate = Player.prototype.update;
+Player.prototype.update = function (dt) {
+  const dbg = this.debug;
+  // once, at the first update: `?auto=1` turns the bot on even over a Lab save that left it off; with
+  // no flag the toggle is the Lab's (a saved on/off, or off on a fresh save)
+  if (dbg && this._apUrlT === undefined) {
+    this._apUrlT = 1;
+    if (AP_URL()) dbg.autoPlay = true;
+    else if (dbg.autoPlay === undefined) dbg.autoPlay = false;
+  }
+  if (dbg?.autoPlay && this.alive && CONTROL.has(this.game?.state)) this._autoPlayTick(dt);
+  return _origPlayerUpdate.call(this, dt);
+};
+
+// auto-play ADDS to the real input, it does not replace it: the keyboard / mouse are read as usual,
+// and only then are the bot's footing (when the player is not steering) and its armed answer put
+// back — so attacks, teleport, spells, block, swap and the rest keep working while the bot still
+// perfect-parries and perfect-dodges.
+const _origReadInput = Player.prototype._readInput;
+Player.prototype._readInput = function (control, dt) {
+  const r = _origReadInput.call(this, control, dt);
+  const S = this._ap;
+  if (!control || !this.debug?.autoPlay || !S) return r;
+  if (S.move) {
+    const I = this.intent;
+    I.x = S.move.x;
+    I.z = S.move.z;
+    I.len = S.move.len;
+    I.sprint = S.move.sprint;
+  }
+  if (S.arm) this._apParry();
+  else if (S.roll) this._buffer('roll');
+  return r;
+};

@@ -5,6 +5,72 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-14 — Session 77: Grim Summoning (spell 2 / Digit 2)
+
+**Goal.** Add a new Digit 2 summon: four Grims built from the hermit look appear on the ground,
+perform a coordinated 7-hit combo together, then teleport away and vanish. Includes a dedicated
+casting animation: step back, plant feet shoulder-width apart, raise the wand arm, pull the wand
+back near shoulder level, then thrust sharply toward the target.
+
+**Done.**
+- `src/entities/player/grim.js` (new): `buildGrim` builds one Grim rig from `buildHero` + the hermit
+  `DEFAULT_LOADOUT`; `HeroAnimator` plays a `grimAttack` clip (windup, 7 scythe strikes, recovery);
+  `updateGrim` drives the state machine (idle → attack → vanish) and `removeGrim` cleans up.
+- `src/entities/player/spells.js`: added `grim` to `SPELLS` (count 4, hits 7, damage 18, cooldown 15),
+  replaced `destruct` with `grim` in `SPELL_ORDER`, added `_grim()` (spawns 4 Grims in a circle),
+  `_grimStrike()` (damage within scythe reach), `_updateGrims()` / `_clearGrims()` lifecycle, wired
+  into `update()` and `clear()`. Emits `player:grim {count, spell, name}`.
+- `src/entities/player/player.js`: `SPELL_ACTIONS` maps `spell2 → grim` (replaces `destruct`).
+- `src/entities/player/anim.js`: rewrote `castPose` — step back, planted shoulder-width stance,
+  raised wand, shoulder-level pull-back, sharp forward thrust at `castAt`.
+- `src/core/bindings.js`: `spell2` label → "spell 2 · grim summoning".
+- `src/ui/hud.js`: hotbar mark for spell 2 → `G`.
+- `src/ui/changelog.js`: spell 2 description → Grim Summoning.
+- `docs/ARCHITECTURE.md`: added `player:grim` event contract.
+- `tests/integration/integ.mjs`: added Grim Summoning coverage to `scenarioSpells` (4 Grims, 28 hits,
+  full vanish/cleanup).
+- Build passes (`dist/index.html` 2823 KB).
+
+**Verification.** `npm run build` green. Integration suite running.
+
+**Next.** Wait for test results, then add ADR for spell 2 replacement decision, update ROADMAP.
+
+---
+
+## 2026-12-14 — Session 76: Auto-play (perfect parries / dodges / cuts) and input passthrough
+
+**Goal.** Add a toggleable auto-play — perfect attacks, perfect dodges, clean cuts — from the Lab.
+The owner then reported that movement worked with it on but attack and teleport did not.
+
+**Bot.** `player.js` has `_autoPlayTick` + a cue ledger over `combat:tell` / `combat:flash` (the
+wyrm, fire, bullets and hazards): the guard is tapped 0.075 s before impact (inside
+`perfectParryWindow` 0.08), the roll starts 0.13 s out (inside `perfectDodgeWindow` 0.2), and a
+flash re-times a held windup (`flashLead` 0.35). A perfect parry is followed by the quick counter
+light; red / black blows get the roll. Footing: close to 3.2 m, circle, flask under 42 % only with
+a 0.9 s gap, cut only with a 0.3 s gap (heavy when the wyrm is broken).
+
+**Input bug.** The first pass skipped `_readInput` while auto-play was on and special-cased only
+movement: WASD moved, every button died. Now `_readInput` always runs first; the bot then re-applies
+only its footing (when there is no stick) and its armed parry / roll. `_apParry` stamps `rmb.parryT`
+alone, so a swing, teleport, spell, block, swap, flask, lock or broom press on the same frame is not
+swallowed. `?auto=1` is applied once at the first update and wins over a saved off; otherwise the
+Lab toggle (persisted like the other cheats) is in charge.
+
+**Lab / docs.** `CHEATS` + PLAYER → Auto-play (`player.debug.autoPlay`), badge `auto`, readout
+`auto-play`; ARCHITECTURE debug listing, dev README, CHANGELOG + WHAT'S NEW.
+
+**Verification.** `autoplay` green: live AI, no god mode — victory in ~59 s, 110 hits, 18 parries
+(17 perfect), 6 perfect dodges, 7 plunges, 3 blows taken (30 dmg). It walks with the stick and
+keeps manual attacks and teleports before and during the fight (0 failed blinks); `?auto=1`
+overrides a saved off. `lab` green, including the new button toggling and lighting. `parry`,
+`touch`, `pad` and `win` green. Build 2820 KB.
+
+**Known red, not from this change.** SPELLS' three ward-circle visual assertions (the spell FX was
+not touched). LOOKS is red at HEAD too (outfit tint / skirt / cloth assertions); no gear file is
+touched here. Both want their own pass.
+
+---
+
 ## 2026-12-11 — Session 75: five outfits (wizard, knight, hermit, king, queen), and ULTRA / MAX quality
 
 **Goal.** The owner asked for the outfit picker to be exactly five looks — keep the wizard, add a

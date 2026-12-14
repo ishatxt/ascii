@@ -40,7 +40,7 @@ const BADGE_POLL = 0.5; // closed-state badge check (real s)
 const STORE_KEY = 'avadra.lab.v1';
 // the player cheats the Lab remembers across a reload (prefs.cheats → player.debug): a page load is
 // the only way this build changes level, so the flags would otherwise reset every region
-const CHEATS = ['god', 'infiniteFlasks', 'infiniteTeleports', 'freeCasts', 'castWhileFlying'];
+const CHEATS = ['god', 'autoPlay', 'infiniteFlasks', 'infiniteTeleports', 'freeCasts', 'castWhileFlying'];
 const BAR_CELLS = 30;
 const BAR_SPAN = 0.9; // s before impact covered by the timing bar
 
@@ -1081,6 +1081,8 @@ export class Lab {
     const { body } = this._section(root, 'player', 'PLAYER');
     const grid = el('div', 'lab-grid', null, body);
     this.ui.godBtn = button(grid, 'God mode', () => this._togglePlayerFlag('god', 'god mode'));
+    this.ui.autoBtn = button(grid, 'Auto-play', () => this._togglePlayerFlag('autoPlay', 'auto-play'));
+    this.ui.autoBtn.title = 'the bot adds perfect parries and perfect dodges (and cuts in the gaps) on top of your play; your movement, attacks, teleport, spells and block keep working (also ?auto=1)';
     this.ui.flaskBtn = button(grid, 'Inf. flasks', () => this._togglePlayerFlag('infiniteFlasks', 'infinite flasks'));
     this.ui.tpBtn = button(grid, 'Inf. teleports', () => this._togglePlayerFlag('infiniteTeleports', 'infinite teleports'));
     this.ui.tpBtn.title = 'a teleport spends no charge: blink as often as you like (player.debug.infiniteTeleports)';
@@ -1467,7 +1469,7 @@ export class Lab {
     setText(pv.crit, p && Number.isFinite(p.critTimer) ? (p.critTimer > 0 ? `OPEN ${p.critTimer.toFixed(2)}s` : '-') : 'n/a');
     setText(pv.blocking, typeof p?.blocking === 'boolean' ? (p.blocking ? 'YES' : 'no') : 'n/a');
     const pd = p?.debug;
-    setText(pv.cheats, pd ? [pd.god && 'god', pd.infiniteFlasks && 'inf flasks', pd.infiniteTeleports && 'inf tp', pd.freeCasts && 'free casts', pd.castWhileFlying && 'cast on broom'].filter(Boolean).join(', ') || '-' : 'n/a');
+    setText(pv.cheats, pd ? [pd.god && 'god', pd.autoPlay && 'auto-play', pd.infiniteFlasks && 'inf flasks', pd.infiniteTeleports && 'inf tp', pd.freeCasts && 'free casts', pd.castWhileFlying && 'cast on broom'].filter(Boolean).join(', ') || '-' : 'n/a');
 
     // game
     setText(u.gv.state, show(g.state));
@@ -1476,11 +1478,13 @@ export class Lab {
 
     // controls that mirror live values
     setClass(u.godBtn, 'on', !!pd?.god);
+    setClass(u.autoBtn, 'on', !!pd?.autoPlay);
     setClass(u.flaskBtn, 'on', !!pd?.infiniteFlasks);
     setClass(u.tpBtn, 'on', !!pd?.infiniteTeleports);
     setClass(u.castBtn, 'on', !!pd?.freeCasts);
     setClass(u.airCastBtn, 'on', !!pd?.castWhileFlying);
     setClass(u.godBtn, 'na', !pd);
+    setClass(u.autoBtn, 'na', !pd);
     setClass(u.flaskBtn, 'na', !pd);
     setClass(u.tpBtn, 'na', !pd);
     setClass(u.castBtn, 'na', !pd);
@@ -1588,6 +1592,7 @@ export class Lab {
     const flags = [];
     const pd = g.player?.debug;
     if (pd?.god) flags.push('god');
+    if (pd?.autoPlay) flags.push('auto');
     if (pd?.infiniteFlasks) flags.push('inf flasks');
     if (pd?.infiniteTeleports) flags.push('inf tp');
     if (pd?.freeCasts) flags.push('free casts');
