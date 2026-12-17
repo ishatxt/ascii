@@ -2,7 +2,7 @@
 // Scorch, GroundFire, Scars and Destructibles on the REAL sets (the forest, the courtyard), wired
 // like src/world/world.js; the hero and the boss are small stand-ins that record what lands on them.
 // usage: node world.mjs <repoRoot> [scenario]
-//   scenario: sets | floor | colossus | chip | fell | cover | fire | throw | reset | grid | body | wreck | spread | wear | wall | reach | landmarks | budget | placed | all
+//   scenario: sets | floor | colossus | chip | fell | cover | fire | throw | reset | grid | body | wreck | spread | wear | wall | reach | landmarks | budget | placed | water | all
 // (body / budget run the REAL Dragon on the REAL forest: its body against the world, ARCHITECTURE.md
 // "Destruction" → "The wyrm's body")
 import { pathToFileURL } from 'node:url';
@@ -28,6 +28,8 @@ const { Scars } = await imp('src/world/scars.js');
 const { Destructibles, STATE } = await imp('src/world/destructibles.js');
 const { BREAK, BLOW, FIRE, SCAR } = await imp('src/world/breakTuning.js');
 const { createForest } = await imp('src/world/forest.js');
+const { createRiverWorld } = await imp('src/world/riverWorld.js');
+const { getLevel, levelFromSearch, LEVELS } = await imp('src/levels/index.js');
 const { ELDER_COLLIDERS } = await imp('src/world/landmarks.js');
 const ELDER_N = ELDER_COLLIDERS.length;
 const { createCourtyard } = await imp('src/world/courtyard.js');
@@ -1247,6 +1249,67 @@ const S = {
     FD.reset();
     const back = [t1, t2, t3, t4].every((b) => b.body.visible && b.body.shown.every((x) => x === 1) && off(b) < 1e-6);
     assert(back && fwrong() === 0 && scene(), 'restored: the trees stand whole where they stood, every rigid piece drawn where it stood, nothing joined the scene');
+  },
+
+  water() {
+    // The new map `i++` (riverWorld.js + water.js, ADR-136): the living water is its own level/set,
+    // never added to Cinderwood or any existing map; its flow coordinate never jumps, the river keeps
+    // the clearing walkable and the waterfall's particles pool and expire.
+    const F = build(createRiverWorld);
+    const w = F.set.water;
+    const plain = createForest(createSharedUniforms(), new Colliders());
+    assert(getLevel('i++')?.id === 'i++' && getLevel('i')?.id === 'i++' && levelFromSearch('?level=i++')?.id === 'i++' && levelFromSearch('?level=i%2B%2B')?.id === 'i++' && levelFromSearch('?level=river')?.id === 'i++', '?level=i++ / i / i%2B%2B / river pick the separate i++ map');
+    assert(LEVELS.some((L) => L.id === 'i++') && F.set.worldId === 'i++' && !plain.water, 'i++ has its own set with water; the existing Cinderwood set is unchanged and has none');
+    assert(!!w && w.group.parent === F.set.group, 'the water lives in the set\'s own group (hidden with the world)');
+    assert(w.surface && w.fall && w.topStream && w.rocks, 'river surface, waterfall, cliff-top source and rock cleft are all built');
+    const rows = w.rows;
+    assert(rows.length > 80, `the river has ${rows.length} centreline rows`);
+    let mono = true, minH = 99, maxH = 0, minF = 99, maxF = 0;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (i > 0 && !(r.flow > rows[i - 1].flow)) mono = false;
+      minH = Math.min(minH, r.half); maxH = Math.max(maxH, r.half);
+      minF = Math.min(minF, r.speedFactor); maxF = Math.max(maxF, r.speedFactor);
+    }
+    assert(mono && maxF > minF + 0.1 && maxH > minH + 0.8, `flow increases southward, width varies ${minH.toFixed(2)}..${maxH.toFixed(2)} m and narrow runs flow faster (${minF.toFixed(2)}..${maxF.toFixed(2)})`);
+    const pos = w.surface.geometry.attributes.position;
+    let yMin = 9, yMax = -9;
+    const fpos = w.fall.geometry.attributes.position;
+    for (let i = 0; i < fpos.count; i++) { const y = fpos.getY(i); yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); }
+    assert(yMax > 6.8 && yMin < 0.2 && yMax - yMin > 5, `the waterfall drops ${ (yMax - yMin).toFixed(1) } m into the pool`);
+    assert(w.material.blending === THREE.NoBlending && w.fallMaterial.blending === THREE.NoBlending, 'water writes the same untagged scene target as the ground/props (NO blending, ASCII pass-through)');
+
+    // the river is walkable: no river colliders, only the new rock outcrop and mossy boulders
+    const waterTags = new Set(['waterfallRock', 'mossRock']);
+    const blocked = F.colliders.circles.filter((c) => !waterTags.has(c.tag) && w.shore(c.x, c.z) < c.r + 0.55);
+    assert(blocked.length === 0, `no existing collider is taken over by the river or its bank (${blocked.length} touched)`);
+    const centre = w.rows.filter((r) => r.s < 14 && Math.hypot(r.x, r.z) < 24);
+    assert(centre.every((r) => w.shore(r.x, r.z) < 0), 'the river centreline stays clear inside the playable clearing');
+    assert(w.shore(0, 20) > 1 && w.shore(0, 8) > 1, 'the clearing\'s central paths are still dry land');
+    assert(w.grassFactor(w.rows[60].x, w.rows[60].z) === 0 && w.grassFactor(0, 10) === 1, 'grass is cleared inside the water and untouched in the meadow');
+    const sp = w.rows[60];
+    assert(w.grassFactor(sp.x + sp.nx * (sp.half + 0.35), sp.z + sp.nz * (sp.half + 0.35)) < 0.6, 'the bank thins the grass at the water\'s edge');
+
+    // particles: pooled, bounded, no NaN, and they all die once emission stops
+    const counts = [];
+    for (let i = 0; i < 600; i++) {
+      F.game.time += 1 / 60;
+      F.game.fx.alpha.update(1 / 60, F.game.time);
+      F.game.fx.add.update(1 / 60, F.game.time);
+      w.update(1 / 60, F.game);
+      if (i === 599) counts.push(F.game.fx.alpha.count, F.game.fx.add.count);
+    }
+    assert(F.game.fx.alpha.count < 80 && F.game.fx.add.count < 80 && counts.every((n) => Number.isFinite(n)), `water effects stay pooled and small after 10 s (${F.game.fx.alpha.count} alpha, ${F.game.fx.add.count} additive alive)`);
+    w.setQuality(0.3);
+    const before = F.game.fx.add.count;
+    for (let i = 0; i < 60; i++) { F.game.time += 1 / 60; F.game.fx.add.update(1 / 60, F.game.time); w.update(1 / 60, F.game); }
+    assert(F.game.fx.add.count <= 80, 'effects keep running on the low quality preset');
+    w.setQuality(1);
+    w.update(0, F.game); w.update(NaN, F.game);
+    let t = 0;
+    for (let i = 0; i < 600; i++) { t += 1 / 60; F.game.fx.alpha.update(1 / 60, t); F.game.fx.add.update(1 / 60, t); }
+    assert(F.game.fx.alpha.count === 0 && F.game.fx.add.count === 0, 'every water droplet, mist wisp and leaf expires back to the pool');
+    assert(w.light && w.light.color.every(Number.isFinite) && w.light.radius > 5, 'a cool moonlight bounce light sits at the fall');
   },
 
 };

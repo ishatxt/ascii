@@ -19,6 +19,17 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-17',
+        title: 'New map: i++ (the living river and waterfall)',
+        notes: [
+          'A new separate map called i++ is here, with a river winding south through the western clearing and a tall waterfall dropping into a pool beneath a mossy rock cleft.',
+          'Pick i++ on the title screen, in the Lab, or with level=i++ in the address. It is its own map: Cinderwood and the other maps are unchanged and have no water.',
+          'The water is drawn in fine dark glyphs with bright moving ripples, foam around stones and at the fall, mist, spray and a few leaves drifting downstream.',
+          'Walk right through the shallow river: it never blocks your path, and the grass thins and shortens naturally along its banks.',
+          'The waterfall has layered falling water, side trickles, wet stones and a cool moonlit glow visible from the clearing.',
+        ],
+      },
+      {
+        date: '2026-12-17',
         title: 'Outfits renamed: Grim, Vampire and Witch',
         notes: [
           'The Hermit outfit is now the Grim, and it carries the spectral blue scythe.',

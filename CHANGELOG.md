@@ -4,7 +4,8 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Sixty-nine pieces of work since 0.4.0:
+Seventy pieces of work since 0.4.0:
+- **New map: i++ (the living river and waterfall)** (2026-12-17, ADR-136). *Added:* **i++**, a separate exploration map (`?level=i++`, also `i`, `river` or `i%2B%2B`) with a living ASCII river that rises in a pool under a mossy rock cleft in the north-west wall and winds south through the western clearing, plus a layered waterfall with a cliff-top source, side trickles, foam, pool, mist, spray droplets, wet/mossy stones, bank pebbles and floating leaves. *Changed:* the river adapts its width to the room between objects and flows faster in narrow runs and slower in wide reaches; grass is cleared inside the water and thinned and shortened on its banks. The new map is picked on the title screen and in the Lab. The existing maps (Cinderwood, Ashfall, the Obsidian Throne and the Verdant Field) are unchanged and have no water; the river adds no colliders, and the waterfall's cool bounce light and fine glyphs stay in the house style. *Performance:* one surface mesh, one waterfall mesh, one prop-art cleft mesh and a small cliff-top stream; all animation is shader phase + delta-time pooled particles, with low-quality particle scaling.
 - **Outfits renamed: Grim, Vampire and Witch** (2026-12-17). *Changed:* the Hermit outfit is now the **Grim** and carries the spectral blue **scythe** from `hermit.js`; the King is now the **Vampire** and the Queen is now the **Witch**. The Lab's OUTFIT row shows the new names and `?heroLook=grim|vampire|witch` selects them.
 - **Avada Kedavra – Thunder Strike (LMB + RMB)** (2026-12-17). *Added:* press **LMB + RMB** together (the
   same frame, or within a blink of each other) to cast **Avada Kedavra – Thunder Strike**. The wizard lifts his

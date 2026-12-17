@@ -694,6 +694,11 @@ Spec: `docs/specs/ash-disciple.md`.
 - [ ] Horse polish: the owner's on-screen look check, pad bindings for mount / dash, a dedicated
       hoofbeat clip
 - [ ] Broom audio; pad bindings for mount / teleport
+- [x] New map `i++`: the living river and waterfall (separate exploration map, `?level=i++`;
+      adaptive-width flow-mapped ASCII river, layered waterfall with cliff-top source and side
+      trickles, rock cleft, wet/mossy stones, bank grass thinning, pooled mist/spray/leaves and a
+      cool bounce light; river adds no colliders; existing maps unchanged; ADR-136)
+- [ ] Owner look check on the `i++` river and waterfall at the real game camera and on the low quality preset
 
 ## Tech debt / ideas
 - [ ] Front-on reach: at ×1.25 the wyrm's chest sits above sword height, so only the overhead

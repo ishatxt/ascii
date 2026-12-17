@@ -4053,3 +4053,29 @@ there, not in `anim.js`.
   `GRIM_LOADOUT` with the full `hermit.skirt` reaper dress.
 - **Consequences.** Old `?heroLook=hermit|king|queen` URLs fall back to the default Wizard; the
   Lab OUTFIT row and URLs show Grim, Vampire and Witch. Tests and docs use the new look ids.
+
+## ADR-136 — The living river and waterfall are a separate map, `i++`, drawn in the house style (2026-12-17)
+
+- **Context.** The owner first asked for an animated ASCII river and waterfall as a world expansion,
+  then clarified that the new world must live in its own map named `i++` — **not** inside Cinderwood
+  or any existing map — while preserving the existing maps, camera, controls, combat and
+  performance, and keeping the dragon-look glyph style.
+- **Decision.** Water lives in `src/world/water.js`; `createForest(U, colliders, opts)` builds it only
+  when `opts.water` is true. `src/world/riverWorld.js` (`createRiverWorld`) enables it, and
+  `src/levels/iplusplus.js` registers the new level id `i++` (aliases `i`, `iplusplus`, `river`,
+  `waterfall`; `?level=i++`, URL-decoded `?level=i%2B%2B`, or `?level=i`), bossless like the Grass
+  Field and available in the title/Lab picker. Cinderwood and all other existing sets stay untouched
+  and have no water. The river centreline runs through the western clearing to a pool under a new
+  rock cleft; its half-width adapts to the clearance from existing obstacles, so no object is moved
+  or removed. The surface is a world-space `ShaderMaterial` writing untagged alpha 0 (pipeline
+  pass-through, like ground/soil) that prints only world-atlas glyphs on an advected flow lattice;
+  a pre-integrated flow coordinate gives narrow/fast and wide/slow reaches without seams. The
+  waterfall is a curved single-material sheet with three analytical falling layers, a veil and side
+  trickles, plus a small cliff-top stream. Rocks use `createPropArtMaterial`. Animation uses `uTime`
+  and delta-time pooled particles from `fx.alpha` / `fx.add` (quality-scaled); only the cleft /
+  new boulders add colliders, the river adds none, and grass masks come from a precomputed bank grid.
+- **Consequences.** Existing maps keep their original identity and layouts; `i++` is an independent,
+  walkable exploration map with a discoverable waterfall landmark. The water shaders are one extra
+  surface draw, one waterfall draw, one cliff-top draw and one rock draw. Water palette/foam
+  brightness and the exact waterfall silhouette are data/uniforms and shader constants in `water.js`
+  for an owner look pass.

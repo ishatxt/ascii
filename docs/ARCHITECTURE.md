@@ -2757,6 +2757,18 @@ A level: `{ id, aliases, name, sub, world, buildSet(U, colliders), createBoss(ga
   height (×), ash 0..1, replace }` (world.js thins / shortens / greys the meadow; grass.js `uAsh`).
   `replace: true` uses the set's `density` on its own instead of multiplying the forest meadow's
   radial thinning (the Grass Field, ADR-123: a field has no clearing edge to keep).
+  The separate map `i++` (`src/world/riverWorld.js`: `createRiverWorld`, `src/levels/iplusplus.js`, ADR-136)
+  builds `createForest(U, colliders, { water: true })` and is the only set that returns `water`
+  (`src/world/water.js`): `{ group, rows, surface, fall, topStream, rocks, material, fallMaterial,
+  rockMaterial, light, grassFactor(x,z) → 0..1, grassHeight(x,z) → ×, shore(x,z) (signed distance to
+  the water edge, positive outside), setQuality(k), update(dt, game) }`. `group` is already added to
+  the set's `group`; `world.js` keeps it as `world.water` (null on every other level), adds its
+  `light` to `game.lights`, multiplies `grassFactor/grassHeight` into the meadow density/height, calls
+  `update` while the world is visible, forwards `setQuality` and `debug.setVisible` hides it with the
+  set. The river adds no colliders; the cleft/new boulders add only their own collider circles.
+  Water prints through the untagged alpha-0 pass-through (NO blending) using world-atlas glyphs
+  only; animation is `uTime` + pooled glyph particles. The existing maps (`forest.js` without
+  `opts.water`, `field.js`, `courtyard.js`, `throneHall.js`) build no water.
   A set may also bring its own night and weather (ADR-070; the Obsidian Throne's set does):
   - `sky: { moonColor, moonDir, ambient, fogColor, fogNear, fogFar }` (all optional): world.js writes
     it into the shared uniforms once, right after the set is built.

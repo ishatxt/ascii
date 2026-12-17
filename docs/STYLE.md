@@ -935,6 +935,25 @@ each is drawn: *The look switches*, below.
   phone; without the great spell, with the picks on, 518 / 1642 / 1033 / 698 per form; Shen Hui's
   phase 3 about 700 – 1400.
 
+### The `i++` map's river and waterfall (2026-12-17, ADR-136; `world/water.js`)
+- **Rendered in the house style, not a blue mesh:** the water is a `ShaderMaterial` writing untagged
+  alpha 0 (the pipeline passes it straight through, like the ground and soil), printing only world
+  atlas glyphs through `glyphGrad()` on cells about 0.30 x 0.39 m. It adds no new font, pass or
+  glyph style. Palettes: deep `.:'`, mid/ripple `:-~·`, crest `*°+~`, foam `*°o·`, falling-water
+  `|/\'` and bright `*°|'`, wet bank `.,':-`.
+- **A dark body with cool highlights:** base water is deep blue-green-black, darker in the deep
+  middle and a little lighter at the shallow edge; glyph brightness rises only on moving crests,
+  glints and foam. Foam is a thin lace on the banks, rings/wakes around the submerged stones and
+  churn at the waterfall's foot. No giant glyph sprites, no saturated blue, no random per-frame
+  glyph rerolls: letters ride an advected flow lattice, so they move downstream and hold their form,
+  while wave/glint brightness varies continuously from `uTime`.
+- **Waterfall:** a curved single-material sheet combines three falling layers at different speeds,
+  a brighter inner veil and two small side trickles; the lip is brighter, the body is streaked with
+  vertical ribbon brightness and the foot dissolves into pool foam. The cliff-top source stream is
+  a small elevated surface mesh. Mist, spray droplets and drifting leaves are pooled glyph
+  particles (`fx.alpha` / `fx.add`), about one letter cell; the surrounding rocks and bank pebbles
+  use `createPropArtMaterial` with wet slate/moss vertex colouring.
+
 ### The look switches (2026-11-16, ADR-122)
 Every new look and every redraw of this pass was shown to the owner as two or three options on one
 rendered sheet, behind a URL switch (`duelist/lookSwitch.js` `lookOf`; COMBAT.md / ARCHITECTURE.md

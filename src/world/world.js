@@ -54,6 +54,8 @@ export class World {
     const buildSet = typeof game.level?.buildSet === 'function' ? game.level.buildSet : createForest;
     this.forest = buildSet(U, this.colliders);
     game.scene.add(this.forest.group);
+    this.water = this.forest.water ?? null;
+    if (this.water?.light) game.lights?.add?.(this.water.light);
     applySky(U, this.forest.sky);
     this.scorch = new Scorch(U, game);
     const extent = 150;
@@ -63,9 +65,17 @@ export class World {
     // (the Grass Field: the forest meadow's radial thinning is Cinderwood's layout, not a field's).
     const replace = !!G?.replace && typeof G.density === 'function';
     const meadow = replace ? null : meadowDensity(this.colliders, this.forest.treeSpots, this.forest.bare, extent, this.forest.slabs);
-    const density = replace ? G.density : typeof G?.density === 'function' ? (x, z) => meadow(x, z) * G.density(x, z) : meadow;
+    let density = replace ? G.density : typeof G?.density === 'function' ? (x, z) => meadow(x, z) * G.density(x, z) : meadow;
     const hk = Number.isFinite(G?.height) ? G.height : 1;
-    const height = hk === 1 ? meadowHeight : (x, z, rng) => meadowHeight(x, z, rng) * hk;
+    let height = hk === 1 ? meadowHeight : (x, z, rng) => meadowHeight(x, z, rng) * hk;
+    // the set's own water (Cinderwood's river): no grass in the water, thinner and shorter grass
+    // right on the banks so the river sits in the meadow instead of cutting a hard hole in it
+    if (this.water) {
+      const wf = this.water.grassFactor, wh = this.water.grassHeight;
+      const d0 = density, h0 = height;
+      density = (x, z) => d0(x, z) * wf(x, z);
+      height = (x, z, rng) => h0(x, z, rng) * wh(x, z);
+    }
     const q = CONFIG.quality[CONFIG.quality.length - 1];
     this.grass = createGrass(U, { count: q.grass, extent, density, height, ash: G?.ash ?? 0 });
     game.scene.add(this.grass.mesh);
@@ -185,6 +195,7 @@ export class World {
     this.quality = k;
     this.destructibles?.setQuality?.(k);
     this.scars?.setQuality?.(k);
+    this.water?.setQuality?.(k);
   }
 
   update(dt) {
@@ -196,6 +207,9 @@ export class World {
     this.fire.update(dt);
     this.scars.update(this.game.fxDt ?? dt, this.game.time);
     this.scorch.update(dt);
-    if (this._hidden === null) this.atmosphere.update(dt);
+    if (this._hidden === null) {
+      this.water?.update?.(dt, this.game);
+      this.atmosphere.update(dt);
+    }
   }
 }
