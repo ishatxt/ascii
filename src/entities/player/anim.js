@@ -1811,6 +1811,37 @@ function castPose(p, A) {
   const pl = A.player;
   const def = pl?.game?.spells?.def?.(pl.castId);
   const t = A.t, at = fin(def?.castAt, 0.5), dur = fin(def?.castTime, 0.9);
+  if (pl?.castId === 'avada') {
+    // Avada Kedavra: gather the storm overhead, then snap the wand straight forward at the
+    // release. The charge rises high and arched back; the thrust is sharp and low.
+    const up = smoothstep(0.02, Math.min(0.46, at * 0.78), t) * (1 - smoothstep(at - 0.1, at + 0.02, t));
+    const back = smoothstep(0.02, 0.2, t) * (1 - smoothstep(0.2, 0.5, t));
+    p[P.bodyZ] = lerp(p[P.bodyZ], -0.14, back);
+    p[P.bodyY] -= 0.035 * back;
+    p[P.spX] = lerp(p[P.spX], -0.22, up); // arch back, gathering the storm
+    p[P.hdX] = lerp(p[P.hdX], -0.32, up); // eyes on the raised wand
+    // wand arm high overhead, elbow lifted; the free hand raised beside it
+    to3(p, P.rH, 0.02, -0.56, 0.08, up);
+    to3(p, P.rP, -0.88, -0.3, 0.05, up);
+    dirTo(p, P.swD, 0.02, 0.98, 0.12, up);
+    dirTo(p, P.swF, 0.4, 0.05, 0.9, up);
+    to3(p, P.lH, 0.24, -0.44, 0.14, up);
+    to3(p, P.lP, 0.95, -0.35, -0.05, up);
+    to3(p, P.lD, 0.35, 0.7, 0.55, up);
+    to3(p, P.lN, 0.5, 0.35, 0.75, up);
+    freeLimp(p, up * 0.85);
+    // release: the body drives forward into a straight thrust of the wand
+    const rel = smoothstep(at - 0.1, at + 0.035, t) * (1 - smoothstep(Math.min(dur, at + 0.32), dur + 0.04, t));
+    p[P.bodyZ] = lerp(p[P.bodyZ], 0.14, rel);
+    p[P.spX] = lerp(p[P.spX], 0.16, rel);
+    p[P.hdX] = lerp(p[P.hdX], 0.03, rel);
+    to3(p, P.rH, 0.02, -0.08, 0.52, rel);
+    to3(p, P.rP, -0.5, -0.35, -0.2, rel);
+    dirTo(p, P.swD, 0.02, 0.0, 1, rel);
+    dirTo(p, P.swF, 0.15, 0.05, 1, rel);
+    to3(p, P.lH, 0.2, -0.18, 0.22, rel);
+    return;
+  }
   // 1) step back: the weight settles onto the rear foot at the very start
   const stepBack = smoothstep(0, 0.18, t) * (1 - smoothstep(0.18, 0.35, t));
   p[P.bodyZ] = lerp(p[P.bodyZ], -0.18, stepBack); // draw back off the front foot

@@ -4,7 +4,14 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Sixty-seven pieces of work since 0.4.0:
+Sixty-eight pieces of work since 0.4.0:
+- **Avada Kedavra – Thunder Strike (LMB + RMB)** (2026-12-17). *Added:* press **LMB + RMB** together (the
+  same frame, or within a blink of each other) to cast **Avada Kedavra – Thunder Strike**. The wizard lifts his
+  wand overhead as green energy gathers around it, then thrusts it forward and fires a long, jagged green
+  magical lightning beam. On impact the beam bursts into a storm of green sparks and motes, rings the ground
+  and shakes the screen while thunder rolls. Single **LMB**, **RMB** (heavy / hold-charge) and **MMB** (block /
+  parry) keep their normal attacks. *Fixed:* spell cooldown slots now cover every spell in the book (including
+  off-hotbar ones), and Grim Summoning's missing update/cleanup hookup was repaired.
 - **Grim Summoning on spell 2 / Digit 2** (2026-12-14). *Added:* pressing **2** summons **4 Grims**
   built from the hermit look — hooded reapers in deep black with spectral blue scythes. They rise on
   the ground around the caster, strike a coordinated **7-hit combo** together, then **teleport away

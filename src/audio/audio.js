@@ -24,7 +24,7 @@ import { TrackBank, TrackLoop } from './tracks.js';
 // play(name, opts) one-shots — opts.x/opts.z spatialise against the player (pan by Δx,
 // full level within 8 m, ≈ −12 dB at 35 m), opts.gain, opts.pan, opts.delay (s):
 //   player   swing{heavy,combo,thrust} slam hit{heavy,crit,part} hurt{damage,kind} sizzle roll
-//            footstep{sprint} heal noFlask lockOn{on} dodge gong
+//            footstep{sprint} heal noFlask lockOn{on} dodge gong avadaCharge avadaThunder
 //   combat   tellBlue tellRed tellTick flash{tell} parry{tell,chain} block{tell} guardBreak
 //            ghostep{slow}   (+ the sustained charge hum: player:charge → release/interrupt)
 //            plungeDive{exec} plungeHit{exec}
@@ -651,6 +651,14 @@ export class AudioEngine {
     });
     on('player:slam', (d) => this.play('slam', { x: d.x, z: d.z }));
     on('player:charge', (d) => this.charge?.start(d));
+    // Avada Kedavra (LMB + RMB): the charge hum during the cast, the thunder timed to the beam's hit
+    on('player:cast', (d) => {
+      if (d?.spell === 'avada') this.play('avadaCharge');
+    });
+    on('player:spell', (d) => {
+      if (d?.spell !== 'avada') return;
+      this.play('avadaThunder', { delay: Math.max(0, num(d.delay, 0.25)) });
+    });
     on('player:hitDragon', (d) => {
       // the plunge's own impact plays on player:plungeHit; a guarded strike's clash plays on
       // dragon:guard (a 'hit' here played over it)

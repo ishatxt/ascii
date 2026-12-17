@@ -672,6 +672,8 @@ Spec: `docs/specs/ash-disciple.md`.
 - [x] The bosses' arts on the wizard (1C: twelve techniques in two schools — the Ash Disciple's six
       and the Starless Lord's six — on 6 7 8 9 0 - with Z for the school, cast through the spell
       pipeline and hurting a boss through its `takeHit`; HUD strip and Lab row; ADR-130)
+- [x] Avada Kedavra – Thunder Strike (1C: LMB + RMB chord — overhead charging pose with green wand
+      glow, a long jagged green lightning beam, green impact blast, screen shake and thunder; ADR-134)
 - [x] Broom flight (1D: ride the summoned broom — mount / takeoff / cruise / land, camera-relative
       frame-rate independent movement, climb and sink, low obstacles push and high ones are flown
       over, the whole ground extent, one broom; ADR-126)

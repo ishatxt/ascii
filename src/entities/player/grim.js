@@ -57,7 +57,7 @@ export function buildGrim(game, U, x, z, yaw) {
   game.scene.add(root);
 
   const grim = {
-    game, U, rig, root, position, anim, batch,
+    game, U, rig, root, position, pilot, anim, batch,
     state: 'idle', // 'idle' | 'attack' | 'vanish'
     stateT: 0,
     yaw,

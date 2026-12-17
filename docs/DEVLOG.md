@@ -5,6 +5,46 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-17 — Session 78: Avada Kedavra – Thunder Strike (LMB + RMB chord)
+
+**Goal.** Add the chord-cast spell **Avada Kedavra – Thunder Strike**: pressing **LMB + RMB** together raises
+  the wand overhead while green energy gathers, then fires a long green magical lightning beam with jagged
+  branches; on impact a green particle explosion, screen shake and thunder play. Single LMB / RMB / MMB must
+  keep their existing light / heavy-charge / block meanings.
+
+**Done.**
+- `src/entities/player/spells.js`: added `SPELLS.avada` (cast 1.3 s, release 0.82 s, cooldown 14 s, beam
+  range 36 m, width 1.5 m, speed 92 m/s, damage 85, poise 48, heavy). `_avada()` resolves the line to the
+  nearest target or boss hurt sphere (or max range), starts the travelling beam and returns its impact delay.
+  `_updateAvada()` draws the charge glow (steel blobs in a green `fire.tint` zone plus green glyph sparks/motes),
+  `_drawAvadaBeam()` draws the green-steel core, sheath and jagged branches, and `_avadaImpact()` / `_avadaBlast()`
+  damage the body, call the world (`impact` / `ignite` / scorch), shake/punch the camera and burst green rings,
+  steel heat and glyph particles. Fixed `cd` initialisation and decay to cover every `SPELLS` key (so off-hotbar
+  `avada` and `destruct` have slots too).
+- `src/entities/player/grim.js`: fixed the missing `pilot` reference in the returned Grim and imported
+  `updateGrim` / `removeGrim` in `spells.js`, so Grim Summoning runs clean.
+- `src/entities/player/player.js`: LMB + RMB chord in `_readInput` — same-frame or within a 0.05 s
+  cross-frame window; consumes both presses, cancels a half-started light/heavy, and starts the `avada` cast.
+  Single LMB / RMB / MMB are untouched; the chord state resets on respawn and while control is off.
+- `src/entities/player/anim.js`: dedicated `avada` branch in `castPose` — arch back, raise the wand high
+  overhead with the free hand beside it, then a sharp forward thrust at `castAt`.
+- `src/audio/sfx.js` + `src/audio/audio.js`: `avadaCharge` (rising emerald hum/shimmer/static) and
+  `avadaThunder` (crack, rolling low boom and crackle). Audio subscribes to `player:cast` for the charge and
+  `player:spell` for the thunder, delayed by the beam's impact delay.
+- `tests/integration/integ.mjs`: new `avada` scenario (chord same-frame + cross-frame, single-button sanity,
+  charge/beam/impact visuals via fire/tint/glyph spies, damage, shake, cooldown, cleanup); updated the ward
+  visual assertions to the current 3.2 m fire ring + flame curtain; `tests/changelogcheck` fixed by adding the
+  missing Grim Summoning WHAT'S NEW entry alongside the new Avada one.
+- Docs: ARCHITECTURE event note (`player:spell.delay`), CHANGELOG, WHAT'S NEW, DECISIONS ADR-134, ROADMAP.
+
+**Verification.** `node tests/integration/integ.mjs . avada` and `. spells` green (0 console errors);
+`glyphcheck` green; changelogcheck green. Full `npm test` / build to be run before the PR.
+
+**Next.** Owner visual check of the green beam, branches and impact in the browser; tune the beam's look
+and damage/cooldown after playing it. Chord currently only plays on foot (not while riding the broom/horse).
+
+---
+
 ## 2026-12-14 — Session 77: Grim Summoning (spell 2 / Digit 2)
 
 **Goal.** Add a new Digit 2 summon: four Grims built from the hermit look appear on the ground,

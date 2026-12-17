@@ -202,6 +202,9 @@ export class Player {
     // was the attack button's until the heavy button came: a light no longer waits to see if it is held)
     this.hb = { held: false, t: 0 };
     this.rmb = { held: false, upT: -Infinity, parryT: -Infinity, edge: false, chain: false };
+    // LMB + RMB chord (Avada Kedavra): the press times of attack / heavy, so the two read as one
+    // cast when pressed on the same frame or within CHORD_WINDOW of each other
+    this.chord = { atkT: -Infinity, heavyT: -Infinity };
     this.vel = { x: 0, z: 0 }; // own movement
     this.want = { x: 0, z: 0 }; // desired movement this frame
     this.kb = { x: 0, z: 0 }; // knockback slide
@@ -675,6 +678,8 @@ export class Player {
     this.rmb.upT = -Infinity;
     this.rmb.parryT = -Infinity;
     this.rmb.chain = false; // a deflect's instant re-arm doesn't survive a respawn / reset
+    this.chord.atkT = -Infinity;
+    this.chord.heavyT = -Infinity;
     this.chargeK = 0;
     this.chargeFull = false;
     this.releaseK = 0;
@@ -904,6 +909,8 @@ export class Player {
       L.held = false;
       Rb.held = false;
       Rb.edge = false;
+      this.chord.atkT = -Infinity;
+      this.chord.heavyT = -Infinity;
       return;
     }
     // astride the horse: horse.js reads the reins itself; none of the hero's own combat actions are
@@ -914,6 +921,8 @@ export class Player {
       L.held = false;
       Rb.held = false;
       Rb.edge = false;
+      this.chord.atkT = -Infinity;
+      this.chord.heavyT = -Infinity;
       return;
     }
     const m = inp.moveAxis();
@@ -943,18 +952,38 @@ export class Player {
     if (inp.actPressed('swap')) this.switchWeapon();
     this._readCast(inp);
 
-    // attack (LMB / R1 / ATTACK): a press starts a light attack at once. heavy (RMB / R2 / HEAVY): a
-    // press starts the chain's heavy branch (combat.js heavyAfter); held past CHARGE.hold it is the
-    // charge, the dashing cleave (ADR-115)
-    if (inp.actPressed('attack')) this._buffer('light');
-    if (inp.actPressed('heavy')) {
-      L.held = true;
+    // LMB + RMB chord: pressed together (same frame or within CHORD_WINDOW) the two cast Avada
+    // Kedavra instead of a light / heavy swing. Either button alone keeps its own attack.
+    const CH = this.chord, CHORD_WINDOW = 0.05;
+    const aPress = inp.actPressed('attack'), hPress = inp.actPressed('heavy');
+    if (aPress) CH.atkT = this.time;
+    if (hPress) CH.heavyT = this.time;
+    const chord = (aPress && this.time - CH.heavyT <= CHORD_WINDOW) || (hPress && this.time - CH.atkT <= CHORD_WINDOW);
+    if (chord) {
+      CH.atkT = -Infinity;
+      CH.heavyT = -Infinity;
+      // drop any light / heavy press from the earlier half of the chord
+      this.buf.action = null;
+      L.held = false;
       L.t = 0;
-      this._buffer('heavy');
-    } else if (L.held) {
-      L.t += dt;
+      const sp = this.game.spells;
+      const canCast = ['idle', 'run', 'sprint', 'attack', 'heavy', 'charge', 'block', 'parry', 'cast'].includes(this.state);
+      if (this.alive && canCast && sp?.ready?.('avada')) this._startCast('avada');
+      else if (sp?.def?.('avada')) sp.fail?.('avada', sp.ready?.('avada') ? 'busy' : 'cooldown');
+    } else {
+      // attack (LMB / R1 / ATTACK): a press starts a light attack at once. heavy (RMB / R2 / HEAVY): a
+      // press starts the chain's heavy branch (combat.js heavyAfter); held past CHARGE.hold it is the
+      // charge, the dashing cleave (ADR-115)
+      if (inp.actPressed('attack')) this._buffer('light');
+      if (inp.actPressed('heavy')) {
+        L.held = true;
+        L.t = 0;
+        this._buffer('heavy');
+      } else if (L.held) {
+        L.t += dt;
+      }
+      if (L.held && (!inp.act('heavy') || L.t >= CHARGE.maxHold)) L.held = false; // released (or auto-release)
     }
-    if (L.held && (!inp.act('heavy') || L.t >= CHARGE.maxHold)) L.held = false; // released (or auto-release)
 
     // block (RMB): hold = block; a press counts as a parry attempt only after a full re-arm (anti-mash). A
     // successful deflect re-arms at once (Rb.chain): the next press counts as soon as RMB was released,
