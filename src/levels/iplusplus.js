@@ -1,26 +1,29 @@
-import { createRiverWorld } from '../world/riverWorld.js';
+import { createRiverWorld, RIVER_WORLD } from '../world/riverWorld.js';
 
-// `i++`: the living-river map. A separate, bossless exploration world (like the Grass Field) built
-// on the forest clearing with the adaptive ASCII river and layered waterfall (water.js, ADR-136).
-// It is selected with `?level=i++` (URL-encoded `i%2B%2B`), `?level=i` / `?level=river`, or from the
-// title screen's and Lab's level picker. The existing maps are untouched.
+// `i++`: The Long Pilgrimage — a 360m x 360m multi-region open world.
+// Start at the South-West bonfire inside a freezing arcane storm, explore ruined cloisters,
+// cursed pools, a weeping monolith, and a lantern graveyard, then cross the Twin Shadow Gates
+// into the Whispering Amber Woods and the sunlit Autumn Sanctuary & Great Mirror Pond.
 export const IPLUSPLUS = Object.freeze({
   id: 'i++',
   aliases: ['i', 'iplusplus', 'river', 'waterfall'],
   name: 'i++',
-  sub: 'the living river',
-  world: null,
+  sub: 'the long pilgrimage',
+  world: RIVER_WORLD,
   buildSet: createRiverWorld,
-  createBoss: () => null, // an exploration map: no boss
+  createBoss: () => null,
   text: Object.freeze({
-    arrive: ['A river runs through the hollow. Follow it north to the sound of falling water.', 'Rest at the bonfire to restore your flasks.'],
-    stir: 'The water stirs…',
+    arrive: [
+      'A freezing storm swallows the hollow. Follow the lanterns north-east along the old pilgrim stones.',
+      'Seek the Twin Shadow Gates—beyond the mist waits a quiet autumn morning.',
+    ],
+    stir: 'The storm stirs…',
     phase2: 'PHASE TWO',
     phase3: 'PHASE THREE',
-    victory: 'THE RIVER RUNS QUIET',
-    fallen: 'The river keeps flowing.',
-    restReset: 'The water settles.',
-    again: 'The river waits.',
-    rise: 'You rise again at the bonfire.',
+    victory: 'DAWN BREAKS OVER THE POND',
+    fallen: 'The storm endures.',
+    restReset: 'The mist settles.',
+    again: 'The long road waits.',
+    rise: 'You wake beside the storm-fire.',
   }),
 });
