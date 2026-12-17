@@ -58,7 +58,8 @@ export class World {
     if (this.water?.light) game.lights?.add?.(this.water.light);
     applySky(U, this.forest.sky);
     this.scorch = new Scorch(U, game);
-    const extent = 150;
+    const extent = this.forest.extent ?? 150;
+
     const G = this.forest.grass ?? null;
     // a set may thin and shorten its grass (`grass: { density(x, z) → 0..1 factor, height, ash }`):
     // the Ashfall courtyard's burned hillside. `replace: true` uses the set's density on its own
