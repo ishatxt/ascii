@@ -270,7 +270,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [ ] Follow-ups:
   - [ ] The owner's look at it in play and on the phone
   - [ ] The idle actions re-posed from the hand on the belt, if they read wrong
-  - [ ] The other outfits (`?heroLook=`: Knight, Hermit, King, Queen) looked at in both stances
+  - [ ] The other outfits (`?heroLook=`: Knight, Grim, Vampire, Witch) looked at in both stances
 
 ## M1.38 — The world breaks (2026-11-15, `world/destruction`, ADR-107; staged PRs by parallel sessions)
 - [x] Breakables in a rigid batch, ground fire that burns where it lands, cover, marks, the reset;
@@ -694,6 +694,11 @@ Spec: `docs/specs/ash-disciple.md`.
 - [ ] Horse polish: the owner's on-screen look check, pad bindings for mount / dash, a dedicated
       hoofbeat clip
 - [ ] Broom audio; pad bindings for mount / teleport
+- [x] New map `i++`: the living river and waterfall (separate exploration map, `?level=i++`;
+      adaptive-width flow-mapped ASCII river, layered waterfall with cliff-top source and side
+      trickles, rock cleft, wet/mossy stones, bank grass thinning, pooled mist/spray/leaves and a
+      cool bounce light; river adds no colliders; existing maps unchanged; ADR-136)
+- [ ] Owner look check on the `i++` river and waterfall at the real game camera and on the low quality preset
 
 ## Tech debt / ideas
 - [ ] Front-on reach: at ×1.25 the wyrm's chest sits above sword height, so only the overhead

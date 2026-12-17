@@ -5,6 +5,124 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-17 — Session 81: New map `i++` — the living river and waterfall
+
+**Goal.** Build a beautiful, animated ASCII river and waterfall as a **new separate map named
+`i++`**, not inside Cinderwood or any existing map, keeping the existing maps, paths, camera,
+controls, house style and performance unchanged.
+
+**Done.**
+- **Separate map:** `src/world/riverWorld.js` (`createRiverWorld`) builds the forest clearing with
+  `createForest(U, colliders, { water: true })`, and `src/levels/iplusplus.js` registers the level
+  `IPLUSPLUS` as id `i++` (aliases `i`, `iplusplus`, `river`, `waterfall`; `?level=i++`, `?level=i`,
+  `?level=i%2B%2B` and the title/Lab pickers). It is a bossless exploration map. `forest.js` only
+  creates water when `opts.water` is set, so Cinderwood and every other existing set return no
+  `water` and are unchanged.
+- `src/world/water.js`: new `createWater(U, colliders, { obstacles })` + `WATER_LAYOUT`. A Catmull-Rom
+  centreline runs from a pool under a rock cleft at the north-west edge (`-13.8,-26.35`), south
+  through the western clearing to the tree line (`-22.2,19`). Each row gets an adaptive half-width
+  from the nearest existing-obstacle clearance (pool 3.05 m; river 1.15–2.55 m), so no object is
+  moved or deleted; a flow-integrated coordinate makes narrow runs visibly faster and wide reaches
+  slower while remaining seamless across joins.
+- **ASCII water:** a world-space `ShaderMaterial` (untagged alpha 0, NO blending, pass-through like
+  the ground/soil) draws the river surface, wet bank strip and cliff-top stream. It uses only world
+  atlas glyphs (`gis()`): dim deep `.:'`, mid/ripple `:-~·`, crest `*°+~`, foam `*°o·`, bank `.,':-`.
+  Glyph cells advect in flow space, so letters move with the water and hold their shape; waves,
+  glints, depth darkening (shallow edges → dark centre), rock ring waves/foam, pool churn/foam at
+  the fall and subtle moon sheen are all procedural and delta-time driven from `uTime`.
+- **Waterfall:** a curved vertical `ShaderMaterial` sheet with three analytical falling layers plus
+  a bright veil and two side trickles, all one geometry/material; lip highlights, vertical ribbons,
+  base foam and spray glow. Fed by a small elevated source stream on the cliff top. Foam/mist/spray
+  spawn as pooled glyph particles (`game.fx.alpha` / `.add`) via reused descriptors, seeded RNG,
+  delta time and quality-scaled rates; a few leaves drift along the river.
+- **Rock cleft & bank details:** flat-facet rock shoulders/back wall/top caps, mossy base stones,
+  partially submerged river rocks (8, six get shader wakes), small mossy bank boulders and pebbles,
+  all through `createPropArtMaterial` (prop-art path, `markCaster` on the cleft mesh). New colliders:
+  3 for the cleft + bigger new boulders only; the river/pool remain walkable. A cool moon-blue
+  point light (`water.light`) is added to `game.lights` by `world.js`.
+- **Grass integration:** `water.grassFactor/grassHeight` use a precomputed bank grid; `world.js`
+  multiplies them into the meadow density and height so grass is absent inside the water, thinned
+  and shorter at the banks (flowers remain in the surrounding grass). `world.js` also stores
+  `this.water` (only the i++ set has one), updates it (when the world is visible), forwards
+  `setQuality(k)` and hides it with `forest.group` in Lab debug. `forest.js` passes existing obstacle
+  circles/spots/slabs to the width solver when `opts.water` is set.
+- **History/docs:** this DEVLOG entry, CHANGELOG `[Unreleased]`, WHAT'S NEW (`src/ui/changelog.js`),
+  ADR-136, ARCHITECTURE set/water contract, STYLE water section, ROADMAP.
+
+**Verification.** `node tests/integration/world.mjs . water` green (i++ level lookup, Cinderwood
+has no water, flow monotonic, width/speed variation, 6.9 m drop, no existing collider overlapped,
+centreline walkable, grass masks, pooled and expiring particles, low-quality scaling);
+`node tests/glyphcheck.mjs .` bad=0; `node tests/changelogcheck.mjs .`; `npm run build` as
+reported in the final message. No browser visual check (Chrome unavailable in this environment) —
+the look at the game camera and the waterfall/foam palette still need an owner pass.
+
+**Next.** Owner look pass on the water/waterfall from the real camera (and low preset); possible
+follow-ups: tune foam brightness, add owner-picked look switches if wanted, check shader compile
+and framerate in a real browser.
+
+---
+
+## 2026-12-17 — Session 80: Grim, Vampire and Witch outfits; Grim carries the scythe
+
+**Goal.** Give the playable Hermit outfit the Grim weapon (the spectral blue scythe from
+`gear/hermit.js`) and rename the outfit options: hermit → **grim**, king → **vampire**,
+queen → **witch**.
+
+**Done.**
+- `src/entities/player/gear/hermit.js`: added `GRIM_LOOK_LOADOUT` (the playable Grim's outfit — the
+  original hood, robe, sleeves and cloak over the Wanderer's boots and coat tails, with
+  `weapon: 'hermit.scythe'`). Kept `GRIM_LOADOUT` as the summoned Grims' full reaper kit
+  (`hermit.skirt` included); `player/grim.js` imports and re-exports it.
+- `src/entities/player/gear/looks.js`: `HERO_LOOKS` is now `wizard, knight, grim, vampire, witch`
+  with display names Wizard, Knight, Grim, Vampire, Witch; `grim` wears `GRIM_LOOK_LOADOUT`.
+- Updated the URL/look tests (`tests/integration/integ.mjs`, `lord.mjs`), main/README comments,
+  ARCHITECTURE's outfit contract, ROADMAP and WHAT'S NEW / CHANGELOG.
+
+**Verification.** `node tests/integration/integ.mjs . spells` green; `looks` checks the renamed
+registry, `grim` scythe loadout and Lab switching (the remaining LOOKS failures are pre-existing:
+`tint gem` entries in the Vampire/Witch palettes and the older cloth-route checks for those looks
+and the long-standing Grim cloak). No browser visual check (Chrome unavailable).
+
+**Next.** Owner look pass on the Grim scythe in hand and the renamed OUTFIT row.
+
+---
+
+## 2026-12-17 — Session 79: Grim Summoning completed (hermit scythes, lockstep combo, teleport, cast pose)
+
+**Goal.** Finish the partial Grim Summoning (spell 2): 4 Grims in the full hermit look from
+`hermit.js` on the ground, all four striking a coordinated 7-hit combo together, then teleporting away
+and disappearing; plus the dedicated step-back / shoulder-width plant / wand-raise / pull-back /
+sharp-thrust cast animation.
+
+**Done.**
+- `src/entities/player/grim.js`: `GRIM_LOADOUT` now wears the full hermit set from `hermit.js`
+  (`hermit.hood`, `hermit.tunic`, `hermit.arms`, `hermit.skirt`, `hermit.cloak`, `hermit.scythe`)
+  instead of the wanderer sword/skirt. Rewrote `grimAttackPose` around the scythe's axes (shaft
+  upright along `swF`, curved blade sweeping across the front along `swD`) with seven alternating
+  diagonal sweeps. Added `wait` state so the group only begins vanishing after every Grim has
+  finished its seven strikes; `triggerVanishGrim()` and the new vanish sequence teleport each Grim
+  12 m away and hide it at `TELEPORT_AT` (0.16 s) with dark glyph puffs at departure and arrival
+  (no sliding).
+- `src/entities/player/spells.js`: `_grim()` places the four Grims round the nearest live target /
+  boss body within 14 m (else round the caster), facing the focus, with summoning rings and sparks;
+  `_grimFocus()` finds that point. `_updateGrims()` triggers the group vanish only when all four
+  are waiting, then removes them; `_grimStrike()` reports a cut to the world on a landed hit.
+- `src/entities/player/anim.js`: added a dedicated `grim` branch in `castPose` — step back, feet
+  planted shoulder-width apart, wand arm raised, wand pulled back beside the shoulder with the
+  chest coiled, then a sharp forward thrust at `castAt`; fixed the generic cast pull-back that used
+  `v3` (ignoring its blend factor) and snapped the wand in one frame.
+- `tests/integration/integ.mjs`: extended the Grim assertions to check the hermit scythe loadout,
+  ground spawn spread, lockstep 7 hits each, group teleport-away (`teleported`, hidden, >6 m moved)
+  and cleanup.
+- Docs: updated CHANGELOG, WHAT'S NEW notes and ADR-133 implementation note.
+
+**Verification.** `node tests/integration/integ.mjs . spells` green (0 console errors), including
+all new Grim assertions; glyph/changelog checks and `npm run build` to run before commit.
+
+**Next.** Owner visual check of the scythe sweeps and the cast pose in the browser.
+
+---
+
 ## 2026-12-17 — Session 78: Avada Kedavra – Thunder Strike (LMB + RMB chord)
 
 **Goal.** Add the chord-cast spell **Avada Kedavra – Thunder Strike**: pressing **LMB + RMB** together raises

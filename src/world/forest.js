@@ -7,6 +7,7 @@ import { CONFIG } from '../core/config.js';
 import { TAU } from '../core/math.js';
 import { buildElderWyrm, buildCinderTree, buildCinderStump, landmarkPoint, ELDER_COLLIDERS } from './landmarks.js';
 import { BREAK } from './breakTuning.js';
+import { createWater } from './water.js';
 
 // Procedural forest ring around a moonlit clearing: blob oaks and pines (leaf-ramp ASCII),
 // a broken standing-stone circle, boulders, flagstones, the bones of past challengers near
@@ -684,7 +685,7 @@ export const FOREST_LANDMARKS = {
   tree: { x: -29.5, z: -5.5, yaw: 1.2, s: 1 },
 };
 
-export function createForest(U, colliders) {
+export function createForest(U, colliders, opts = {}) {
   const rng = mulberry32(CONFIG.seed);
   const W = CONFIG.world;
   const group = new THREE.Group();
@@ -1008,8 +1009,25 @@ export function createForest(U, colliders) {
   group.add(treeMesh, propMesh, stumpMesh, stoneMesh, slabMesh, shardMesh);
   markCaster(group);
 
+  // The river and waterfall (water.js) belong to the separate map `i++` (riverWorld.js), not
+  // Cinderwood: createForest builds its original forest unchanged unless `opts.water` asks for the
+  // river map. Its adaptive width is limited by the layout below, so it never has to remove an
+  // object to fit; the bank strip and grass thinning are part of the same water object.
+  let water = null;
+  if (opts.water) {
+    const waterObstacles = [];
+    for (const t of treeSpots) waterObstacles.push({ x: t.x, z: t.z, r: Math.min(1.1, t.r * 0.45) });
+    for (const b of breakables) {
+      if (b.kind === 'flagstone' || b.kind === 'cinderTrunk') continue;
+      waterObstacles.push({ x: b.x, z: b.z, r: Math.min(1.5, b.r ?? 0.6) });
+    }
+    for (const s of slabs) waterObstacles.push({ x: s.x, z: s.z, r: 0.45 });
+    water = createWater(U, colliders, { obstacles: waterObstacles });
+    group.add(water.group);
+  }
+
   return {
-    group, treeSpots, bare, slabs, nest, bonfire: { x: bf.x, z: bf.z },
+    group, treeSpots, bare, slabs, nest, bonfire: { x: bf.x, z: bf.z }, water,
     material: mat, stoneMaterial: stoneMat, slabMaterial: slabMat,
     breakables,
   };

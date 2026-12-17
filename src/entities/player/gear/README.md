@@ -18,15 +18,15 @@ buildHero(U, {});                                         // the plain undersuit
 | File | What it holds |
 | --- | --- |
 | `index.js` | `SLOTS`, the `GEAR` registry, `registerItem`, `getItem`, `DEFAULT_LOADOUT`, `WANDERER_LOADOUT`, `BASE_LOADOUT`, `resolveLoadout`, `SWORD_PARAM` and `swordFromUrl()` (the `?sword=` pick, below) |
-| `hermit.js` | the Hermit set (the old Shrouded set, the default since ADR-043): hood, wrap tunic, bound sleeves, the tattered cloak (`HERMIT_SHEETS`: a narrow cape down his back and a drape on each arm, ADR-073). Built from `heroGeo.js` sheets only, no sculpted parts. Also exports `buildHoodHair`, the head hair the other outfits reuse |
+| `hermit.js` | the Grim set (the old Shrouded set, the default since ADR-043): hood, reaper robe, wide sleeves, the deep-black flowing cloak and the spectral blue scythe (`hermit.scythe`, also added to the playable Grim look via `GRIM_LOOK_LOADOUT`). `GRIM_LOADOUT` is the summoned Grims' full kit; `HERMIT_SHEETS` and `buildHoodHair` are shared with the other outfits |
 | `wanderer.js` | the Wanderer's set, one item per slot, plus its data (`COAT_PANELS`, `CAPE_SHEETS`). Its legs, coat tails and sword are part of the default loadout |
 | `base.js` | the undersuit: fallback items for `chest`, `arms`, `legs` |
 | `moonblade.js` | the moon looks, for the owner's pick (2026-11-14): `moon.sheet` (the sheet's blade, built in code from a profile, `bladeGeometry(spec)`, on the longsword's swept guard with a silver rim round the pommel), `moon.ribbon` (the same with an unforked strip of the cloak's hem off the pommel: it echoes the Ash Disciple's tassel), `moon.crescent` (a silver crescent moon cradling the star gem in place of the swept quillons: it echoes the Starless Lord's crescents). `SWORD_LOOKS`, `SWORD_PARAM`, `MOONBLADE_ITEMS`. Each keeps the longsword's `dims` and its materials (part 17 flares). `?sword=today\|sheet\|ribbon\|crescent` (`swordFromUrl`, player.js) and the Lab's 'sword' row wear one. After the pick the winner becomes `wanderer.sword` (its build replaces `buildSword`) and the others, `SWORD_PARAM` and `swordFromUrl` go; a winner that is not today's also drops the `blade.*` parts from hero_parts.py / heroParts.js |
 | `hands.js` | `buildFreeHand(ctx)`: the free hand every `arms` item that draws hands calls (one hand for every outfit) |
 | `sheet.js` | `hangSheet(ctx, parent, d, mats)`: one cloth sheet or ribbon on the streamer springs, from data; `panelSkirt(ctx, PANELS, { seed })`: a skirt of coat panels on the pelvis |
-| `looks.js` | the outfit options (the owner's five, 2026-12-11): **wizard** (`DEFAULT_LOOK`), **knight**, **hermit**, **king**, **queen**. `HERO_LOOKS` (id → `{ id, name, loadout, tint }`), `LOOK_IDS`, `DEFAULT_LOOK`, `getLook`, `heroLookFromSearch`, `heroLookUrl`. Read by `main.js` (`?heroLook=`) and `player.js`; nothing in `gear/` imports it |
-| `knight.js`, `king.js` | the Knight's and King's art: the Moon Warden (`KNIGHT_LOADOUT` / `KNIGHT_TINT`, the knight) and the Moonlit Robe (`KING_LOADOUT` / `KING_TINT`, the king) |
-| `queen.js` | the queen (2026-12-11): a crowned woman in a long violet gown — long hair and a five-point gold circlet (`queen.crown`), six wide panels with a pale-gold hem (`queen.skirt`, `QUEEN_PANELS`) over the (tinted) hermit robe and wand. `QUEEN_LOADOUT`, `QUEEN_TINT` |
+| `looks.js` | the outfit options (the owner's five, 2026-12-11; renamed 2026-12-17): **wizard** (`DEFAULT_LOOK`), **knight**, **grim**, **vampire**, **witch**. `HERO_LOOKS` (id → `{ id, name, loadout, tint }`), `LOOK_IDS`, `DEFAULT_LOOK`, `getLook`, `heroLookFromSearch`, `heroLookUrl`. Read by `main.js` (`?heroLook=`) and `player.js`; nothing in `gear/` imports it |
+| `knight.js`, `king.js` | the Knight's and Vampire's art: the Moon Warden (`KNIGHT_LOADOUT` / `KNIGHT_TINT`, the knight) and the Moonlit Jiangshi robe (`KING_LOADOUT` / `KING_TINT`, the vampire) |
+| `queen.js` | the witch (2026-12-11): a gothic woman in a long black frock gown — long hair under a pointed witch hat (`queen.crown`), six sweeping panels (`queen.skirt`, `QUEEN_PANELS`), a billowing cloak and an emerald-Lumos staff. `QUEEN_LOADOUT`, `QUEEN_TINT` |
 | `wizard.js` | the wizard (ADR-124): `wizard.hat` (wide-brimmed pointed hat, band and buckle, the beard and locks), `wizard.robe` (the robe's body, deep V collar, rope belt), `wizard.sleeves` (bell sleeves to the wrist, violet cuffs, the hands), `wizard.skirt` (`WIZARD_PANELS`: six long panels with a pale hem), `wizard.wand` / `wizard.staff` (the weapon slot: an ash rod with a violet shard, and a tall ironwood stave with a moonstone in silver claws — same `sword` joint and ground clamp as the longsword; swapped with X), `WIZARD_LOADOUT` (staff in hand, the Wanderer's boots), `WIZARD_TOOLS` and `WIZARD_TINT` |
 | `../heroGeo.js` | the geometry builders every item is made of |
 | `../heroDims.js` | `DIM`, `BODY`, `REST`, `HAIR_CLUSTERS` (the body's measurements) |
@@ -41,8 +41,8 @@ bosses build from `HERO_INK` too). To add one: a file here with its items (`<set
 from `heroGeo.js`, `sheet.js` and `hands.js`), registered in `index.js`'s loop; a `HERO_LOOKS` entry
 in `looks.js`. `?heroLook=<id>` wears it, the Lab's OUTFIT row switches it live. The wizard
 (`wizard.js`, ADR-124) is `DEFAULT_LOOK`; the knight wears the Moon Warden's lamellar plates, the
-hermit the Shrouded wanderer's hood and cloak (the old default loadout, untinted), the king the
-Moonlit Robe, and the queen is the new female look (`queen.js`, ADR-132). The shaded-face twins and
+grim the Shrouded wanderer's hood and cloak plus the spectral blue scythe (untinted), the vampire
+the Moonlit Jiangshi robe, and the witch the gothic hat, gown and staff (`queen.js`, ADR-132). The shaded-face twins and
 the Swallow are gone with the picker.
 Once the owner picks one, `looks.js` and the losing art go and the pick becomes `DEFAULT_LOADOUT`
 (its tint applied beside it).
@@ -61,7 +61,7 @@ gets the `base.*` item for it. Any other slot may be empty.
 | `legs` | hips, thighs, shins, feet, and what is strapped to them: hip straps, knee straps, boots, greaves, knee guards | `pelvis`, `legs.{R,L}.{thigh,shin,foot}` | `wanderer.legs` |
 | `waist` | cloth hanging from the belt line: skirt panels, tassets | `pelvis` | `wanderer.skirt` |
 | `back` | cloaks and capes | `chest`, and `arms.{R,L}.upper` for sheets draped over an arm | `hermit.cloak` |
-| `weapon` | the weapon in the right hand: blade, grip, guard, pommel, gem | `sword` | `wanderer.sword` |
+| `weapon` | the weapon in the right hand: blade, grip, guard, pommel, gem | `sword` | `wanderer.sword` (`hermit.scythe` for the Grim look) |
 
 `arms` and `legs` own the limb itself (there is no skin mesh under the sleeves or the pants), so an
 item for those slots must draw the whole limb, hands and feet included. `chest` likewise owns the

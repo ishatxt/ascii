@@ -1,4 +1,4 @@
-import { DEFAULT_LOADOUT } from './index.js';
+import { GRIM_LOOK_LOADOUT } from './hermit.js';
 import { KNIGHT_LOADOUT, KNIGHT_TINT } from './knight.js';
 import { WIZARD_LOADOUT, WIZARD_TINT } from './wizard.js';
 import { KING_LOADOUT, KING_TINT } from './king.js';
@@ -8,15 +8,16 @@ import { QUEEN_LOADOUT, QUEEN_TINT } from './queen.js';
 // materials, model.js tintHero). main.js reads `?heroLook=<id>` into `game.heroLook`; the Player
 // wears it, the Lab's OUTFIT row and `game.pickHeroLook(id)` switch it live.
 //
-// The owner's five (2026-12-11): the wizard (the game's default), the knight (lamellar plates),
-// the hermit (hood and cloak), the king (moonlit robe) and the queen (crown and gown).
+// The owner's five (2026-12-11; renamed 2026-12-17): the wizard (the game's default), the knight
+// (lamellar plates), the grim (hood, cloak and scythe), the vampire (moonlit Jiangshi robe) and
+// the witch (gothic gown, hat and staff).
 
 export const HERO_LOOKS = Object.freeze({
   wizard: Object.freeze({ id: 'wizard', name: 'Wizard', loadout: WIZARD_LOADOUT, tint: WIZARD_TINT }),
   knight: Object.freeze({ id: 'knight', name: 'Knight', loadout: KNIGHT_LOADOUT, tint: KNIGHT_TINT }),
-  hermit: Object.freeze({ id: 'hermit', name: 'Hermit', loadout: DEFAULT_LOADOUT, tint: null }),
-  king: Object.freeze({ id: 'king', name: 'King', loadout: KING_LOADOUT, tint: KING_TINT }),
-  queen: Object.freeze({ id: 'queen', name: 'Queen', loadout: QUEEN_LOADOUT, tint: QUEEN_TINT }),
+  grim: Object.freeze({ id: 'grim', name: 'Grim', loadout: GRIM_LOOK_LOADOUT, tint: null }),
+  vampire: Object.freeze({ id: 'vampire', name: 'Vampire', loadout: KING_LOADOUT, tint: KING_TINT }),
+  witch: Object.freeze({ id: 'witch', name: 'Witch', loadout: QUEEN_LOADOUT, tint: QUEEN_TINT }),
 });
 /** The look the game wears: the wizard (a look whose loadout is not the old default's is a "new"
  *  look to the tests: it must meet their cost and cloth budgets). */

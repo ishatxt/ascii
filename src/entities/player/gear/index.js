@@ -33,7 +33,7 @@ export function getItem(id) {
   return typeof id === 'string' && Object.hasOwn(GEAR, id) ? GEAR[id] : null;
 }
 
-// (the outfit options' items, king / knight / hermit / queen: gear/looks.js owns the five looks;
+// (the outfit options' items, vampire / knight / grim / witch: gear/looks.js owns the five looks;
 // gear/moonblade.js: sword options kept for later use; the owner, 2026-11-14, keeps the
 // day-one sword as the default)
 for (const item of [...WANDERER_ITEMS, ...HERMIT_ITEMS, ...KING_ITEMS, ...KNIGHT_ITEMS, ...WIZARD_ITEMS, ...QUEEN_ITEMS, ...BASE_ITEMS, ...MOONBLADE_ITEMS]) registerItem(item);
@@ -52,9 +52,9 @@ export function swordFromUrl() {
   }
 }
 
-/** What the hero wears today: the Hermit set (gear/hermit.js, ADR-043: a hood, a wrap tunic,
- *  bound sleeves and the tattered cloak) over the Wanderer's boots, coat tails and sword. No
- *  shoulder armour: the mantle carries the shoulders. */
+/** The classic Grim Reaper kit (gear/hermit.js, ADR-043): hood, reaper robe, sleeves and cloak
+ *  over the Wanderer's boots, coat tails and sword. No shoulder armour: the mantle carries the
+ *  shoulders. The playable Grim look swaps the sword for `hermit.scythe` (`GRIM_LOADOUT`). */
 export const DEFAULT_LOADOUT = Object.freeze({
   head: 'hermit.hood',
   chest: 'hermit.tunic',

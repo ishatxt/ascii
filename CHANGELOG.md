@@ -4,7 +4,9 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Sixty-eight pieces of work since 0.4.0:
+Seventy pieces of work since 0.4.0:
+- **New map: i++ (the living river and waterfall)** (2026-12-17, ADR-136). *Added:* **i++**, a separate exploration map (`?level=i++`, also `i`, `river` or `i%2B%2B`) with a living ASCII river that rises in a pool under a mossy rock cleft in the north-west wall and winds south through the western clearing, plus a layered waterfall with a cliff-top source, side trickles, foam, pool, mist, spray droplets, wet/mossy stones, bank pebbles and floating leaves. *Changed:* the river adapts its width to the room between objects and flows faster in narrow runs and slower in wide reaches; grass is cleared inside the water and thinned and shortened on its banks. The new map is picked on the title screen and in the Lab. The existing maps (Cinderwood, Ashfall, the Obsidian Throne and the Verdant Field) are unchanged and have no water; the river adds no colliders, and the waterfall's cool bounce light and fine glyphs stay in the house style. *Performance:* one surface mesh, one waterfall mesh, one prop-art cleft mesh and a small cliff-top stream; all animation is shader phase + delta-time pooled particles, with low-quality particle scaling.
+- **Outfits renamed: Grim, Vampire and Witch** (2026-12-17). *Changed:* the Hermit outfit is now the **Grim** and carries the spectral blue **scythe** from `hermit.js`; the King is now the **Vampire** and the Queen is now the **Witch**. The Lab's OUTFIT row shows the new names and `?heroLook=grim|vampire|witch` selects them.
 - **Avada Kedavra – Thunder Strike (LMB + RMB)** (2026-12-17). *Added:* press **LMB + RMB** together (the
   same frame, or within a blink of each other) to cast **Avada Kedavra – Thunder Strike**. The wizard lifts his
   wand overhead as green energy gathers around it, then thrusts it forward and fires a long, jagged green
@@ -12,11 +14,13 @@ Sixty-eight pieces of work since 0.4.0:
   and shakes the screen while thunder rolls. Single **LMB**, **RMB** (heavy / hold-charge) and **MMB** (block /
   parry) keep their normal attacks. *Fixed:* spell cooldown slots now cover every spell in the book (including
   off-hotbar ones), and Grim Summoning's missing update/cleanup hookup was repaired.
-- **Grim Summoning on spell 2 / Digit 2** (2026-12-14). *Added:* pressing **2** summons **4 Grims**
-  built from the hermit look — hooded reapers in deep black with spectral blue scythes. They rise on
-  the ground around the caster, strike a coordinated **7-hit combo** together, then **teleport away
-  and vanish**. The cast has a dedicated animation: step back, plant feet shoulder-width apart, raise
-  the wand arm, pull it back near shoulder level, then thrust sharply forward. *Changed:* spell 2 now
+- **Grim Summoning on spell 2 / Digit 2** (2026-12-14, completed 2026-12-17). *Added:* pressing **2** summons **4 Grims**
+  in the full hermit Grim Reaper look from `hermit.js` — hooded reapers in deep black with the
+  ground-flowing dress, floor-sweeping cloak and spectral blue scythes. They appear on the ground
+  around the nearest enemy (or around the caster), strike a **coordinated 7-hit combo** in lockstep,
+  then **teleport far away in a puff of dark glyphs and disappear** together. The cast has its own
+  animation: step back slightly, plant the feet shoulder-width apart, raise the wand arm, pull the
+  wand back near shoulder level, then thrust it sharply toward the target. *Changed:* spell 2 now
   summons Grims instead of the Destructive Spell (the destruct spell definition remains for direct
   use). *Events:* `player:grim {count, spell, name}` announced on cast.
 - **Auto-play: the Lab bot fights beside you** (2026-12-14). *Added:* **Auto-play** in the Lab's

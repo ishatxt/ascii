@@ -6,7 +6,7 @@ import {
 import { panelSkirt } from './sheet.js';
 import { buildFreeHand } from './hands.js';
 
-// Grim Reaper upgrade (replaces the Shrouded / Hermit set while keeping all export names intact):
+// OUTFIT OPTION "Grim" (gear/looks.js `grim`): the complete Grim Reaper set, including its scythe.
 //   head   hermit.hood    deep pointed reaper cowl casting the face into total shadow (shadowsFace)
 //   chest  hermit.tunic   clean deep-black high-draped reaper robe torso & dark waist cord
 //   arms   hermit.arms    full wide-draped deep-black reaper sleeves & bare shadowed hands
@@ -363,3 +363,28 @@ export const HERMIT_ITEMS = [
   { id: 'hermit.cloak', slot: 'back', name: 'Floor-Sweeping Shroud', build: buildCloak },
   { id: 'hermit.scythe', slot: 'weapon', name: 'Spectral Blue Scythe', build: buildScythe },
 ];
+
+/** The summoned Grims' full reaper kit (player/grim.js): the hermit.js set above, scythe included. */
+export const GRIM_LOADOUT = Object.freeze({
+  head: 'hermit.hood',
+  chest: 'hermit.tunic',
+  shoulders: null,
+  arms: 'hermit.arms',
+  legs: 'wanderer.legs',
+  waist: 'hermit.skirt',
+  back: 'hermit.cloak',
+  weapon: 'hermit.scythe',
+});
+
+/** The playable Grim outfit (`gear/looks.js`): the same hood, robe, sleeves and cloak over the
+ *  Wanderer's boots and coat tails, now carrying the Grim's spectral blue scythe. */
+export const GRIM_LOOK_LOADOUT = Object.freeze({
+  head: 'hermit.hood',
+  chest: 'hermit.tunic',
+  shoulders: null,
+  arms: 'hermit.arms',
+  legs: 'wanderer.legs',
+  waist: 'wanderer.skirt',
+  back: 'hermit.cloak',
+  weapon: 'hermit.scythe',
+});

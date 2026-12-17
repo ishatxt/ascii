@@ -6,7 +6,7 @@ import { markCaster } from '../../render/pipeline.js';
 import { carve } from '../../world/forest.js';
 import { BLOW } from '../../world/breakTuning.js';
 import { ARTS, ART_SCHOOLS, SCHOOL_ORDER, artIn, fireArt, updateArts } from './bossArts.js';
-import { buildGrim, updateGrim, removeGrim } from './grim.js';
+import { buildGrim, updateGrim, removeGrim, triggerVanishGrim } from './grim.js';
 
 // The wizard's spells (phase 1C). Five spells, one shared cast pipeline:
 //
@@ -140,7 +140,7 @@ export class Spellbook {
     this.projectiles = [];
     this.targets = [];
     this.broom = null;
-    this.grims = []; // the summoned Grims (Grim Summoning spell: 4 hermit reapers, 7-hit combo, vanish)
+    this.grims = []; // the summoned Grims (Grim Summoning spell: 4 Grim reapers, 7-hit combo, vanish)
     this.avada = null; // the live Avada Kedavra beam (charge glow is read from the cast state)
     this.avadaChargeT = 0; // cosmetic ember timers for the charge glow
     this.avadaLightT = 0;
@@ -410,23 +410,47 @@ export class Spellbook {
   }
 
   // ------------------------------------------------------------------ Grim Summoning (spell 2 / Digit 2)
-  /** Summon 4 Grims from the hermit look: they appear on the ground around the caster, strike a
+  /** Summon 4 Grims from the Grim look: they appear on the ground around the caster, strike a
    *  coordinated 7-hit combo together, then teleport away and vanish. Each Grim's onStrike callback
    *  damages the boss / targets within scythe reach. */
   _grim() {
-    const p = this.player.position;
-    const yaw = this.player.yaw;
     const count = SPELLS.grim.count;
-    // four Grims in a compact circle around the caster, all facing inward
+    // focus the summon on the nearest enemy / boss body if one is in reach; otherwise the
+    // four Grims ring the caster. Either way they face the focus so all their scythes reach it.
+    const focus = this._grimFocus();
+    const radius = focus.target ? 1.25 : 1.45;
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2;
-      const g = buildGrim(this.game, this.game.U,
-        p.x + Math.sin(a) * 1.6, p.z + Math.cos(a) * 1.6,
-        yaw + a + Math.PI);
+      const x = focus.x + Math.sin(a) * radius, z = focus.z + Math.cos(a) * radius;
+      const g = buildGrim(this.game, this.game.U, x, z, a + Math.PI);
       g.onStrike = (grim) => this._grimStrike(grim);
       this.grims.push(g);
+      // dark summoning swirl at each Grim's feet
+      this._ring(x, z, 0.85, 'void', 0.75, 16);
+      this._spark(x, 0.7, z, 6, [0.62, 0.48, 1.15]);
     }
     this._emit('player:grim', { count, spell: 'grim', name: SPELLS.grim.name });
+  }
+
+  /** The ground point the Grims gather round: the nearest live target or boss body within 14 m
+   *  of the caster, else the caster himself. */
+  _grimFocus() {
+    const p = this.player.position;
+    let x = p.x, z = p.z, best = 14, target = false;
+    for (const T of this.targets) {
+      if (T.dead) continue;
+      const d = Math.hypot(T.x - p.x, T.z - p.z);
+      if (d < best) { best = d; x = T.x; z = T.z; target = true; }
+    }
+    const boss = this._boss();
+    if (boss) {
+      for (const h of boss.hurtSpheres) {
+        if (!h || !(h.r > 0) || !Number.isFinite(h.x + h.z)) continue;
+        const d = Math.hypot(h.x - p.x, h.z - p.z) - h.r * 0.5;
+        if (d < best) { best = d; x = h.x; z = h.z; target = true; }
+      }
+    }
+    return { x, z, target };
   }
 
   /** One Grim's strike: damage everything within scythe reach of the Grim. */
@@ -446,14 +470,24 @@ export class Spellbook {
     if (B) {
       if (this._damageBoss?.(boss, B.h, def.damage, p.x, p.z, 'grim') > 0) hit++;
     }
-    if (!hit) this._spark(p.x, 1.2, p.z, 6, [1.2, 1.0, 1.6]);
+    if (hit) {
+      // the world answers the scythe sweep too (a cut through grass / a breakable)
+      this.game.world?.impact?.(p.x, p.z, 0.65, 0.55, { kind: BLOW.CUT, by: 'player' });
+    } else {
+      this._spark(p.x, 1.2, p.z, 6, [1.2, 1.0, 1.6]);
+    }
   }
 
-  /** Update all summoned Grims: remove ones that are done. */
+  /** Update all summoned Grims. Once every Grim has finished its seven strikes, the whole group
+   *  teleports away together; finished Grims are then removed. */
   _updateGrims(dt) {
+    for (const g of this.grims) updateGrim(g, dt);
+    let allWaiting = this.grims.length > 0;
+    for (const g of this.grims) if (g.state !== 'wait') { allWaiting = false; break; }
+    if (allWaiting) for (const g of this.grims) triggerVanishGrim(g);
     for (let i = this.grims.length - 1; i >= 0; i--) {
       const g = this.grims[i];
-      if (updateGrim(g, dt)) {
+      if (g.done) {
         removeGrim(g);
         this.grims.splice(i, 1);
       }

@@ -933,12 +933,13 @@ and no shaded twins (ADR-132): `wizard` "Wizard" = `WIZARD_LOADOUT` + `WIZARD_TI
 over a silver beard and locks, a high-collared midnight-indigo robe with a mantle, gilded bell
 sleeves and a sweeping star-robe skirt, the Archmage Crystal Staff in hand (the Arcane Rune Wand one
 X swap away); `knight` "Knight" = `KNIGHT_LOADOUT` + `KNIGHT_TINT` (the Sovereign Lunar Warden's
-lamellar plates, `gear/knight.js`); `hermit` "Hermit" = `DEFAULT_LOADOUT`, no tint (the old Shrouded
-wanderer, `gear/hermit.js`, the look the game was built with and the reference the cost / cloth
-tests measure against); `king` "King" = `KING_LOADOUT` + `KING_TINT` (the Moonlit Robe,
-`gear/king.js`); `queen` "Queen" = `QUEEN_LOADOUT` + `QUEEN_TINT` (`gear/queen.js`, a new
-female look: long hair, a five-point gold circlet, a violet gown with a pale-gold hem, over the
-tinted hermit robe and wand). `LOOK_IDS`, `DEFAULT_LOOK`,
+lamellar plates, `gear/knight.js`); `grim` "Grim" = `GRIM_LOOK_LOADOUT` (`gear/hermit.js`: the old
+Shrouded wanderer hood, robe, sleeves and cloak over the Wanderer's boots and coat tails, now with
+`hermit.scythe`), no tint (the reference the cost / cloth tests measure against); `vampire` "Vampire"
+= `KING_LOADOUT` + `KING_TINT` (the Moonlit Jiangshi robe, `gear/king.js`); `witch` "Witch" =
+`QUEEN_LOADOUT` + `QUEEN_TINT` (`gear/queen.js`: long hair, a pointed gothic hat, a black frock gown
+and a green-tipped staff). `LOOK_IDS`, `DEFAULT_LOADOUT`, `GRIM_LOADOUT` (the summoned Grims' full
+reaper kit, skirt and scythe included), `DEFAULT_LOOK`,
 `getLook(id)`, `heroLookFromSearch(search)`, `heroLookUrl(id, href)`. The Player wears
 `game.heroLook` (`player.look`; unknown or absent: the default) and tints its rig with the look's
 `tint`; `player.setLook(id)` wears another one live (its loadout with the equipped weapon kept, through
@@ -2756,6 +2757,18 @@ A level: `{ id, aliases, name, sub, world, buildSet(U, colliders), createBoss(ga
   height (×), ash 0..1, replace }` (world.js thins / shortens / greys the meadow; grass.js `uAsh`).
   `replace: true` uses the set's `density` on its own instead of multiplying the forest meadow's
   radial thinning (the Grass Field, ADR-123: a field has no clearing edge to keep).
+  The separate map `i++` (`src/world/riverWorld.js`: `createRiverWorld`, `src/levels/iplusplus.js`, ADR-136)
+  builds `createForest(U, colliders, { water: true })` and is the only set that returns `water`
+  (`src/world/water.js`): `{ group, rows, surface, fall, topStream, rocks, material, fallMaterial,
+  rockMaterial, light, grassFactor(x,z) → 0..1, grassHeight(x,z) → ×, shore(x,z) (signed distance to
+  the water edge, positive outside), setQuality(k), update(dt, game) }`. `group` is already added to
+  the set's `group`; `world.js` keeps it as `world.water` (null on every other level), adds its
+  `light` to `game.lights`, multiplies `grassFactor/grassHeight` into the meadow density/height, calls
+  `update` while the world is visible, forwards `setQuality` and `debug.setVisible` hides it with the
+  set. The river adds no colliders; the cleft/new boulders add only their own collider circles.
+  Water prints through the untagged alpha-0 pass-through (NO blending) using world-atlas glyphs
+  only; animation is `uTime` + pooled glyph particles. The existing maps (`forest.js` without
+  `opts.water`, `field.js`, `courtyard.js`, `throneHall.js`) build no water.
   A set may also bring its own night and weather (ADR-070; the Obsidian Throne's set does):
   - `sky: { moonColor, moonDir, ambient, fogColor, fogNear, fogFar }` (all optional): world.js writes
     it into the shared uniforms once, right after the set is built.
