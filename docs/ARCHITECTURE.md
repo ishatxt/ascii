@@ -3185,8 +3185,9 @@ Player → hud/audio/fx/flow:
   meets the head, once per plunge; damage = what onPlunge returned; also a `player:hitDragon` with kind 'plunge' when
   it dealt damage), `player:roll {backstep}`, `player:heal {amount, flasks}`, `player:noFlask`, `player:died`,
   `player:cast {spell, name}` (a spell's cast state begins, spells.js; in the saddle with the Lab's cast-on-broom the
-  ride's own cast clock fires this instead, player._tickFlyCast), `player:spell {spell, name}` (its effect fires,
-  the same beat as the pose's release), `player:spellFail {spell, reason}` (not cast: cooldown today),
+  ride's own cast clock fires this instead, player._tickFlyCast), `player:spell {spell, name, delay}` (its effect fires,
+  the same beat as the pose's release; delay = seconds until impact for avada's delayed thunder cue, 0 otherwise),
+  `player:spellFail {spell, reason}` (not cast: cooldown today),
   `player:spellHit {spell, damage, x, z, dead}` (a spell hurt a field test target; dead = that blow ended it),
   `player:ward {on, duration}` (the Protective Circle rose / ran out), `player:lumos {on}` (the light at the wand tip
   toggled), `player:broom {state}` (called / arrived, and the ride: mounted / flying / landing / dismounted; a refused

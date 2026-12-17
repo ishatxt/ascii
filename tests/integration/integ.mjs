@@ -55,6 +55,7 @@ const { GamepadControls } = await imp('src/ui/gamepad.js');
 const { Input } = await imp('src/core/input.js');
 const { Bindings, installActions, ACTIONS } = await imp('src/core/bindings.js');
 const { AudioEngine } = await imp('src/audio/audio.js');
+const { SFX } = await imp('src/audio/sfx.js');
 const { GameFlow } = await imp('src/game/flow.js');
 const { Lab } = await imp('src/dev/lab.js');
 const { Pilot } = await imp('src/dev/pilot.js');
@@ -10011,19 +10012,26 @@ async function scenarioSpells() {
   assert(sp.ready('ward') === false, 'the ward is not ready while cooling');
   sp.cd.ward = 0;
 
-  // the circle is DRAWN: a ring of heat (kind 'void') round his feet, centred on him, and it follows
-  // him when he moves (spells.js _ring, called every 0.1 s while ward.t > 0)
+  // the circle is DRAWN: a thick ring of heat (kind 'void') round his feet at R = 3.2 m, centred on
+  // him, and a wall of blue flame letters standing up to ~2.4 m; both follow him when he moves
+  // (spells.js _wardShell, called every 0.08 s while ward.t > 0)
   const fire = game.fx?.fire;
   const ringAround = (x, z, sec = 0.25) => {
-    const seen = [];
+    const seen = [], glyphs = [];
     const orig = fire.spawn;
+    const add = game.fx?.add;
+    const origAdd = add?.spawn;
     fire.spawn = (o) => { seen.push(o); return orig.call(fire, o); };
+    if (add) add.spawn = (o) => { glyphs.push(o); return origAdd.call(add, o); };
     run(G, sec, { passive: true });
     fire.spawn = orig;
-    const ring = seen.filter((o) => o?.kind === 'void' && o.y < 0.2 && Math.abs(Math.hypot(o.x - x, o.z - z) - 1.55) < 0.25);
+    if (add) add.spawn = origAdd;
+    const R = 3.2;
+    const ring = seen.filter((o) => o?.kind === 'void' && o.y < 0.2 && Math.abs(Math.hypot(o.x - x, o.z - z) - R) < 0.35);
     const sides = new Set(ring.map((o) => Math.round(((Math.atan2(o.z - z, o.x - x) + Math.PI) / (Math.PI * 2)) * 8) % 8));
-    // the dome: the letters that stand up round him (the ward is a shell, not a floor line)
-    const shell = seen.filter((o) => o?.kind === 'void' && o.y > 1.2 && Math.hypot(o.x - x, o.z - z) < 1.7);
+    // the flame curtain: glyph sparks standing up round the rim (the ward is a shell, not a floor line)
+    const near = (o) => Math.abs(Math.hypot(o.x - x, o.z - z) - R) < 0.5;
+    const shell = glyphs.filter((o) => near(o) && o.y > 1.2);
     const top = shell.reduce((m, o) => Math.max(m, o.y), 0);
     return { ring, sides: sides.size, all: seen.length, shell, top };
   };
@@ -10031,9 +10039,10 @@ async function scenarioSpells() {
   sp.ward.t = 5;
   sp.ward.reduce = SPELLS.ward.reduce;
   sp.ringT = 0;
+  sp.ward.fireT = 0;
   const r0 = ringAround(0, 3);
-  assert(r0.ring.length >= 24 && r0.sides >= 7, `the circle is drawn round him (${r0.ring.length} heat letters on a 1.55 m ring, ${r0.sides}/8 sides)`);
-  assert(r0.shell.length >= 10 && r0.top > 2.1, `the circle stands up round him (${r0.shell.length} letters above 1.2 m, up to ${r0.top.toFixed(2)} m)`);
+  assert(r0.ring.length >= 40 && r0.sides >= 7, `the circle is drawn round him (${r0.ring.length} heat letters on a 3.2 m ring, ${r0.sides}/8 sides)`);
+  assert(r0.shell.length >= 10 && r0.top > 2.1, `the circle stands up round him (${r0.shell.length} flame letters above 1.2 m, up to ${r0.top.toFixed(2)} m)`);
   p.position.set(7, 0, 3); // he walks out of it: the ring is at his new spot, not the old one
   const r1 = ringAround(7, 3);
   const old = r1.ring.filter((o) => Math.hypot(o.x - 0, o.z - 3) < 2.2).length;
@@ -10240,6 +10249,114 @@ async function scenarioSpells() {
   const e0 = errors.length;
   run(G, 0.5, { passive: true });
   assert(errors.length === e0, 'the field runs clean after the cleanup');
+  return G;
+}
+
+// ========================================================================== scenario: Avada Kedavra
+// The LMB + RMB chord spell: chord detection (same-frame + ~0.05 s cross-frame) without breaking
+// single LMB / RMB / MMB, the green charge glow, the travelling lightning beam, the green impact
+// blast, screen shake, cooldown and audio recipes.
+async function scenarioAvada() {
+  out('\n== scenario AVADA KEDAVRA (LMB+RMB chord, green charge, lightning beam, impact, shake, audio) ==');
+  const G = build({ level: { id: 'field' } });
+  const { game, input } = G;
+  const p = game.player, sp = game.spells;
+  game.state = 'explore';
+  p.position.set(0, 0, 0);
+  p.yaw = 0;
+  game.mouseGround.set(0, 0, 12);
+  run(G, 0.4, { passive: true });
+
+  const def = SPELLS.avada;
+  assert(!!def && sp.def('avada') === def, 'AVADA KEDAVRA – Thunder Strike is in SPELLS');
+  assert(sp.cd.avada === 0 && sp.ready('avada'), 'avada has its own cooldown slot and starts ready');
+  assert(!SPELL_ORDER.includes('avada'), 'avada is chord-only (not on the 1–5 hotbar)');
+  assert(sp.cd.destruct === 0 && sp.cd.grim === 0 && sp.cd.ward === 0, 'every SPELLS entry (hotbar or not) has a cooldown slot');
+  assert(typeof SFX.avadaCharge?.play === 'function' && typeof SFX.avadaThunder?.play === 'function', 'avadaCharge and avadaThunder sound recipes exist');
+
+  // the field's targets: move one straight ahead of the hero so the beam hits it
+  sp.spawnTargets();
+  const T0 = sp.targets[0];
+  T0.dead = false; T0.group.visible = true; T0.hp = 200; T0.x = 0; T0.z = 12;
+  T0.group.position.set(0, 0, 12);
+  if (T0.group.rotation) T0.group.rotation.set(0, T0.yaw, 0);
+
+  // --- the existing buttons still work on their own
+  p.state = 'idle'; p.atk = null;
+  input.press(0); G.tick(DT); input.up(0);
+  assert(p.state === 'attack' && p.castId !== 'avada', `LMB alone still starts the light attack (state ${p.state})`);
+  run(G, 0.9, { passive: true });
+  p.state = 'idle'; p.buf.action = null;
+  input.press(2); G.tick(DT); input.up(2);
+  assert(p.state === 'attack' && p.atk?.def?.button === 'heavy' && p.castId !== 'avada', `RMB alone still starts the heavy attack chain (state ${p.state}, pending ${!!p.atk?.pending})`);
+  run(G, 1.2, { passive: true });
+  p.state = 'idle'; p.buf.action = null;
+  input.press(1); G.tick(DT);
+  assert(p.state === 'block' && p.castId !== 'avada', `MMB alone still blocks (state ${p.state})`);
+  input.up(1); run(G, 0.4, { passive: true });
+
+  // --- same-frame chord: LMB + RMB on one frame casts Avada (not a light / heavy swing)
+  game.audio.unlock(); // exercise the real audio subscriptions too
+  const fire = game.fx.fire, add = game.fx.add;
+  p.state = 'idle'; p.atk = null; sp.cd.avada = 0; sp.avada = null;
+  const cast0 = G.counts['player:cast'] || 0;
+  input.press(0); input.press(2); G.tick(DT); input.up(0); input.up(2);
+  assert(p.state === 'cast' && p.castId === 'avada', `LMB + RMB on the same frame casts Avada (state ${p.state}, ${p.castId})`);
+  assert((G.counts['player:cast'] || 0) === cast0 + 1, 'the cast announces player:cast');
+  assert(sp.cd.avada === 0, 'the cooldown starts only when the effect fires');
+
+  // --- charging: green glow round the wand (steel blobs in a green tint zone + green sparks)
+  const chargeBlobs = [], chargeTints = [], chargeGlyphs = [];
+  const oSpawn = fire.spawn, oTint = fire.tint, oAdd = add.spawn;
+  fire.spawn = (o) => { chargeBlobs.push(o); return oSpawn.call(fire, o); };
+  fire.tint = (...a) => { chargeTints.push(a); return oTint.apply(fire, a); };
+  add.spawn = (o) => { chargeGlyphs.push(o); return oAdd.call(add, o); };
+  run(G, 0.35, { passive: true });
+  fire.spawn = oSpawn; fire.tint = oTint; add.spawn = oAdd;
+  const isGreen = (c) => Array.isArray(c) && c[1] > c[0] * 2 && c[1] > c[2] * 2;
+  assert(chargeBlobs.filter((o) => o?.kind === 'steel').length >= 10, `the charge glow draws green steel heat round the wand (${chargeBlobs.filter((o) => o?.kind === 'steel').length} blobs)`);
+  assert(chargeTints.some((a) => isGreen(a[5])), 'the charge glow is dyed green with fire.tint');
+  assert(chargeGlyphs.some((g) => isGreen(g?.color)), 'green glyph sparks / motes rise during the charge');
+  assert(p.state === 'cast' && p.castId === 'avada' && !p.castFired, 'the caster holds the charge overhead until castAt');
+
+  // --- the beam: steel blobs dyed green, travelling to the target, then impact blast + shake
+  const beamBlobs = [], beamTints = [], beamGlyphs = [];
+  let shakeMax = 0, spellEvt = null;
+  const oShake = game.shake.bind(game);
+  const prevWatch = G.watch;
+  G.watch = (n, d) => { if (n === 'player:spell' && d?.spell === 'avada') spellEvt = { ...d }; prevWatch?.(n, d); };
+  game.shake = (a) => { shakeMax = Math.max(shakeMax, a); return oShake(a); };
+  fire.spawn = (o) => { beamBlobs.push(o); return oSpawn.call(fire, o); };
+  fire.tint = (...a) => { beamTints.push(a); return oTint.apply(fire, a); };
+  add.spawn = (o) => { beamGlyphs.push(o); return oAdd.call(add, o); };
+  const hpT = T0.hp;
+  const reached = run(G, 0.7, { passive: true }, () => !!sp.avada && sp.avada.len > 4);
+  assert(reached && !!sp.avada && !sp.avada.impacted, 'the beam fires at castAt and travels forward');
+  assert(beamBlobs.filter((o) => o?.kind === 'steel').length >= 30, `the beam is drawn in steel heat (${beamBlobs.filter((o) => o?.kind === 'steel').length} blobs while travelling)`);
+  assert(beamTints.some((a) => a[0] === 7802 && isGreen(a[5])), 'the beam steel is dyed green via fire.tint');
+  assert(!!spellEvt && spellEvt.delay > 0 && spellEvt.delay < 0.6, `player:spell carries the impact delay for the thunder (${spellEvt?.delay?.toFixed(3)} s)`);
+  run(G, 0.75, { passive: true });
+  fire.spawn = oSpawn; fire.tint = oTint; add.spawn = oAdd;
+  game.shake = oShake; G.watch = prevWatch;
+  assert(Math.abs(hpT - T0.hp - def.damage) < 1.5, `the beam impact hurts the target for ${def.damage} (${hpT} → ${T0.hp})`);
+  assert(shakeMax >= 0.7, `the impact shakes the screen (trauma ${shakeMax.toFixed(2)})`);
+  assert(beamBlobs.filter((o) => o?.kind === 'steel').length > 60, 'the impact bursts more green steel heat');
+  assert(beamTints.some((a) => a[0] === 7803 && isGreen(a[5])), 'the impact blast is dyed green via fire.tint');
+  assert(beamGlyphs.filter((g) => isGreen(g?.color)).length >= 30, `a cinematic burst of green glyph particles hits the target (${beamGlyphs.filter((g) => isGreen(g?.color)).length})`);
+  assert((G.counts['player:spellHit'] || 0) > 0, 'the hit announces player:spellHit');
+  assert(sp.avada === null, 'the beam fades out after the impact');
+  assert(sp.cd.avada > 0 && !sp.ready('avada'), `Avada starts its cooldown (${sp.cd.avada.toFixed(1)} s)`);
+
+  // --- cross-frame chord: LMB one frame, RMB the next (within ~0.05 s) still casts Avada
+  p.state = 'idle'; p.atk = null; p.buf.action = null; sp.avada = null; sp.cd.avada = 0;
+  p.position.set(0, 0, 0); p.yaw = 0;
+  input.press(0); G.tick(DT);
+  assert(p.state === 'attack' && p.castId !== 'avada', 'the first half of the chord starts the light attack normally');
+  input.press(2); G.tick(DT); input.up(0); input.up(2);
+  assert(p.state === 'cast' && p.castId === 'avada', `LMB then RMB one frame later converts to Avada (state ${p.state}, ${p.castId})`);
+  run(G, def.castTime + 0.9, { passive: true });
+  sp.clear();
+  assert(sp.avada === null && sp.cd.avada > 0, 'Avada cools down and clear() drops any live beam');
   return G;
 }
 
@@ -11066,6 +11183,7 @@ const SCENARIOS = {
   herostance: scenarioHeroStance,
   looks: scenarioLooks,
   spells: scenarioSpells,
+  avada: scenarioAvada,
   broomflight: scenarioBroomFlight,
   horse: scenarioHorse,
   teleport: scenarioTeleport,

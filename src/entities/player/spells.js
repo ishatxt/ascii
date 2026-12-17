@@ -6,7 +6,7 @@ import { markCaster } from '../../render/pipeline.js';
 import { carve } from '../../world/forest.js';
 import { BLOW } from '../../world/breakTuning.js';
 import { ARTS, ART_SCHOOLS, SCHOOL_ORDER, artIn, fireArt, updateArts } from './bossArts.js';
-import { buildGrim } from './grim.js';
+import { buildGrim, updateGrim, removeGrim } from './grim.js';
 
 // The wizard's spells (phase 1C). Five spells, one shared cast pipeline:
 //
@@ -17,6 +17,10 @@ import { buildGrim } from './grim.js';
 //                                   (and the boss's body: _bossAlong / _damageBoss)
 //   4 lumos     Lumos              toggles a light at the crystal and lights the grass round him
 //   5 broom     Broom Summoning    calls a broom: it flies in from the field and stops beside him
+//
+// Plus the chord spell (LMB + RMB, not on the numbered hotbar):
+//   avada       Avada Kedavra – Thunder Strike   a green magical lightning beam: charge glow, a
+//               long jagged beam, impact blast and thunder
 //
 // And the two bosses' arts (bossArts.js): twelve techniques in two schools, six on the hotbar at a
 // time (Z switches school; 6 7 8 9 0 - cast). They share this pipeline: the same cast state, the same
@@ -51,6 +55,13 @@ export const SPELLS = Object.freeze({
   },
   lumos: { id: 'lumos', name: 'Lumos', castTime: 0.45, castAt: 0.22, cooldown: 1, moveScale: 0.7 },
   broom: { id: 'broom', name: 'Broom Summoning', castTime: 1.2, castAt: 0.6, cooldown: 18, moveScale: 0.45 },
+  // the chord spell (LMB + RMB, player.js): not in SPELL_ORDER, so it stays off the 1–5 hotbar
+  avada: {
+    id: 'avada', name: 'Avada Kedavra – Thunder Strike',
+    castTime: 1.3, castAt: 0.82, cooldown: 14, moveScale: 0.25,
+    range: 36, width: 1.5, speed: 92, damage: 85, poise: 48, heavy: true,
+    impactRadius: 2.8, fade: 0.32,
+  },
 });
 export const SPELL_ORDER = Object.freeze(['ward', 'grim', 'bolt', 'lumos', 'broom']);
 /** The six hotbar slots of a school (bossArts.js ART_SCHOOLS): 6 7 8 9 0 - on the keyboard. */
@@ -67,6 +78,15 @@ const STONE = [0.19, 0.2, 0.23];
 const RED = [0.52, 0.06, 0.045];
 const SILVER = [0.55, 0.57, 0.64];
 const TARGET_SHED = { ink: [0.32, 0.23, 0.12], rim: [0.86, 0.62, 0.3], ember: [1.3, 0.65, 0.22], embers: 0.3, rims: 0.7 };
+// Avada Kedavra's green: steel blobs are dyed by the fire field's tint (fireField.js tint), the
+// glyph sparks carry the same green, and the light is a cold emerald.
+const AVADA_TINT = [0.16, 2.35, 0.36];
+const AVADA_SPARK = [0.32, 2.0, 0.5];
+const AVADA_MOTE = [0.28, 1.8, 0.44];
+const AVADA_LIGHT = [0.2, 1.8, 0.42];
+const AVADA_TINT_CHARGE = 7801;
+const AVADA_TINT_BEAM = 7802;
+const AVADA_TINT_IMPACT = 7803;
 
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
@@ -106,7 +126,8 @@ export class Spellbook {
     this.game = game;
     this.player = player;
     this.order = SPELL_ORDER;
-    this.cd = Object.fromEntries(SPELL_ORDER.map((id) => [id, 0]));
+    // every spell in SPELLS has a cooldown slot, including chord-only spells off SPELL_ORDER
+    this.cd = Object.fromEntries(Object.keys(SPELLS).map((id) => [id, 0]));
     // the bosses' arts (bossArts.js): the school on the hotbar, its cooldowns, and what is in the air
     this.school = SCHOOL_ORDER[0];
     this.artCd = Object.fromEntries(Object.keys(ARTS).map((id) => [id, 0]));
@@ -120,6 +141,10 @@ export class Spellbook {
     this.targets = [];
     this.broom = null;
     this.grims = []; // the summoned Grims (Grim Summoning spell: 4 hermit reapers, 7-hit combo, vanish)
+    this.avada = null; // the live Avada Kedavra beam (charge glow is read from the cast state)
+    this.avadaChargeT = 0; // cosmetic ember timers for the charge glow
+    this.avadaLightT = 0;
+    this._scr = { ok: false, mpp: 0.025, px: 0, py: 0, cw: 5, ch: 8, W: 0, H: 0 };
     this.ringT = 0;
     this.tipT = 0;
     this.spawned = false;
@@ -231,7 +256,11 @@ export class Spellbook {
       return false;
     }
     if (!this._free()) this.cd[id] = def.cooldown;
-    this._emit('player:spell', { spell: id, name: def.name });
+    // Avada resolves its beam line at the release so the thunder can be timed to the impact
+    let delay = 0;
+    if (id === 'avada') delay = this._avada();
+    this._emit('player:spell', { spell: id, name: def.name, delay });
+    if (id === 'avada') return true;
     switch (id) {
       case 'ward': this._ward(); break;
       case 'destruct': this._destruct(); break;
@@ -437,6 +466,294 @@ export class Spellbook {
     this.grims.length = 0;
   }
 
+  // ------------------------------------------------------------------ Avada Kedavra – Thunder Strike (LMB + RMB)
+  /** Fire the Avada beam: resolve the line at once (nearest target / boss sphere, or max range),
+   *  begin the travelling lightning beam, and return seconds until impact (for the thunder cue). */
+  _avada() {
+    const def = SPELLS.avada, p = this.player.position, t = this.tip(_v);
+    const ox = t.x, oy = Math.max(1.0, t.y), oz = t.z;
+    let dx = Math.sin(this.player.yaw), dz = Math.cos(this.player.yaw);
+    const mx = this.game.mouseGround?.x, mz = this.game.mouseGround?.z;
+    if (Number.isFinite(mx + mz)) {
+      const l = Math.hypot(mx - p.x, mz - p.z);
+      if (l > 0.5) { dx = (mx - p.x) / l; dz = (mz - p.z) / l; }
+    }
+    let dist = def.range, hitT = null, hitBoss = null, hitH = null;
+    // field targets: the nearest body the beam's line crosses
+    for (const T of this.targets) {
+      if (T.dead) continue;
+      const rx = T.x - ox, rz = T.z - oz;
+      const along = rx * dx + rz * dz;
+      if (along < 0.4 || along > dist) continue;
+      const perp = Math.abs(rx * dz - rz * dx);
+      if (perp > def.width + 0.55) continue;
+      dist = along; hitT = T; hitBoss = null; hitH = null;
+    }
+    // the boss's hurt spheres (3D ray against each sphere, widened by the beam's width)
+    const boss = this._boss();
+    if (boss) {
+      for (const h of boss.hurtSpheres) {
+        if (!h || !(h.r > 0) || !Number.isFinite(h.x + h.y + h.z)) continue;
+        const rx = h.x - ox, ry = h.y - oy, rz = h.z - oz;
+        const along = rx * dx + rz * dz;
+        if (along < 0.4 || along - h.r > dist) continue;
+        const rad = h.r + def.width;
+        const perp2 = rx * rx + ry * ry + rz * rz - along * along;
+        const r2 = rad * rad;
+        if (perp2 > r2) continue;
+        const d = Math.max(0.4, along - Math.sqrt(r2 - perp2));
+        if (d < dist) { dist = d; hitBoss = boss; hitH = h; hitT = null; }
+      }
+    }
+    dist = clamp(dist, 1.0, def.range);
+    this.avada = {
+      ox, oy, oz, dx, dz, dist, len: 0, t: 0, impactT: 0,
+      hitT, hitBoss, hitH, impacted: false, sparkT: 0,
+    };
+    this.avadaChargeT = 0;
+    this.avadaLightT = 0;
+    this._spark(ox, oy, oz, 14, AVADA_SPARK);
+    this._light(ox, oy, oz, AVADA_LIGHT, 5.0, 9, 0.3);
+    return dist / def.speed;
+  }
+
+  /** Per frame: the green glow round the wand while charging, then the beam and its impact. */
+  _updateAvada(dt) {
+    const def = SPELLS.avada, p = this.player;
+    // --- charging glow: while the cast state is winding up before castAt
+    const casting = p?.castId === 'avada' && !p.castFired && (p.state === 'cast' || p.state === 'fly');
+    if (casting) {
+      const t = this.tip(_v);
+      const cur = p.state === 'cast' ? p.stateT : p.castT;
+      const k = clamp((Number.isFinite(cur) ? cur : 0) / Math.max(0.01, def.castAt), 0, 1);
+      const tx = t.x, ty = Math.max(0.9, t.y), tz = t.z;
+      // green heat gathers round the wand: steel blobs in the charge tint zone
+      const n = 4 + Math.round(k * 4);
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * TAU, r = rr(0.05, 0.28 + 0.25 * k);
+        this.game.fx?.fire?.spawn?.({
+          x: tx + Math.cos(a) * r, y: ty + rr(-0.25, 0.3) + (rnd() - 0.5) * 0.4 * k, z: tz + Math.sin(a) * r,
+          vx: -Math.cos(a) * rr(0.2, 0.7), vy: rr(0.15, 0.65), vz: -Math.sin(a) * rr(0.2, 0.7),
+          life: rr(0.16, 0.3), size: rr(0.3, 0.55) * (0.7 + 0.5 * k), sizeEnd: 0.1,
+          heat: rr(0.7, 1.05) * (0.65 + 0.65 * k), heatEnd: 0.12, kind: 'steel', drag: 1.4,
+        });
+      }
+      this._tintZone(AVADA_TINT_CHARGE, tx, ty, tz, 0.65 + 0.85 * k, 0.75 + 0.9 * k, 0.06);
+      this.avadaChargeT -= dt;
+      if (this.avadaChargeT <= 0) {
+        this.avadaChargeT = 0.055;
+        this._spark(tx, ty, tz, 2, AVADA_SPARK);
+        if (rnd() < 0.6) this._mote(tx + rr(-0.35, 0.35), ty + rr(-0.2, 0.35), tz + rr(-0.35, 0.35), AVADA_MOTE);
+      }
+      this.avadaLightT -= dt;
+      if (this.avadaLightT <= 0) {
+        this.avadaLightT = 0.08;
+        this._light(tx, ty, tz, AVADA_LIGHT, 1.8 + 2.6 * k, 5 + 3 * k, 0.16);
+      }
+    }
+    // --- the beam
+    const b = this.avada;
+    if (!b) return;
+    b.t += dt;
+    if (!b.impacted) {
+      b.len = Math.min(b.dist, b.len + def.speed * dt);
+      this._drawAvadaBeam(b, dt);
+      if (b.len >= b.dist - 1e-4) this._avadaImpact(b);
+    } else {
+      b.impactT += dt;
+      if (b.impactT >= def.fade) { this.avada = null; return; }
+      // the beam lingers as it fades, thinner and cooler
+      this._drawAvadaBeam(b, dt, 1 - b.impactT / def.fade);
+    }
+  }
+
+  /** A green-dyed steel beam from the wand to its current head, with jagged lightning branches. */
+  _drawAvadaBeam(b, dt, fade = 1) {
+    const def = SPELLS.avada, fire = this.game.fx?.fire;
+    const ex = b.ox + b.dx * b.len, ez = b.oz + b.dz * b.len;
+    const px = -b.dz, pz = b.dx; // sideways perpendicular in the ground plane
+    // the dye: one green zone covering the beam's on-screen bounding ellipse
+    if (fire?.tint) {
+      const A = this._screen(b.ox, b.oy, b.oz);
+      if (A.ok) {
+        const ax = A.px, ay = A.py, am = A.mpp;
+        const B = this._screen(ex, b.oy, ez);
+        if (B.ok) {
+          const padM = def.width * 1.8 + 0.5, mpp = Math.min(am, B.mpp);
+          const cx = (ax + B.px) * 0.5, cy = (ay + B.py) * 0.5;
+          const rx = Math.max(10, Math.abs(B.px - ax) * 0.5 + padM / mpp);
+          const ry = Math.max(10, Math.abs(B.py - ay) * 0.5 + padM / mpp);
+          fire.tint(AVADA_TINT_BEAM, cx, cy, rx, ry, AVADA_TINT, 0.95 * fade, 0.14, 0.06);
+        }
+      }
+    }
+    if (fire?.spawn) {
+      // the core: a thick line of overlapping steel blobs, a little jagged each frame
+      const n = Math.max(1, Math.ceil(b.len / 0.42));
+      const width = def.width * (0.55 + 0.45 * fade);
+      for (let i = 0; i <= n; i++) {
+        const u = i / n, d = u * b.len;
+        const j = (rnd() - 0.5) * 0.28 * (u > 0 && u < 1 ? 1 : 0.35);
+        fire.spawn({
+          x: b.ox + b.dx * d + px * j, y: b.oy + rr(-0.16, 0.16) * fade, z: b.oz + b.dz * d + pz * j,
+          vx: 0, vy: rr(0.05, 0.35), vz: 0,
+          life: rr(0.1, 0.19), size: rr(0.46, 0.72) * width, sizeEnd: 0.14,
+          heat: rr(1.25, 1.85) * (0.55 + 0.45 * fade), heatEnd: 0.08, kind: 'steel', drag: 0.8,
+        });
+      }
+      // a cooler wide sheath so the beam reads as a body of heat, not a hairline
+      const m = Math.max(1, Math.ceil(b.len / 1.1));
+      for (let i = 0; i <= m; i++) {
+        const d = (i / m) * b.len;
+        fire.spawn({
+          x: b.ox + b.dx * d, y: b.oy + rr(-0.22, 0.22), z: b.oz + b.dz * d,
+          vx: 0, vy: rr(0.1, 0.5), vz: 0,
+          life: rr(0.12, 0.22), size: rr(1.0, 1.5) * fade, sizeEnd: 0.2,
+          heat: rr(0.32, 0.52) * fade, heatEnd: 0.04, kind: 'steel', drag: 0.8,
+        });
+      }
+      // jagged lightning branches: forks peeling off the beam at random angles
+      const forks = 4 + ((rnd() * 3) | 0);
+      for (let f = 0; f < forks; f++) {
+        let fx = b.ox + b.dx * b.len * rr(0.12, 0.96), fy = b.oy + rr(-0.1, 0.1), fz = b.oz + b.dz * b.len * rr(0.12, 0.96);
+        let side = (rnd() < 0.5 ? -1 : 1) * rr(0.35, 1.15), up = rr(-0.75, 0.85);
+        const segs = 2 + ((rnd() * 3) | 0);
+        for (let s = 0; s < segs; s++) {
+          const len = rr(0.55, 1.35) * (1 - s * 0.12);
+          const nxp = fx + (px * side + b.dx * rr(-0.35, 0.35)) * len;
+          const nzp = fz + (pz * side + b.dz * rr(-0.35, 0.35)) * len;
+          const nyp = fy + up * len;
+          const steps = Math.max(1, Math.ceil(len / 0.28));
+          for (let k = 0; k <= steps; k++) {
+            const u = k / steps;
+            fire.spawn({
+              x: fx + (nxp - fx) * u + rr(-0.09, 0.09), y: fy + (nyp - fy) * u + rr(-0.09, 0.09), z: fz + (nzp - fz) * u + rr(-0.09, 0.09),
+              vx: 0, vy: rr(0.05, 0.4), vz: 0,
+              life: rr(0.09, 0.17), size: rr(0.26, 0.4), sizeEnd: 0.08,
+              heat: rr(0.85, 1.35) * (0.5 + 0.5 * fade), heatEnd: 0.06, kind: 'steel', drag: 0.6,
+            });
+          }
+          fx = nxp; fy = nyp; fz = nzp;
+          side = -side * rr(0.3, 0.9);
+          up = -up * rr(0.25, 0.8);
+        }
+      }
+    }
+    // green sparks and motes shed along the beam
+    b.sparkT -= dt;
+    if (b.sparkT <= 0 && fade > 0.25) {
+      b.sparkT = 0.045;
+      const d = rr(0, b.len);
+      const x = b.ox + b.dx * d, z = b.oz + b.dz * d, y = b.oy + rr(-0.2, 0.25);
+      this._spark(x, y, z, 2, AVADA_SPARK);
+      if (rnd() < 0.6) this._mote(x + rr(-0.4, 0.4), y + rr(-0.3, 0.5), z + rr(-0.4, 0.4), AVADA_MOTE);
+    }
+    // lights along the head: a bright emerald where it is travelling
+    this.avadaLightT -= dt;
+    if (this.avadaLightT <= 0 && fade > 0.2) {
+      this.avadaLightT = 0.05;
+      this._light(ex, b.oy + 0.1, ez, AVADA_LIGHT, 3.8 * fade, 8, 0.14);
+    }
+  }
+
+  /** The beam's head reached a body or its full range: damage, shake, and a green explosion. */
+  _avadaImpact(b) {
+    const def = SPELLS.avada;
+    b.impacted = true;
+    b.impactT = 0;
+    const x = b.ox + b.dx * b.dist, z = b.oz + b.dz * b.dist, y = b.oy;
+    let hit = 0;
+    if (b.hitT && !b.hitT.dead) {
+      this._damage(b.hitT, def.damage, x, z, 'avada');
+      hit++;
+    }
+    if (b.hitBoss) {
+      const B = this._bossSphere(b.hitBoss, x, 1.1, z, def.width + 0.6);
+      const h = B?.h ?? b.hitH;
+      if (h && this._damageBoss(b.hitBoss, h, def.damage, x, z, 'avada') > 0) hit++;
+      this._spark(x, y, z, 18, AVADA_SPARK);
+    }
+    // the world answers the lightning: a blast knocks pieces loose and scorches a patch
+    this.game.world?.impact?.(x, z, def.impactRadius, 1.8, { kind: 'blast', by: 'player', fire: 0.7 });
+    this.game.world?.ignite?.(x, z, def.impactRadius * 0.65, 0.8);
+    this.game.world?.scorch?.ground?.(x, z, def.impactRadius * 0.4);
+    // screen shake + punch: the thunder lands with the impact
+    this.game.shake?.(0.78);
+    this.game.punch?.(4.6);
+    this._avadaBlast(x, y, z);
+    if (!hit) this._spark(x, y, z, 12, AVADA_SPARK);
+  }
+
+  /** The impact explosion: green steel heat, rings, glyph sparks and a bright emerald flash. */
+  _avadaBlast(x, y, z) {
+    const def = SPELLS.avada, R = def.impactRadius;
+    const fire = this.game.fx?.fire;
+    if (fire?.spawn) {
+      // a radial burst of green-dyed steel blobs
+      for (let i = 0; i < 42; i++) {
+        const a = rnd() * TAU, sp = rr(1.4, 8.5);
+        const cs = Math.cos(a) * sp, sn = Math.sin(a) * sp;
+        fire.spawn({
+          x: x + Math.cos(a) * rr(0, 0.6), y: Math.max(0.15, y + rr(-0.4, 0.7)), z: z + Math.sin(a) * rr(0, 0.6),
+          vx: cs, vy: rr(0.4, 3.2), vz: sn,
+          life: rr(0.3, 0.8), size: rr(0.65, 1.35) * (R / 2.8), sizeEnd: rr(0.2, 0.45),
+          heat: rr(0.9, 1.65), heatEnd: 0.1, kind: 'steel', drag: 2.0, gravity: 1.1,
+        });
+      }
+      // scattered hot core letters
+      for (let i = 0; i < 22; i++) {
+        const a = rnd() * TAU, r = R * Math.sqrt(rnd()) * 0.8;
+        fire.spawn({
+          x: x + Math.cos(a) * r, y: rr(0.25, 1.8), z: z + Math.sin(a) * r,
+          vx: Math.cos(a) * rr(0.3, 2.4), vy: rr(0.8, 4.2), vz: Math.sin(a) * rr(0.3, 2.4),
+          life: rr(0.35, 0.7), size: rr(0.55, 0.95), sizeEnd: 0.2,
+          heat: rr(0.55, 1.05), heatEnd: 0.08, kind: 'steel', drag: 1.8, gravity: 1.6,
+        });
+      }
+    }
+    // two green rings on the ground: a hot inner and a wide outer ring
+    this._ring(x, z, R * 0.5, 'steel', 1.35, 40);
+    this._ring(x, z, R, 'steel', 1.0, 56);
+    // dye the blast zone green
+    this._tintZone(AVADA_TINT_IMPACT, x, Math.max(0.8, y), z, R * 1.35, R * 1.5, 0.3);
+    // cinematic burst of glyph sparks and motes (green)
+    this._spark(x, Math.max(0.8, y), z, 34, AVADA_SPARK);
+    for (let i = 0; i < 18; i++) {
+      this._mote(x + rr(-R, R) * 0.8, rr(0.4, 2.0), z + rr(-R, R) * 0.8, AVADA_MOTE);
+    }
+    this._light(x, Math.max(1.0, y), z, AVADA_LIGHT, 7.0, 14, 0.6);
+    this._light(x, 1.2, z, [0.35, 2.3, 0.55], 4.0, 9, 0.35);
+  }
+
+  /** Screen position of a world point (headless fallback: the camera's rough scale). Writes _scr. */
+  _screen(x, y, z) {
+    const S = this._scr, g = this.game, cam = g.camera, p = g.pipeline;
+    S.ok = false;
+    S.mpp = 0.025;
+    S.cw = p?.artCell?.x > 0 ? p.artCell.x : 5;
+    S.ch = p?.artCell?.y > 0 ? p.artCell.y : 8;
+    const W = p?.width > 8 ? p.width : Number(globalThis.innerWidth) > 8 ? globalThis.innerWidth : 1280;
+    const H = p?.height > 8 ? p.height : Number(globalThis.innerHeight) > 8 ? globalThis.innerHeight : 720;
+    const m = cam?.matrixWorldInverse?.elements, e = cam?.projectionMatrix?.elements;
+    if (!m || !e || !(W > 8) || !(H > 8)) return S;
+    const vx = m[0] * x + m[4] * y + m[8] * z + m[12], vy = m[1] * x + m[5] * y + m[9] * z + m[13], vz = -(m[2] * x + m[6] * y + m[10] * z + m[14]);
+    if (!(vz > 0.1) || !Number.isFinite(vx + vy + vz) || !(e[5] > 0)) return S;
+    const mpp = (2 * vz) / (H * e[5]);
+    const px = (((vx * e[0]) / vz) * 0.5 + 0.5) * W, py = (((vy * e[5]) / vz) * 0.5 + 0.5) * H;
+    if (!Number.isFinite(mpp + px + py) || !(mpp > 1e-5)) return S;
+    S.mpp = mpp; S.px = px; S.py = py; S.W = W; S.H = H; S.ok = true;
+    return S;
+  }
+
+  /** Dye steel printed round a world point green, in an on-screen ellipse of rxM / ryM metres. */
+  _tintZone(id, x, y, z, rxM, ryM, ttl) {
+    const F = this.game.fx?.fire;
+    if (!F?.tint) return;
+    const S = this._screen(x, y, z);
+    if (!S.ok) return;
+    F.tint(id, S.px, S.py, Math.max(8, rxM / S.mpp), Math.max(8, ryM / S.mpp), AVADA_TINT, 1, 0.2, ttl);
+  }
+
   // ------------------------------------------------------------------ the field's test targets
   /** Spawn the three wicker targets on the meadow (the destructive spell's and the bolt's test). */
   spawnTargets() {
@@ -539,7 +856,7 @@ export class Spellbook {
   update(dt) {
     dt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     this.time += dt;
-    for (const id of SPELL_ORDER) if (this.cd[id] > 0) this.cd[id] = Math.max(0, this.cd[id] - dt);
+    for (const id of Object.keys(SPELLS)) if (this.cd[id] > 0) this.cd[id] = Math.max(0, this.cd[id] - dt);
     for (const id in this.artCd) if (this.artCd[id] > 0) this.artCd[id] = Math.max(0, this.artCd[id] - dt);
     if (this.pending && this.time - this.pendingT > 0.45) this.pending = null;
 
@@ -582,6 +899,7 @@ export class Spellbook {
     this._updateProjectiles(dt);
     this._updateBroom(dt);
     this._updateGrims(dt);
+    this._updateAvada(dt);
     updateArts(this, dt);
   }
 
@@ -707,6 +1025,9 @@ export class Spellbook {
     this.arts.length = 0;
     this._clearBroom(true);
     this._clearGrims();
+    this.avada = null;
+    this.avadaChargeT = 0;
+    this.avadaLightT = 0;
     this.lumos.on = false;
     this.lumos.light?.kill?.();
     this.lumos.light = null;

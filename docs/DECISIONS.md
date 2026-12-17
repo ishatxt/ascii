@@ -4004,3 +4004,33 @@ there, not in `anim.js`.
   The destruct spell is not deleted — it can be restored to the hotbar by adding it back to
   `SPELL_ORDER` and remapping `spell2`. Existing tests that call `_startCast('destruct')` directly
   still pass.
+
+## ADR-134 — Avada Kedavra – Thunder Strike is an LMB + RMB chord spell (2026-12-17)
+
+- **Context.** The owner asked for a signature green lightning beam spell: cast by pressing LMB
+  (light attack) and RMB (heavy / hold-charge) together, with a dramatic overhead raise, green
+  charge glow, jagged branches, impact shake/thunder and a cinematic particle explosion, without
+  breaking the existing single-button combat.
+- **Decisions.**
+  - **Chord detected in the input layer.** `player._readInput` records the press times of `attack`
+    and `heavy`; if both are pressed on the same frame or within 0.05 s of each other, both presses
+    are consumed, any half-started light/heavy swing or pending charge is cleared, and the spell is
+    started directly through the normal `_startCast('avada')` path. Single LMB, RMB (including the
+    hold-charge) and MMB are unchanged.
+  - **Chord-only, outside the hotbar.** `avada` lives in `SPELLS` but not in `SPELL_ORDER`, so it
+    keeps the 1–5 keys, HUD strip and Lab order intact. Cooldown storage is now initialised and
+    decayed from every `SPELLS` key rather than `SPELL_ORDER`, which also fixes off-hotbar
+    `destruct` and ensures chord-only spells cool down correctly.
+  - **Instant resolution, travelling visual, delayed damage.** `_avada()` resolves the beam line at
+    release (nearest target, boss hurt sphere, or max range), records the hit, then the beam head
+    travels to it over `distance / speed`. Damage, world impact/ignite/scorch, screen shake and the
+    green impact blast happen when the head arrives, not at the release.
+  - **House style only.** The beam, charge glow and blast are steel blobs in `game.fx.fire` dyed
+    green with `fire.tint` zones (charge / beam / impact ids), plus glyph sparks/motes from
+    `game.fx.add` with green colours and pooled lights. No meshes, sprites or new glyph styles.
+  - **Audio through existing events.** `avadaCharge` plays on `player:cast`; `avadaThunder` plays on
+    `player:spell` with a `delay` field equal to the beam's travel time, so the thunder lands with
+    the impact without adding a new event to the catalogue.
+- **Consequences.** On-foot chord casting is supported; casting from the saddle (broom/horse) is
+  not wired into the chord yet. Beam balance (85 damage, 14 s cooldown, 36 m range) is data in
+  `SPELLS.avada` and easy to tune after an owner look pass.

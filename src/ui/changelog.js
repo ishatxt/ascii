@@ -18,6 +18,25 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-17',
+        title: 'Avada Kedavra – Thunder Strike (LMB + RMB)',
+        notes: [
+          'Press LMB and RMB together, on the same frame or almost at once, to cast Avada Kedavra – Thunder Strike.',
+          'The wizard raises his wand overhead while green energy gathers around it, then thrusts it forward and fires a long jagged green lightning beam.',
+          'The beam bursts on impact in a storm of green sparks and motes, rings the ground, shakes the screen and rolls with thunder.',
+          'LMB alone, RMB alone (heavy and hold-charge) and MMB (block and parry) keep their usual attacks.',
+          'Spell cooldowns now cover every spell in the book, and Grim Summoning cleans up properly.',
+        ],
+      },
+      {
+        date: '2026-12-14',
+        title: 'Grim Summoning on spell 2 / Digit 2',
+        notes: [
+          'Press 2 to summon four hooded Grims in the hermit look: they rise around you, strike a coordinated seven-hit combo with spectral blue scythes, then teleport away and vanish.',
+          'The cast has its own animation: step back, plant your feet, raise the wand, pull it back near the shoulder and thrust sharply forward.',
+        ],
+      },
+      {
         date: '2026-12-14',
         title: 'Auto-play: the Lab bot fights beside you',
         notes: [

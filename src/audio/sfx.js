@@ -387,6 +387,68 @@ export const SFX = {
     },
   },
 
+  /** Avada Kedavra's charge (player:cast): a rising emerald hum, shimmer and gathering crackle. */
+  avadaCharge: {
+    prio: 6, rev: 0.3, gap: 0.2,
+    play(v, t) {
+      const D = 0.86;
+      // the rising body: a detuned saw pair through an opening lowpass
+      for (const det of [-9, 7]) {
+        const o = v.osc('sawtooth', 62, t, t + D + 0.06, det);
+        glide(o.frequency, t, 58, 185, D);
+        const lp = v.filter('lowpass', 320, 1.1);
+        env(lp.frequency, t, [[0, 260], [D * 0.6, 900], [D, 2300]]);
+        const g = v.gain(0);
+        env(g.gain, t, [[0, 0], [0.12, 0.13], [D * 0.86, 0.22], [D, 0]]);
+        o.connect(lp).connect(g).connect(v.out);
+      }
+      // a cold shimmer climbing with the charge
+      for (const [f, det, amp] of [[330, -7, 0.06], [495, 6, 0.05], [660, 0, 0.04]]) {
+        const s = v.osc('triangle', f, t, t + D + 0.06, det);
+        glide(s.frequency, t, f, f * 1.9, D);
+        const sg = v.gain(0);
+        env(sg.gain, t, [[0, 0], [D * 0.4, amp * 0.5], [D * 0.82, amp], [D, 0]]);
+        s.connect(sg).connect(v.out);
+      }
+      // gathering static: white noise in a rising band with crackle spikes
+      const c = v.noise('white', t, t + D + 0.06);
+      const bp = v.filter('bandpass', 1800, 0.9);
+      env(bp.frequency, t, [[0, 1100], [D, 4300]]);
+      const cg = v.gain(0);
+      spikes(cg.gain, t, D, 26, 0.34, 0.002, 0.009, 0.35);
+      c.connect(bp).connect(cg).connect(v.out);
+    },
+  },
+
+  /** Avada Kedavra's impact (player:spell, delayed to the beam's hit): a lightning crack and rolling
+   *  thunder, with low boom and crackling aftershocks. */
+  avadaThunder: {
+    prio: 6, rev: 0.45, gap: 0.15,
+    play(v, t) {
+      // the strike: sharp bright crack over a driven band sweep
+      burst(v, t, 'white', 'highpass', 1900, 0.7, 0.85, 0.16, 0.001);
+      const bp = swish(v, t, 'white', 'bandpass', 3400, 1.1, [[0, 0], [0.008, 0.8], [0.12, 0.32], [0.5, 0]]);
+      glide(bp.frequency, t, 4400, 900, 0.34);
+      // the rolling thunder body
+      thump(v, t, 110, 25, 0.55, 1.0, 0.95);
+      const n = v.noise('brown', t, t + 1.95);
+      const lp = v.filter('lowpass', 1400, 0.8);
+      env(lp.frequency, t, [[0, 1700], [0.25, 420], [1.7, 110]]);
+      const sh = v.shaper(9);
+      const ng = v.gain(0);
+      env(ng.gain, t, [[0, 0], [0.012, 0.95], [0.32, 0.66], [1.8, 0]]);
+      n.connect(lp).connect(sh).connect(ng).connect(v.out);
+      // rolling aftershocks
+      for (const dl of [0.18, 0.44, 0.78]) burst(v, t + dl, 'pink', 'bandpass', rnd(340, 700), 0.8, 0.38, 0.24, 0.01);
+      // crackling sparks
+      const c = v.noise('white', t + 0.05, t + 1.25);
+      const cb = v.filter('bandpass', 3000, 0.8);
+      const cg = v.gain(0);
+      spikes(cg.gain, t + 0.05, 1.15, 34, 0.45, 0.003, 0.012, 0.85);
+      c.connect(cb).connect(cg).connect(v.out);
+    },
+  },
+
   dodge: {
     // gap > the breath's 0.15 s tick: rolling through fire dodges several ticks in one roll
     prio: 2, rev: 0.15, gap: 0.3,
