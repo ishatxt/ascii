@@ -32,7 +32,7 @@ npm run build    # single-file dist/index.html (what Vercel serves)
 npm run hero-parts  # regenerate src/entities/player/heroParts.js (needs Blender 4.2+; ADR-037)
 ```
 Levels: `?level=ash` loads the Ashfall Courtyard, `?level=starless` the Obsidian Throne (default:
-Cinderwood); the title screen and the Lab pick one too. The five hero outfits (ADR-132): `?heroLook=knight|hermit|king|queen`
+Cinderwood); the title screen and the Lab pick one too. The five hero outfits (ADR-132, renamed ADR-135): `?heroLook=knight|grim|vampire|witch`
 (wizard is the default) and `?sword=sheet|ribbon|crescent` dress the hero (Lab: OUTFIT, sword);
 `?wyrmFace=skull|loong|demon` gives the wyrm one of three sculpted heads the owner passed on for now
 (ADR-120). The owner's picks with the options turned down behind them: `?zoomArt=a|c` (b: the letters

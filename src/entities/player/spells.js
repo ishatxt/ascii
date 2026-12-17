@@ -140,7 +140,7 @@ export class Spellbook {
     this.projectiles = [];
     this.targets = [];
     this.broom = null;
-    this.grims = []; // the summoned Grims (Grim Summoning spell: 4 hermit reapers, 7-hit combo, vanish)
+    this.grims = []; // the summoned Grims (Grim Summoning spell: 4 Grim reapers, 7-hit combo, vanish)
     this.avada = null; // the live Avada Kedavra beam (charge glow is read from the cast state)
     this.avadaChargeT = 0; // cosmetic ember timers for the charge glow
     this.avadaLightT = 0;
@@ -410,7 +410,7 @@ export class Spellbook {
   }
 
   // ------------------------------------------------------------------ Grim Summoning (spell 2 / Digit 2)
-  /** Summon 4 Grims from the hermit look: they appear on the ground around the caster, strike a
+  /** Summon 4 Grims from the Grim look: they appear on the ground around the caster, strike a
    *  coordinated 7-hit combo together, then teleport away and vanish. Each Grim's onStrike callback
    *  damages the boss / targets within scythe reach. */
   _grim() {

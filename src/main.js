@@ -52,8 +52,8 @@ async function boot() {
   // (`?stage=lab`: the same boss on the training room, the lab stage)
   const level = withStage(levelFromSearch(location.search), location.search);
   applyLevel(level);
-  // the hero's look (`?heroLook=knight`; gear/looks.js): the wizard by default, the knight, hermit,
-  // king and queen one parameter away
+  // the hero's look (`?heroLook=knight`; gear/looks.js): the wizard by default, the knight, grim,
+  // vampire and witch one parameter away
   const heroLook = heroLookFromSearch(location.search);
 
   const canvas = document.getElementById('game');

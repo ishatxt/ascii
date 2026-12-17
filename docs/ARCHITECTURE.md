@@ -933,12 +933,13 @@ and no shaded twins (ADR-132): `wizard` "Wizard" = `WIZARD_LOADOUT` + `WIZARD_TI
 over a silver beard and locks, a high-collared midnight-indigo robe with a mantle, gilded bell
 sleeves and a sweeping star-robe skirt, the Archmage Crystal Staff in hand (the Arcane Rune Wand one
 X swap away); `knight` "Knight" = `KNIGHT_LOADOUT` + `KNIGHT_TINT` (the Sovereign Lunar Warden's
-lamellar plates, `gear/knight.js`); `hermit` "Hermit" = `DEFAULT_LOADOUT`, no tint (the old Shrouded
-wanderer, `gear/hermit.js`, the look the game was built with and the reference the cost / cloth
-tests measure against); `king` "King" = `KING_LOADOUT` + `KING_TINT` (the Moonlit Robe,
-`gear/king.js`); `queen` "Queen" = `QUEEN_LOADOUT` + `QUEEN_TINT` (`gear/queen.js`, a new
-female look: long hair, a five-point gold circlet, a violet gown with a pale-gold hem, over the
-tinted hermit robe and wand). `LOOK_IDS`, `DEFAULT_LOOK`,
+lamellar plates, `gear/knight.js`); `grim` "Grim" = `GRIM_LOOK_LOADOUT` (`gear/hermit.js`: the old
+Shrouded wanderer hood, robe, sleeves and cloak over the Wanderer's boots and coat tails, now with
+`hermit.scythe`), no tint (the reference the cost / cloth tests measure against); `vampire` "Vampire"
+= `KING_LOADOUT` + `KING_TINT` (the Moonlit Jiangshi robe, `gear/king.js`); `witch` "Witch" =
+`QUEEN_LOADOUT` + `QUEEN_TINT` (`gear/queen.js`: long hair, a pointed gothic hat, a black frock gown
+and a green-tipped staff). `LOOK_IDS`, `DEFAULT_LOADOUT`, `GRIM_LOADOUT` (the summoned Grims' full
+reaper kit, skirt and scythe included), `DEFAULT_LOOK`,
 `getLook(id)`, `heroLookFromSearch(search)`, `heroLookUrl(id, href)`. The Player wears
 `game.heroLook` (`player.look`; unknown or absent: the default) and tints its rig with the look's
 `tint`; `player.setLook(id)` wears another one live (its loadout with the equipped weapon kept, through

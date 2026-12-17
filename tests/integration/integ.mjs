@@ -7217,6 +7217,7 @@ async function scenarioLooks() {
   out('\n== scenario LOOKS (outfit options behind ?heroLook=: switch, registry, each look built and worn through the route, the Lab row) ==');
   const { HERO_LOOKS, LOOK_IDS, DEFAULT_LOOK, heroLookFromSearch, heroLookUrl } = await imp('src/entities/player/gear/looks.js');
   const { DEFAULT_LOADOUT, BASE_LOADOUT, SLOTS, resolveLoadout, getItem } = await imp('src/entities/player/gear/index.js');
+  const { GRIM_LOOK_LOADOUT } = await imp('src/entities/player/gear/hermit.js');
   const { BODY, HERO_INK, sheetOffset, tintHero } = await imp('src/entities/player/model.js');
   const { KNIGHT_TINT } = await imp('src/entities/player/gear/knight.js');
   const { QUEEN_TINT } = await imp('src/entities/player/gear/queen.js');
@@ -7263,7 +7264,7 @@ async function scenarioLooks() {
     const f = heroLookFromSearch;
     const u1 = new URL(heroLookUrl('knight', 'http://x/?level=ash&lab'));
     const u2 = new URL(heroLookUrl('wizard', u1.toString()));
-    assert(f('?heroLook=knight') === 'knight' && f('?level=ash&heroLook=QUEEN&lab') === 'queen' && f('?herolook=hermit') === 'hermit' && f('?heroLook=King') === 'king'
+    assert(f('?heroLook=knight') === 'knight' && f('?level=ash&heroLook=WITCH&lab') === 'witch' && f('?herolook=grim') === 'grim' && f('?heroLook=Vampire') === 'vampire'
       && ['?heroLook=nope', '', undefined, '%%%'].every((s) => f(s) === DEFAULT_LOOK)
       && u1.searchParams.get('heroLook') === 'knight' && u1.searchParams.get('level') === 'ash' && u1.searchParams.has('lab') && !u2.searchParams.has('heroLook') && u2.searchParams.get('level') === 'ash',
       `?heroLook= picks an outfit (case-insensitive; unknown or absent: ${DEFAULT_LOOK}); heroLookUrl sets / clears it and keeps the other params`);
@@ -7294,19 +7295,19 @@ async function scenarioLooks() {
         for (const k of ['rim', 'sub', 'inkGlow', 'glowK']) if (t[k] != null && !Number.isFinite(t[k])) bad.push(`${id}: ${name}.${k}`);
       }
     }
-    assert(!bad.length && HERO_LOOKS.hermit.loadout === DEFAULT_LOADOUT && HERO_LOOKS.hermit.tint === null && LOOK_IDS.join() === 'wizard,knight,hermit,king,queen' && DEFAULT_LOOK === 'wizard',
-      `the outfit options: ${LOOK_IDS.map((id) => `${id} "${HERO_LOOKS[id].name}"`).join(', ')}; every loadout resolves and every tint is a cloth / metal part (${bad.join('; ') || 'ok'})`);
+    assert(!bad.length && HERO_LOOKS.grim.loadout === GRIM_LOOK_LOADOUT && HERO_LOOKS.grim.loadout.weapon === 'hermit.scythe' && HERO_LOOKS.grim.tint === null && LOOK_IDS.join() === 'wizard,knight,grim,vampire,witch' && DEFAULT_LOOK === 'wizard',
+      `the outfit options: ${LOOK_IDS.map((id) => `${id} "${HERO_LOOKS[id].name}"`).join(', ')}; the Grim carries its scythe; every loadout resolves and every tint is a cloth / metal part (${bad.join('; ') || 'ok'})`);
   }
 
   let n0 = 0, offKeys0 = '', cape0 = null;
   const rates = {}, headSlot = {};
   // the Shrouded wanderer first: it is the reference the cost / hand / mantle budgets were measured
   // on (the default look is the wizard now, and it has no mantle to measure against)
-  const ORDER = ['hermit', ...LOOK_IDS.filter((id) => id !== 'hermit')];
+  const ORDER = ['grim', ...LOOK_IDS.filter((id) => id !== 'grim')];
   for (const id of ORDER) {
     // "new" = a look other than the old default's loadout (the Shrouded wanderer, the reference the
     // cloth / cost budgets were measured on): every new look must meet them
-    const L = HERO_LOOKS[id], isNew = L.loadout !== DEFAULT_LOADOUT;
+    const L = HERO_LOOKS[id], isNew = L.loadout !== GRIM_LOOK_LOADOUT;
     const G = setup(id);
     const { game } = G, p = game.player, r = p.rig, M = r.materials;
     const hasBlade = !!p.loadout.weapon;
@@ -7403,7 +7404,7 @@ async function scenarioLooks() {
       go(G, 1.2);
       return res;
     };
-    if (id === 'king') {
+    if (id === 'vampire') {
       const lowF = Math.min(...fronts.map((C) => hemLow(p, C))), lowT = tails.map((C) => hemLow(p, C));
       const onSpine = r.streamers.filter((S) => rootOf(S) === r.spine), onArmL = r.streamers.filter((S) => rootOf(S) === r.arms.L.upper);
       out(`   robe: hems front ${lowF.toFixed(2)} m, back tails ${lowT.map((x) => x.toFixed(2)).join(' / ')} m`);
@@ -7683,7 +7684,7 @@ async function scenarioLooks() {
     }
     if (shoulderCloth.length) {
       out(`   ${id}: the cloth over the sword shoulder in the right upper arm: ${(capeIdle * 100).toFixed(1)} cm standing, deepest ${(capeWorst * 100).toFixed(1)} cm (${capeAt}), ${capeDeep} of ${counted} frames > 2 cm`);
-      if (id === 'hermit') cape0 = { worst: capeWorst, deep: capeDeep };
+      if (id === 'grim') cape0 = { worst: capeWorst, deep: capeDeep };
     }
     if (id === 'knight') {
       out(`   warden: the drawn blade ${(plate * 100).toFixed(1)} cm into the cuirass's plates at most (${plateAt || 'never'})`);
@@ -7698,7 +7699,7 @@ async function scenarioLooks() {
 
   // (L) the Lab's OUTFIT row and live switching; a rebuild keeps the look's colours; a bad look or a
   // bad loadout throws and changes nothing, the shared part ink included
-  const G = build({ heroLook: 'king' });
+  const G = build({ heroLook: 'vampire' });
   {
     const { game } = G, p = game.player;
     game.heroLooks = LOOK_IDS.map((id) => ({ id, name: HERO_LOOKS[id].name }));
@@ -7707,16 +7708,17 @@ async function scenarioLooks() {
     G.tick(DT);
     const btns = game.lab.ui.lookBtns ?? [];
     const B = (id) => btns.find((x) => x.id === id);
-    const robeOn = !!B('king')?.el.classList.contains('on');
-    B('queen')?.el.dispatch('click');
+    const robeOn = !!B('vampire')?.el.classList.contains('on');
+    B('witch')?.el.dispatch('click');
     G.tick(DT);
-    assert(btns.length === LOOK_IDS.length && robeOn && p.look === 'queen' && p.loadout.head === 'queen.crown' && B('queen').el.classList.contains('on') && !B('king').el.classList.contains('on'),
-      `the Lab's OUTFIT row: ${btns.length} buttons; a click wears the Queen (${p.look}, ${p.loadout.head}) and moves the highlight`);
+    assert(btns.length === LOOK_IDS.length && robeOn && p.look === 'witch' && p.loadout.head === 'queen.crown' && B('witch').el.classList.contains('on') && !B('vampire').el.classList.contains('on'),
+      `the Lab's OUTFIT row: ${btns.length} buttons; a click wears the Witch (${p.look}, ${p.loadout.head}) and moves the highlight`);
     const fillIs = (c) => ['r', 'g', 'b'].every((k, i) => Math.abs(p.rig.materials.coat.uniforms.uArtFill.value[k] - c[i]) < 1e-6);
     p.setLoadout(p.loadout);
     const keeps = fillIs(QUEEN_TINT.coat.fill);
-    p.setLook('hermit');
-    const back = fillIs(HERO_INK.coat.fill) && SLOTS.every((sl) => p.loadout[sl] === (DEFAULT_LOADOUT[sl] ?? null));
+    p.equip('weapon', GRIM_LOOK_LOADOUT.weapon);
+    p.setLook('grim');
+    const back = fillIs(HERO_INK.coat.fill) && SLOTS.every((sl) => p.loadout[sl] === (GRIM_LOOK_LOADOUT[sl] ?? null));
     p.equip('weapon', null);
     p.setLook('knight');
     const unarmed = p.loadout.weapon === null && p.loadout.chest === 'knight.cuirass';
@@ -7728,7 +7730,7 @@ async function scenarioLooks() {
     try { p.setLook('nope'); } catch { t1 = true; }
     const same1 = p.look === look0 && JSON.stringify(p.loadout) === lo0 && snapU(game.U) === u0;
     try { p.setLoadout({ ...p.loadout, back: 'no.such' }); } catch { t2 = true; }
-    p.setLook('king');
+    p.setLook('vampire');
     p.setLook(look0);
     const kept = snapU(game.U) === u0;
     assert(t1 && t2 && same1 && kept && p.look === look0, 'an unknown look or item throws and changes nothing (the look, the loadout, the shared part ink); a look change keeps a boss rig\'s own part ink');
@@ -10072,7 +10074,7 @@ async function scenarioSpells() {
   run(G, SPELLS.grim.castAt + 0.15, { passive: true }); // cast fires at castAt, Grims appear
   assert(sp.grims.length === grim0 + SPELLS.grim.count, `four Grims summoned (${sp.grims.length - grim0})`);
   assert(sp.grims.every((g) => g.state === 'attack'), 'every Grim is attacking');
-  assert(sp.grims.every((g) => g.rig.loadout.weapon === 'hermit.scythe' && g.rig.loadout.waist === 'hermit.skirt' && g.rig.loadout.head === 'hermit.hood' && g.rig.loadout.back === 'hermit.cloak'), 'every Grim wears the full hermit / scythe look');
+  assert(sp.grims.every((g) => g.rig.loadout.weapon === 'hermit.scythe' && g.rig.loadout.waist === 'hermit.skirt' && g.rig.loadout.head === 'hermit.hood' && g.rig.loadout.back === 'hermit.cloak'), 'every Grim wears the full Grim look with its scythe');
   assert(sp.grims.every((g) => g.position.y <= 0.05 && g.root.visible), 'the Grims stand on the ground');
   const spawnPos = sp.grims.map((g) => ({ x: g.position.x, z: g.position.z }));
   assert(sp.grims.every((g) => Math.abs(Math.hypot(g.position.x, g.position.z)) > 0.4), 'the four Grims are spread around the focus');

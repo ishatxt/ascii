@@ -19,6 +19,15 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-17',
+        title: 'Outfits renamed: Grim, Vampire and Witch',
+        notes: [
+          'The Hermit outfit is now the Grim, and it carries the spectral blue scythe.',
+          'The King is now the Vampire, and the Queen is now the Witch.',
+          'Pick them in the Lab’s OUTFIT row or with heroLook=grim, vampire or witch in the address.',
+        ],
+      },
+      {
+        date: '2026-12-17',
         title: 'Avada Kedavra – Thunder Strike (LMB + RMB)',
         notes: [
           'Press LMB and RMB together, on the same frame or almost at once, to cast Avada Kedavra – Thunder Strike.',

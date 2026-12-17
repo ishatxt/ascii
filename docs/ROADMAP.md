@@ -270,7 +270,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [ ] Follow-ups:
   - [ ] The owner's look at it in play and on the phone
   - [ ] The idle actions re-posed from the hand on the belt, if they read wrong
-  - [ ] The other outfits (`?heroLook=`: Knight, Hermit, King, Queen) looked at in both stances
+  - [ ] The other outfits (`?heroLook=`: Knight, Grim, Vampire, Witch) looked at in both stances
 
 ## M1.38 — The world breaks (2026-11-15, `world/destruction`, ADR-107; staged PRs by parallel sessions)
 - [x] Breakables in a rigid batch, ground fire that burns where it lands, cover, marks, the reset;

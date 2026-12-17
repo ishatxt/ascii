@@ -1,11 +1,12 @@
 import { buildHero, HERO_SCALE } from './model.js';
+import { GRIM_LOADOUT } from './gear/hermit.js';
 import { HeroAnimator, P, v3, guard, to3 } from './anim.js';
 import { batchRigid } from '../../render/rigidBatch.js';
 import { markCaster } from '../../render/pipeline.js';
 import { clamp, smoothstep, lerp } from '../../core/math.js';
 
 // A Grim summoned by the wizard's Grim Summoning spell (spell 2 / Digit 2).
-// Built from the hermit look (hermit.js): a hooded reaper in deep black, floor-sweeping dress
+// Built from the Grim look (gear/hermit.js): a hooded reaper in deep black, floor-sweeping dress
 // and cloak, with the spectral blue scythe. Four Grims appear on the ground, strike a
 // coordinated 7-hit combo together, then teleport away and vanish.
 //
@@ -13,17 +14,8 @@ import { clamp, smoothstep, lerp } from '../../core/math.js';
 // machine (idle → attack → wait → vanish). It does not take part in combat as a target — it only
 // deals its strikes while its attack clip runs.
 
-/** The full hermit / Grim Reaper kit (hermit.js), scythe included. */
-export const GRIM_LOADOUT = Object.freeze({
-  head: 'hermit.hood',
-  chest: 'hermit.tunic',
-  shoulders: null,
-  arms: 'hermit.arms',
-  legs: 'wanderer.legs',
-  waist: 'hermit.skirt',
-  back: 'hermit.cloak',
-  weapon: 'hermit.scythe',
-});
+/** The full Grim Reaper kit (gear/hermit.js), scythe included. */
+export { GRIM_LOADOUT };
 
 /** One Grim's attack: windup, seven rapid strikes, recovery. Total ~1.2 s. */
 export const ATTACK_DUR = 1.2;

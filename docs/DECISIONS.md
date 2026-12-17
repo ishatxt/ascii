@@ -4039,3 +4039,17 @@ there, not in `anim.js`.
 - **Consequences.** On-foot chord casting is supported; casting from the saddle (broom/horse) is
   not wired into the chord yet. Beam balance (85 damage, 14 s cooldown, 36 m range) is data in
   `SPELLS.avada` and easy to tune after an owner look pass.
+
+## ADR-135 — Outfit options renamed Grim, Vampire and Witch; Grim carries the scythe (2026-12-17)
+
+- **Context.** The owner asked to add the Grim weapon (the spectral blue scythe already modelled in
+  `gear/hermit.js`) to the playable Hermit outfit and to rename hermit → Grim, king → Vampire and
+  queen → Witch.
+- **Decision.** `HERO_LOOKS` keys/ids are now `grim`, `vampire`, `witch` (with matching display
+  names and `?heroLook=` values); the gear item ids (`hermit.*`, `king.*`, `queen.*`) and source
+  filenames stay as they are to keep the art registry stable. The playable Grim wears a new
+  `GRIM_LOOK_LOADOUT` (`gear/hermit.js`): the original playable hood/robe/sleeves/cloak over the
+  Wanderer's skirt with `hermit.scythe` in the weapon slot. The summoned Grims keep the separate
+  `GRIM_LOADOUT` with the full `hermit.skirt` reaper dress.
+- **Consequences.** Old `?heroLook=hermit|king|queen` URLs fall back to the default Wizard; the
+  Lab OUTFIT row and URLs show Grim, Vampire and Witch. Tests and docs use the new look ids.

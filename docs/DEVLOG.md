@@ -5,6 +5,31 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-17 — Session 80: Grim, Vampire and Witch outfits; Grim carries the scythe
+
+**Goal.** Give the playable Hermit outfit the Grim weapon (the spectral blue scythe from
+`gear/hermit.js`) and rename the outfit options: hermit → **grim**, king → **vampire**,
+queen → **witch**.
+
+**Done.**
+- `src/entities/player/gear/hermit.js`: added `GRIM_LOOK_LOADOUT` (the playable Grim's outfit — the
+  original hood, robe, sleeves and cloak over the Wanderer's boots and coat tails, with
+  `weapon: 'hermit.scythe'`). Kept `GRIM_LOADOUT` as the summoned Grims' full reaper kit
+  (`hermit.skirt` included); `player/grim.js` imports and re-exports it.
+- `src/entities/player/gear/looks.js`: `HERO_LOOKS` is now `wizard, knight, grim, vampire, witch`
+  with display names Wizard, Knight, Grim, Vampire, Witch; `grim` wears `GRIM_LOOK_LOADOUT`.
+- Updated the URL/look tests (`tests/integration/integ.mjs`, `lord.mjs`), main/README comments,
+  ARCHITECTURE's outfit contract, ROADMAP and WHAT'S NEW / CHANGELOG.
+
+**Verification.** `node tests/integration/integ.mjs . spells` green; `looks` checks the renamed
+registry, `grim` scythe loadout and Lab switching (the remaining LOOKS failures are pre-existing:
+`tint gem` entries in the Vampire/Witch palettes and the older cloth-route checks for those looks
+and the long-standing Grim cloak). No browser visual check (Chrome unavailable).
+
+**Next.** Owner look pass on the Grim scythe in hand and the renamed OUTFIT row.
+
+---
+
 ## 2026-12-17 — Session 79: Grim Summoning completed (hermit scythes, lockstep combo, teleport, cast pose)
 
 **Goal.** Finish the partial Grim Summoning (spell 2): 4 Grims in the full hermit look from

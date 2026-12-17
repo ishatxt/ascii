@@ -4,7 +4,8 @@ All notable changes to this project. Format: [Keep a Changelog](https://keepacha
 versioning: [SemVer](https://semver.org/) (0.x = pre-alpha, anything may change).
 
 ## [Unreleased]
-Sixty-eight pieces of work since 0.4.0:
+Sixty-nine pieces of work since 0.4.0:
+- **Outfits renamed: Grim, Vampire and Witch** (2026-12-17). *Changed:* the Hermit outfit is now the **Grim** and carries the spectral blue **scythe** from `hermit.js`; the King is now the **Vampire** and the Queen is now the **Witch**. The Lab's OUTFIT row shows the new names and `?heroLook=grim|vampire|witch` selects them.
 - **Avada Kedavra – Thunder Strike (LMB + RMB)** (2026-12-17). *Added:* press **LMB + RMB** together (the
   same frame, or within a blink of each other) to cast **Avada Kedavra – Thunder Strike**. The wizard lifts his
   wand overhead as green energy gathers around it, then thrusts it forward and fires a long, jagged green
