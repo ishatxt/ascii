@@ -4,7 +4,7 @@ import { gis } from '../render/glyphs.js';
 
 // Near-black soil carrying a faint world-space field of dim glyphs, scorch marks and ash.
 export function createGround(U) {
-  const geo = new THREE.PlaneGeometry(240, 240, 1, 1);
+  const geo = new THREE.PlaneGeometry(900, 900, 1, 1);
   geo.rotateX(-Math.PI / 2);
   const soil = gis(".,'`:-");
   const ash = gis(".,:;~");
