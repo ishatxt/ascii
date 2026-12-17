@@ -12,11 +12,13 @@ Sixty-eight pieces of work since 0.4.0:
   and shakes the screen while thunder rolls. Single **LMB**, **RMB** (heavy / hold-charge) and **MMB** (block /
   parry) keep their normal attacks. *Fixed:* spell cooldown slots now cover every spell in the book (including
   off-hotbar ones), and Grim Summoning's missing update/cleanup hookup was repaired.
-- **Grim Summoning on spell 2 / Digit 2** (2026-12-14). *Added:* pressing **2** summons **4 Grims**
-  built from the hermit look — hooded reapers in deep black with spectral blue scythes. They rise on
-  the ground around the caster, strike a coordinated **7-hit combo** together, then **teleport away
-  and vanish**. The cast has a dedicated animation: step back, plant feet shoulder-width apart, raise
-  the wand arm, pull it back near shoulder level, then thrust sharply forward. *Changed:* spell 2 now
+- **Grim Summoning on spell 2 / Digit 2** (2026-12-14, completed 2026-12-17). *Added:* pressing **2** summons **4 Grims**
+  in the full hermit Grim Reaper look from `hermit.js` — hooded reapers in deep black with the
+  ground-flowing dress, floor-sweeping cloak and spectral blue scythes. They appear on the ground
+  around the nearest enemy (or around the caster), strike a **coordinated 7-hit combo** in lockstep,
+  then **teleport far away in a puff of dark glyphs and disappear** together. The cast has its own
+  animation: step back slightly, plant the feet shoulder-width apart, raise the wand arm, pull the
+  wand back near shoulder level, then thrust it sharply toward the target. *Changed:* spell 2 now
   summons Grims instead of the Destructive Spell (the destruct spell definition remains for direct
   use). *Events:* `player:grim {count, spell, name}` announced on cast.
 - **Auto-play: the Lab bot fights beside you** (2026-12-14). *Added:* **Auto-play** in the Lab's

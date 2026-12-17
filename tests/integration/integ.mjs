@@ -33,7 +33,8 @@ const { buildDeadTree, buildBoulder, buildStump, geosHeight, createForest } = aw
 const { TELL, TELL_STYLE, RESULT, DEFENSE, POSTURE, GUARD } = await imp('src/combat/rules.js');
 const { Player, TUNE: TUNE_P } = await imp('src/entities/player/player.js');
 const { Spellbook, SPELLS, SPELL_ORDER } = await imp('src/entities/player/spells.js');
-const { ATTACK_DUR, VANISH_DUR } = await imp('src/entities/player/grim.js');
+const { ATTACK_DUR, VANISH_DUR, GRIM_LOADOUT } = await imp('src/entities/player/grim.js');
+if (!GRIM_LOADOUT?.weapon?.startsWith('hermit.')) throw new Error('GRIM_LOADOUT missing');
 const { ARTS } = await imp('src/entities/player/bossArts.js');
 const { Teleport, TELEPORT } = await imp('src/entities/player/teleport.js');
 const { FLIGHT } = await imp('src/entities/player/flight.js');
@@ -10071,11 +10072,16 @@ async function scenarioSpells() {
   run(G, SPELLS.grim.castAt + 0.15, { passive: true }); // cast fires at castAt, Grims appear
   assert(sp.grims.length === grim0 + SPELLS.grim.count, `four Grims summoned (${sp.grims.length - grim0})`);
   assert(sp.grims.every((g) => g.state === 'attack'), 'every Grim is attacking');
-  // all four strike 7 times each through the attack window
+  assert(sp.grims.every((g) => g.rig.loadout.weapon === 'hermit.scythe' && g.rig.loadout.waist === 'hermit.skirt' && g.rig.loadout.head === 'hermit.hood' && g.rig.loadout.back === 'hermit.cloak'), 'every Grim wears the full hermit / scythe look');
+  assert(sp.grims.every((g) => g.position.y <= 0.05 && g.root.visible), 'the Grims stand on the ground');
+  const spawnPos = sp.grims.map((g) => ({ x: g.position.x, z: g.position.z }));
+  assert(sp.grims.every((g) => Math.abs(Math.hypot(g.position.x, g.position.z)) > 0.4), 'the four Grims are spread around the focus');
+  // all four strike 7 times each through the attack window, in lockstep
   run(G, ATTACK_DUR + 0.2, { passive: true });
   const totalHits = sp.grims.reduce((n, g) => n + g.hits, 0);
   assert(totalHits === SPELLS.grim.count * SPELLS.grim.hits, `all ${SPELLS.grim.count} Grims landed ${SPELLS.grim.hits} hits each (${totalHits})`);
-  // after the attack they teleport away and vanish
+  assert(sp.grims.every((g) => g.state === 'vanish'), 'once every Grim finishes its attacks, the whole group teleports away together');
+  assert(sp.grims.every((g, i) => g.teleported && !g.root.visible && Math.hypot(g.position.x - spawnPos[i].x, g.position.z - spawnPos[i].z) > 6), 'each Grim teleported far away and disappeared');
   run(G, VANISH_DUR + 0.2, { passive: true });
   assert(sp.grims.length === 0, 'every Grim vanished and was cleaned up');
   assert(sp.cd.grim > 0 && !sp.ready('grim'), `the grim summon cools down (${sp.cd.grim.toFixed(1)} s)`);

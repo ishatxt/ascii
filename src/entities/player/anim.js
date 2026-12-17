@@ -1842,6 +1842,54 @@ function castPose(p, A) {
     to3(p, P.lH, 0.2, -0.18, 0.22, rel);
     return;
   }
+  if (pl?.castId === 'grim') {
+    // Grim Summoning: step back slightly, plant the feet shoulder-width apart, raise the wand
+    // arm, pull the wand back near shoulder level, then thrust it sharply toward the target.
+    const step = smoothstep(0, Math.min(0.2, at * 0.45), t) * (1 - smoothstep(dur - 0.26, dur, t));
+    p[P.bodyZ] = lerp(p[P.bodyZ], -0.16, step); // step the weight back
+    p[P.bodyY] -= 0.04 * step; // sink into the plant
+    // plant both feet shoulder-width apart (model space: his right is -X)
+    const plant = smoothstep(0.02, Math.min(0.3, at * 0.6), t);
+    to3(p, P.rF, -0.24, ANK, 0.02, plant);
+    to3(p, P.lF, 0.24, ANK, -0.02, plant);
+    to3(p, P.rK, -0.45, 0.1, 1, plant);
+    to3(p, P.lK, 0.45, 0.1, 1, plant);
+    p[P.rFy] = lerp(p[P.rFy], -0.35, plant);
+    p[P.lFy] = lerp(p[P.lFy], 0.35, plant);
+    p[P.footFlat] = lerp(p[P.footFlat], 0.95, plant);
+    p[P.pelvY] = lerp(p[P.pelvY], 0, plant);
+    p[P.pelvZ] = lerp(p[P.pelvZ], 0, plant);
+    // raise the wand arm, wand up in front of the chest, free hand braced
+    const raise = smoothstep(0.05, Math.min(0.34, at * 0.62), t) * (1 - smoothstep(dur - 0.24, dur + 0.02, t));
+    to3(p, P.rH, -0.06, 0.04, 0.22, raise);
+    to3(p, P.rP, -0.85, -0.35, -0.15, raise);
+    dirTo(p, P.swD, 0, 0.5, 0.86, raise);
+    dirTo(p, P.swF, 0.15, 0.05, 1, raise);
+    to3(p, P.lH, 0.18, -0.18, 0.26, raise);
+    to3(p, P.lP, 0.85, -0.3, -0.35, raise);
+    to3(p, P.lD, 0.25, 0.35, 0.9, raise);
+    to3(p, P.lN, 0.35, 0.25, 0.9, raise);
+    freeLimp(p, raise * 0.8);
+    // pull the wand back near shoulder level, chest coiled
+    const pull = smoothstep(at - 0.30, at - 0.10, t) * (1 - smoothstep(at - 0.07, at + 0.015, t));
+    to3(p, P.rH, -0.20, -0.02, -0.12, pull);
+    to3(p, P.rP, -0.62, -0.25, -0.85, pull);
+    dirTo(p, P.swD, -0.18, 0.28, -0.94, pull);
+    p[P.spY] = lerp(p[P.spY], -0.22, pull);
+    // sharp forward thrust at the release (castAt): the shoulder turns into the aim
+    const thrust = smoothstep(at - 0.07, at + 0.025, t) * (1 - smoothstep(Math.min(dur, at + 0.2), Math.min(dur, at + 0.48), t));
+    p[P.bodyZ] = lerp(p[P.bodyZ], 0.16, thrust);
+    p[P.spY] = lerp(p[P.spY], 0.12, thrust);
+    p[P.spX] = lerp(p[P.spX], 0.16, thrust);
+    to3(p, P.rH, 0.04, -0.06, 0.52, thrust);
+    to3(p, P.rP, -0.35, -0.4, -0.25, thrust);
+    dirTo(p, P.swD, 0.01, 0.02, 1, thrust);
+    dirTo(p, P.swF, 0.15, 0.05, 1, thrust);
+    to3(p, P.lH, 0.22, -0.22, 0.12, thrust);
+    p[P.hdX] = lerp(p[P.hdX], 0.03, raise);
+    p[P.hdY] = lerp(p[P.hdY], 0.02, thrust);
+    return;
+  }
   // 1) step back: the weight settles onto the rear foot at the very start
   const stepBack = smoothstep(0, 0.18, t) * (1 - smoothstep(0.18, 0.35, t));
   p[P.bodyZ] = lerp(p[P.bodyZ], -0.18, stepBack); // draw back off the front foot
@@ -1857,8 +1905,8 @@ function castPose(p, A) {
   dirTo(p, P.swF, 0.15, 0.05, 1, raise);
   // 3) pull the wand back near shoulder level (the wind, right before the thrust)
   const pull = smoothstep(at - 0.26, at - 0.06, t) * (1 - smoothstep(at - 0.04, at + 0.04, t));
-  v3(p, P.rH, -0.14, -0.08, -0.12, pull); // hand comes back toward the shoulder
-  v3(p, P.rP, -0.55, -0.45, -0.6, pull); // elbow lifts back
+  to3(p, P.rH, -0.14, -0.08, -0.12, pull); // hand comes back toward the shoulder
+  to3(p, P.rP, -0.55, -0.45, -0.6, pull); // elbow lifts back
   dirTo(p, P.swD, -0.45, 0.15, -0.35, pull); // blade points back over the shoulder
   // 4) thrust sharply forward at the release
   const release = smoothstep(at - 0.12, at + 0.04, t) * (1 - smoothstep(at + 0.1, Math.min(dur, at + 0.38), t));

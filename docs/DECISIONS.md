@@ -4004,6 +4004,11 @@ there, not in `anim.js`.
   The destruct spell is not deleted — it can be restored to the hotbar by adding it back to
   `SPELL_ORDER` and remapping `spell2`. Existing tests that call `_startCast('destruct')` directly
   still pass.
+- **Implementation (completed 2026-12-17):** the Grims wear `GRIM_LOADOUT` from `hermit.js` including
+  `hermit.scythe` and `hermit.skirt`. They spawn in a circle around the nearest live target/boss
+  within 14 m (else the caster), share one attack timeline (7 hits each at 0.3–0.9 s), wait for all
+  four to finish, then teleport 12 m away and hide together in dark glyph puffs (`TELEPORT_AT`
+  0.16 s into a 0.6 s vanish). The cast pose is a dedicated `grim` branch in `castPose`.
 
 ## ADR-134 — Avada Kedavra – Thunder Strike is an LMB + RMB chord spell (2026-12-17)
 

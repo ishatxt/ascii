@@ -5,6 +5,42 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-17 — Session 79: Grim Summoning completed (hermit scythes, lockstep combo, teleport, cast pose)
+
+**Goal.** Finish the partial Grim Summoning (spell 2): 4 Grims in the full hermit look from
+`hermit.js` on the ground, all four striking a coordinated 7-hit combo together, then teleporting away
+and disappearing; plus the dedicated step-back / shoulder-width plant / wand-raise / pull-back /
+sharp-thrust cast animation.
+
+**Done.**
+- `src/entities/player/grim.js`: `GRIM_LOADOUT` now wears the full hermit set from `hermit.js`
+  (`hermit.hood`, `hermit.tunic`, `hermit.arms`, `hermit.skirt`, `hermit.cloak`, `hermit.scythe`)
+  instead of the wanderer sword/skirt. Rewrote `grimAttackPose` around the scythe's axes (shaft
+  upright along `swF`, curved blade sweeping across the front along `swD`) with seven alternating
+  diagonal sweeps. Added `wait` state so the group only begins vanishing after every Grim has
+  finished its seven strikes; `triggerVanishGrim()` and the new vanish sequence teleport each Grim
+  12 m away and hide it at `TELEPORT_AT` (0.16 s) with dark glyph puffs at departure and arrival
+  (no sliding).
+- `src/entities/player/spells.js`: `_grim()` places the four Grims round the nearest live target /
+  boss body within 14 m (else round the caster), facing the focus, with summoning rings and sparks;
+  `_grimFocus()` finds that point. `_updateGrims()` triggers the group vanish only when all four
+  are waiting, then removes them; `_grimStrike()` reports a cut to the world on a landed hit.
+- `src/entities/player/anim.js`: added a dedicated `grim` branch in `castPose` — step back, feet
+  planted shoulder-width apart, wand arm raised, wand pulled back beside the shoulder with the
+  chest coiled, then a sharp forward thrust at `castAt`; fixed the generic cast pull-back that used
+  `v3` (ignoring its blend factor) and snapped the wand in one frame.
+- `tests/integration/integ.mjs`: extended the Grim assertions to check the hermit scythe loadout,
+  ground spawn spread, lockstep 7 hits each, group teleport-away (`teleported`, hidden, >6 m moved)
+  and cleanup.
+- Docs: updated CHANGELOG, WHAT'S NEW notes and ADR-133 implementation note.
+
+**Verification.** `node tests/integration/integ.mjs . spells` green (0 console errors), including
+all new Grim assertions; glyph/changelog checks and `npm run build` to run before commit.
+
+**Next.** Owner visual check of the scythe sweeps and the cast pose in the browser.
+
+---
+
 ## 2026-12-17 — Session 78: Avada Kedavra – Thunder Strike (LMB + RMB chord)
 
 **Goal.** Add the chord-cast spell **Avada Kedavra – Thunder Strike**: pressing **LMB + RMB** together raises

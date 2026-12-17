@@ -32,8 +32,8 @@ export const RELEASES = [
         date: '2026-12-14',
         title: 'Grim Summoning on spell 2 / Digit 2',
         notes: [
-          'Press 2 to summon four hooded Grims in the hermit look: they rise around you, strike a coordinated seven-hit combo with spectral blue scythes, then teleport away and vanish.',
-          'The cast has its own animation: step back, plant your feet, raise the wand, pull it back near the shoulder and thrust sharply forward.',
+          'Press 2 to summon four hooded Grims in the full hermit look, spectral blue scythes and all: they appear on the ground around the nearest enemy (or around you), strike a coordinated seven-hit combo together, then teleport away in dark smoke and vanish.',
+          'The cast has its own animation: step back slightly, plant your feet shoulder-width apart, raise the wand, pull it back near the shoulder and thrust sharply toward the target.',
         ],
       },
       {
