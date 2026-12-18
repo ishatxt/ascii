@@ -4137,23 +4137,3 @@ there, not in `anim.js`.
   stays scoped to `WARD_CAST` and the ward branch. The ring's existing gameplay timer starts at
   `castAt` exactly as before; only the visual shell follows the sweep. The animator holds a small
   latched cast state (spin decision, planted foot spots) for that cast.
-
-## ADR-140 — `i++` living atmosphere, water reflections and trails stay scoped to its module (2026-12-18)
-
-- **Context.** The owner asked to lift only the `i++` open world with god-rays, richer ASCII water
-  reflections, butterflies/fireflies, a startled bird flock, storm-edge frost, wet footprints, horse
-  grass trails and blue-ash ward rings, without changing any other map or existing gameplay.
-- **Decision.** All `i++` weather, wildlife, trails and screen frost live in the new
-  `src/world/riverWorld/life.js`, created by `createPilgrimageAmbience({ treeSpots, poolStones })`
-  and only built by `riverWorld.js`. The water reflection/koi logic is inside
-  `riverWorld/water.js` with a standing-stone uniform. Shared code only gains neutral, opt-in
-  hooks: `uFrost` in the final pass (default 0, written by `i++` ambience), and `uTrailTex` /
-  `uTrailBounds` shared uniforms for grass (default zero 1x1 texture and disabled bounds; written
-  only by `i++` life). Trails and particle pools are fixed-size or pooled one-frame emitter glyphs;
-  no per-frame allocations. Events are consumed, never emitted by the new layer (`player:cast`
-  heavy spells and `player:ward` on, plus the internal lightning timer).
-- **Consequences.** Other maps render byte-identically: `uFrost` is 0, `uTrailBounds.w` is 0, and
-  the existing fire, water and weather code paths are unchanged. Future `i++` atmosphere tuning
-  stays in one module; if another map ever wants frost or trail maps it can write the same
-  uniforms deliberately. Numbering follows the Protective Circle PR #5 (Sessions 84–85,
-  ADR-138–139).
