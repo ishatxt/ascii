@@ -35,6 +35,10 @@ mat4 rigidMatrix() {
 `;
 
 export function createSharedUniforms() {
+  // opt-in grass-trail map (only the i++ ambience writes it; a zero 1x1 texture and disabled
+  // bounds on every other map keep the grass shader path unchanged)
+  const trailZero = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+  trailZero.needsUpdate = true;
   return {
     // rigid batches: every batched mesh's world matrix (rigidBatch.js creates and fills the texture)
     uBoneTex: { value: null },
@@ -65,6 +69,8 @@ export function createSharedUniforms() {
     // opt-in warm morning / biome tint of grass and soil, 0..1 (only the i++ ambience writes it;
     // 0 on every other map, so their grass and ground are unchanged)
     uBiomeTint: { value: 0 },
+    uTrailTex: { value: trailZero }, // r = flattened grass trail strength 0..1 (i++ only)
+    uTrailBounds: { value: new THREE.Vector4(0, 0, 0, 0) }, // x0, z0, size metres, enabled
     uPlayerScreen: { value: new THREE.Vector4(0.5, 0.5, 1e9, 0) }, // uv x, uv y, view depth, unused
     // the boss's root on screen: uv x, uv y, view depth, 1 while there is one (the art pass anchors
     // the wyrm's letter grid to it)

@@ -56,6 +56,8 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
   geo.instanceCount = n;
 
   const burnt = gis(".,'");
+  const trailZero = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat);
+  trailZero.needsUpdate = true;
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: U.uTime, uMoonDir: U.uMoonDir, uMoonColor: U.uMoonColor, uAmbient: U.uAmbient,
@@ -66,6 +68,8 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
       uCamRight: U.uCamRight, uBladeUp: U.uBladeUp, uPushers: U.uPushers, uGust: U.uGust,
       uCullDist: U.uCullDist,
       uBiomeTint: U.uBiomeTint ?? { value: 0 },
+      uTrailTex: U.uTrailTex ?? { value: trailZero },
+      uTrailBounds: U.uTrailBounds ?? { value: new THREE.Vector4(0, 0, 0, 0) },
       uBurnt: { value: new THREE.Vector3(...burnt) },
       uAsh: { value: Math.min(1, Math.max(0, Number(ash) || 0)) },
     },
@@ -81,6 +85,8 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
       uniform vec3 uBurnt;
       uniform float uAsh;
       uniform float uBiomeTint;
+      uniform sampler2D uTrailTex;
+      uniform vec4 uTrailBounds;
       varying vec2 vUv;
       varying vec3 vCol;
       varying float vGlyph;
@@ -93,13 +99,20 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
         vec2 sc = scorchAt(root.xz);
         float burn = sc.x, heat = sc.y;
         float flower = iData.w;
+        // flattened by the player's / horse's trail (opt-in: only i++ sets uTrailBounds.w)
+        float trail = 0.0;
+        if (uTrailBounds.w > 0.5 && uTrailBounds.z > 0.0) {
+          vec2 tuv = (root.xz - uTrailBounds.xy) / uTrailBounds.z;
+          if (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) trail = texture2D(uTrailTex, tuv).r;
+        }
         float h = iRoot.z * mix(1.0, 0.32, burn);
+        h *= mix(1.0, 0.36, trail);
         float w = h * 0.92; // square-ish quads keep glyphs at their natural proportions
         float baseY = 0.0;
         if (flower > 0.5) {
           w = h = 0.13 + iData.z * 0.09;
           baseY = iRoot.z * 0.55;
-          if (burn > 0.3) { w = h = 0.0; }
+          if (burn > 0.3 || trail > 0.55) { w = h = 0.0; }
         }
 
         float tilt = iData.y;
@@ -134,6 +147,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
           off.xz += (d / max(dist, 1e-3)) * k * wave * uGust.z * h * 1.4;
           off.y -= k * uGust.z * h * 0.3;
         }
+        off.xz += vec2(sin(iRoot.w * 41.0), cos(iRoot.w * 29.0)) * trail * h * 1.5;
         wp += off * tip * tip;
 
         vec3 rootC = vec3(0.010, 0.018, 0.013);
@@ -147,6 +161,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
         // fresh sunlit green blades with a share of golden-autumn ones, warm soil at the roots
         vec3 warmTip = mix(vec3(0.20, 0.30, 0.10), vec3(0.34, 0.28, 0.085), step(0.76, iData.z));
         tipC = mix(tipC, warmTip, uBiomeTint);
+        tipC = mix(tipC, vec3(0.11, 0.09, 0.045), trail * 0.45);
         rootC = mix(rootC, vec3(0.032, 0.027, 0.014), uBiomeTint);
         vec3 alb = mix(rootC, tipC, tip);
         alb = mix(alb, vec3(0.014, 0.012, 0.011) * (0.6 + tip), burn);

@@ -704,6 +704,11 @@ Spec: `docs/specs/ash-disciple.md`.
       adaptive-width flow-mapped ASCII river, layered waterfall with cliff-top source and side
       trickles, rock cleft, wet/mossy stones, bank grass thinning, pooled mist/spray/leaves and a
       cool bounce light; river adds no colliders; existing maps unchanged; ADR-136)
+- [x] i++ living world: one continuous looping day–night clock (Morning → Afternoon → Evening →
+      Night), dynamic god-rays, sky/lantern/standing-stone/player water reflections with koi glints,
+      pooled butterflies/pollen/fireflies/wisps, bird flock on night lightning or heavy spells,
+      wet footprints, grass trails, blue-ash ward ring and enemy ember/flinch reactions (`i++` only;
+      ADR-140)
 - [ ] Owner look check on the `i++` river and waterfall at the real game camera and on the low quality preset
 
 ## Tech debt / ideas

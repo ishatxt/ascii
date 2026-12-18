@@ -2,10 +2,11 @@ import { createRiverWorld, RIVER_WORLD } from '../world/riverWorld.js';
 
 // `i++`: The Long Pilgrimage — a ~500 m open-world pilgrimage (245 m radius, 540 m ground).
 // Four acts, in one continuous walk:
-//   I    The Howling Hollow & Sunken Arcane Basin (SW)   storm bonfire, midnight rain, mirror pool
+//   I    The Howling Hollow & Sunken Arcane Basin (SW)   storm bonfire, arcane mirror pool
 //   II   Ruined Cloister, Weeping Monolith & Lantern Graveyard (mid-south + secret west/east spurs)
-//   III  The Twin Shadow Gates & Living Gorge (centre)   dusk breaks as you pass the Dawn Brook
-//   IV   Whispering Amber Woods & Sunlit Autumn Sanctuary (NE)  golden morning, Great Morning Pond
+//   III  The Twin Shadow Gates & Living Gorge (centre)   stepping stones over the Dawn Brook
+//   IV   Whispering Amber Woods & Sunlit Autumn Sanctuary (NE)  autumn oaks, Great Morning Pond
+// One continuous day-night cycle (Morning -> Afternoon -> Evening -> Night) transforms all four acts.
 export const IPLUSPLUS = Object.freeze({
   id: 'i++',
   aliases: ['i', 'iplusplus', 'river', 'waterfall'],
@@ -16,8 +17,8 @@ export const IPLUSPLUS = Object.freeze({
   createBoss: () => null,
   text: Object.freeze({
     arrive: [
-      'A freezing midnight storm swallows the Howling Hollow. Follow the lanterns north-east along the old pilgrim stones.',
-      'Past the Twin Shadow Gates, beyond the rain and the mist, a quiet golden autumn morning waits by the Great Morning Pond.',
+      'Dawn mist lifts off the Howling Hollow. Follow the lanterns north-east along the old pilgrim stones.',
+      'Past the Twin Shadow Gates the road runs through afternoon gold and amber dusk to a starlit night by the Great Morning Pond, and morning always returns.',
     ],
     stir: 'The storm stirs…',
     phase2: 'PHASE TWO',

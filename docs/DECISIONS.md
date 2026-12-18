@@ -4137,3 +4137,31 @@ there, not in `anim.js`.
   stays scoped to `WARD_CAST` and the ward branch. The ring's existing gameplay timer starts at
   `castAt` exactly as before; only the visual shell follows the sweep. The animator holds a small
   latched cast state (spin decision, planted foot spots) for that cast.
+
+## ADR-140 — i++ uses one continuous day–night clock with a pooled living world (2026-12-18)
+
+- **Context.** The Long Pilgrimage (`?level=i++`) used a one-way sky ramp split by biome: the
+  ruins were locked in a midnight storm and the sanctuary in golden morning. The owner asked for a
+  continuous looping Morning → Afternoon → Evening → Night timeline that transforms both biomes,
+  plus god-rays, water reflections, living wildlife, birds, footprints/grass trails, and a fading
+  blue-ash ward ring with enemy reactions, without touching other maps, colliders or combat.
+- **Decision.** `world/riverWorld/ambience.js` owns a cyclic time-of-day clock
+  (`DAY_NIGHT.seconds = 480`, tunable at the top) and smoothly sampled cyclic `SKY_KEYS` that write
+  `uAmbient`, `uMoonColor`, `uMoonDir`, `uFogColor`, `uFogNear`, `uFogFar`, `uBiomeTint` and the
+  scene background every frame. Phase names follow 0.00–0.25 morning, 0.25–0.55 afternoon,
+  0.55–0.75 evening, 0.75–1.00 night. Biome identity stays local (`ruinK` far from the pond gets
+  night rain/spores/mist/lightning, `pondK` gets leaves, mist, koi, god-rays and butterflies) so
+  the clock changes how both feel instead of locking them to a time. `world/riverWorld/life.js` is
+  a seeded, pooled module for god-rays, butterflies/pollen, fireflies/wisps, a 24-bird flock,
+  wet footprints, a 96×96 grass-trail map and the blue-ash ward ring (radius 3.2 matches the
+  Protective Circle) with guarded enemy ember/flinch hooks. Water mirrors the current sky, the
+  existing streamed light pool, supplied Arcane Pool standing stones (`uStones[10]`) and player
+  glow; pond water adds four koi glints. The grass trail is opt-in through shared `uTrailTex` and
+  `uTrailBounds` whose zero defaults leave all other maps unchanged.
+- **Consequences.** Day–night speed, start phase and sky keyframes live only in `ambience.js`;
+  weather/light emission uses its own seeded PRNG and fixed pools (24 birds, 96×96 trail texture,
+  capped glyph particles, `MAX_PL` light cap) with no new per-frame allocations. `i++` is the only
+  consumer of `uStones` and active trail bounds, so field/cinderwood/ashfall/starless/trainingRoom
+  keep their shaders and behaviour. Spell #1 is not changed: like the ward shell, the ring is a
+  visual layer driven by the existing `player:ward` events, and enemy reactions only call optional
+  `flinch`/`startReact` hooks where a state machine supports them. No TTS/voice code is added.
