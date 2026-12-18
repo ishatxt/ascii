@@ -18,7 +18,8 @@ import { FIRE_PALETTES, FIRE_SMOKE, FIRE_KIND } from './firePalettes.js';
 // the print quad draws first and the glyph particles (sparks, embers) on top.
 //
 // kinds (firePalettes.js FIRE_KIND): 'fire', 'void' (the Starless Lord's), 'steel' (crisp: sparks,
-// glints, cuts; no turbulence, a thin line prints as the stroke that runs along it), 'smoke' (grey
+// glints, cuts; no turbulence, a thin line prints as the stroke that runs along it), 'blue' (the
+// wizard's Protective Circle: rich blue fire with a dark backing), 'smoke' (grey
 // letters where there is no fire). Where kinds overlap in a cell the hottest one prints.
 //
 // tint (ADR-118): the flare of a tell is written in steel and DYED: tint() names an ellipse of the
@@ -29,7 +30,7 @@ import { FIRE_PALETTES, FIRE_SMOKE, FIRE_KIND } from './firePalettes.js';
 const FIELDS = 15;
 // 0 x 1 y 2 z 3 vx 4 vy 5 vz 6 age 7 life 8 size 9 sizeEnd 10 heat 11 heatEnd 12 kind 13 drag 14 gravity
 const HEAT_ENC = 0.4; // heat is stored scaled, so a byte target (no float buffers) still holds 2.5
-const PALS = ['fire', 'void', 'steel'];
+const PALS = ['fire', 'void', 'steel', 'blue'];
 const TINTS = 2;
 
 const NOISE = /* glsl */ `
@@ -97,7 +98,7 @@ export class FireField {
           gl_Position = projectionMatrix * mv;
           vUv = uv;
           float k = iData.z;
-          vHeat = vec4(1.0 - step(0.5, k), step(0.5, k) - step(1.5, k), step(1.5, k) - step(2.5, k), step(2.5, k)) * iData.y;
+          vHeat = vec4(1.0 - step(0.5, k), step(0.5, k) - step(1.5, k), step(1.5, k) - step(2.5, k), step(2.5, k) - step(3.5, k)) * iData.y;
         }
       `,
       fragmentShader: /* glsl */ `
@@ -134,9 +135,47 @@ export class FireField {
       blendDstAlpha: THREE.OneFactor,
     });
     this.blobs = new THREE.Mesh(geo, this.blobMat);
+    // the blue kind does not fit in the heat target's four channels: it has its own target and
+    // material (drawn only while blue heat is alive), sampled by the flame pass next to heatRT.
+    this.blueMat = new THREE.ShaderMaterial({
+      uniforms: this.blobMat.uniforms,
+      vertexShader: /* glsl */ `
+        attribute vec3 iPos;
+        attribute vec3 iData; // size (m), heat, kind
+        uniform vec3 uCamRight;
+        uniform vec3 uCamUp;
+        varying vec2 vUv;
+        varying vec4 vHeat;
+        varying float vViewZ;
+        void main() {
+          vec3 wp = iPos + (uCamRight * position.x + uCamUp * position.y) * iData.x;
+          vec4 mv = viewMatrix * vec4(wp, 1.0);
+          vViewZ = -mv.z;
+          gl_Position = projectionMatrix * mv;
+          vUv = uv;
+          float k = iData.z;
+          vHeat = vec4(step(3.5, k) * iData.y, 0.0, 0.0, 0.0);
+        }
+      `,
+      fragmentShader: this.blobMat.fragmentShader,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: THREE.CustomBlending,
+      blendEquation: THREE.AddEquation,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.OneFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
+    this.blueBlobs = new THREE.Mesh(geo, this.blueMat);
+    this.blueBlobs.frustumCulled = false;
+    this._blue = 0;
     this.blobs.frustumCulled = false;
     this.blobScene = new THREE.Scene();
     this.blobScene.add(this.blobs);
+    this.blueScene = new THREE.Scene();
+    this.blueScene.add(this.blueBlobs);
 
     // --- flame pass: one texel per cell. Out: r heat, g smoke, b the letter's roll, a kind + stroke
     const turb = PALS.map((k) => {
@@ -145,18 +184,20 @@ export class FireField {
     });
     this.flameMat = new THREE.ShaderMaterial({
       uniforms: {
-        tHeat: { value: null }, uAlloc: { value: this.alloc }, uCells: { value: this.cells }, uTime: U.uTime, uGain: { value: 1 }, uTurb: { value: turb },
+        tHeat: { value: null }, tBlue: { value: null }, uAlloc: { value: this.alloc }, uCells: { value: this.cells }, uTime: U.uTime, uGain: { value: 1 }, uTurb: { value: turb },
       },
       vertexShader: FS_VERT,
       fragmentShader: /* glsl */ `
         uniform sampler2D tHeat;
+        uniform sampler2D tBlue;
         uniform vec2 uAlloc;   // the heat target's size, texels (cells at the finest step)
         uniform vec2 uCells;   // the part of it drawn this frame
         uniform float uTime;
         uniform float uGain;
-        uniform vec4 uTurb[3]; // per kind (fire, void, steel): lick, erode, boil, warp
+        uniform vec4 uTurb[4]; // per kind (fire, void, steel, blue): lick, erode, boil, warp
         ${NOISE}
         vec4 field(vec2 c) { return texture2D(tHeat, (clamp(c, vec2(0.0), uCells - 1.0) + 0.5) / uAlloc) * ${(1 / HEAT_ENC).toFixed(2)}; }
+        vec4 fieldBlue(vec2 c) { return texture2D(tBlue, (clamp(c, vec2(0.0), uCells - 1.0) + 0.5) / uAlloc) * ${(1 / HEAT_ENC).toFixed(2)}; }
         void main() {
           vec2 cell = floor(gl_FragCoord.xy);
           float t = uTime;
@@ -166,21 +207,28 @@ export class FireField {
           vec2 warp = vec2((n2 - 0.5) * 2.4, (n1 - 0.5) * 1.2);
           vec4 c0 = field(cell);
           vec4 fw = field(cell + warp);
+          vec4 b0 = fieldBlue(cell);
+          vec4 bw = fieldBlue(cell + warp);
           float hf = mix(c0.r, fw.r, min(uTurb[0].w, 1.0));
           float hv = mix(c0.b, fw.b, min(uTurb[1].w, 1.0));
+          float hb = mix(b0.r, bw.r, min(uTurb[3].w, 1.0));
           float sm = fw.g;
           // tongues: the heat of the cells below rises, leaning with the noise, thinning as it climbs
-          float lf = 0.0, lv = 0.0, ls = 0.0;
+          float lf = 0.0, lv = 0.0, ls = 0.0, lb = 0.0;
           for (int k = 1; k <= 9; k++) {
             float fk = float(k);
-            vec4 f = field(cell + warp + vec2((n2 - 0.5) * 1.7 * fk, -fk));
+            vec2 tc = cell + warp + vec2((n2 - 0.5) * 1.7 * fk, -fk);
+            vec4 f = field(tc);
+            vec4 fb = fieldBlue(tc);
             float keep = pow(0.56 + 0.4 * n1, fk);
             lf = max(lf, f.r * keep);
             lv = max(lv, f.b * keep);
+            lb = max(lb, fb.r * keep);
             ls = max(ls, f.g * pow(0.86, fk));
           }
           hf = max(hf, lf * uTurb[0].x);
           hv = max(hv, lv * uTurb[1].x);
+          hb = max(hb, lb * uTurb[3].x);
           sm = max(sm, ls);
           // erosion: tears the cool rim into separate tongues, leaves the hot heart whole
           float er = fbm(cell * vec2(0.21, 0.12) + vec2(1.7, -t * 2.7));
@@ -189,12 +237,14 @@ export class FireField {
           float cut = 0.12 * (1.0 - er);
           hf = mix(hf, hf * body - cut, uTurb[0].y);
           hv = mix(hv, hv * body - cut, uTurb[1].y);
+          hb = mix(hb, hb * body - cut, uTurb[3].y);
           sm *= 0.55 + 0.9 * er;
           float hs = c0.a; // steel: crisp, no turbulence
           // the hottest kind prints
           float h = hf, kind = 0.0;
           if (hv > h) { h = hv; kind = 1.0; }
           float dir = -1.0;
+          if (hb > h) { h = hb; kind = 3.0; }
           if (hs > h) {
             h = hs; kind = 2.0;
             // a thin line of steel prints as the stroke that runs along it: the brightest of the
@@ -209,7 +259,7 @@ export class FireField {
           }
           h *= uGain;
           // the letter: re-rolled a few times a second, each cell on its own beat (the fire boils)
-          float boil = kind < 0.5 ? uTurb[0].z : kind < 1.5 ? uTurb[1].z : uTurb[2].z;
+          float boil = kind < 0.5 ? uTurb[0].z : kind < 1.5 ? uTurb[1].z : kind < 2.5 ? uTurb[2].z : uTurb[3].z;
           float beat = floor(t * boil + hash12(cell * 0.73) * 7.0);
           float roll = hash12(cell * 1.37 + beat * 17.3);
           gl_FragColor = vec4(max(h, 0.0) * ${HEAT_ENC.toFixed(2)}, sm, roll, (kind + (dir + 1.0) * 0.125) * 0.25);
@@ -243,8 +293,8 @@ export class FireField {
         uniform vec2 uCells;
         uniform vec2 uCell;    // the art cell, px
         uniform vec2 uScreen;  // the frame, px
-        uniform vec3 uStops[15];
-        uniform vec4 uPal[3];  // per kind: fill, rim backing, body backing
+        uniform vec3 uStops[20];
+        uniform vec4 uPal[4];  // per kind: fill, rim backing, body backing
         uniform vec4 uSmoke;
         uniform vec4 uTintA[${TINTS}]; // a tint zone: centre x, y and radii, frame px
         uniform vec4 uTintC[${TINTS}]; // its colour, its strength
@@ -316,6 +366,7 @@ export class FireField {
     this.mesh.renderOrder = -10;
     this.mesh.visible = false;
     this.heatRT = null;
+    this.blueRT = null;
     this.flameRT = null;
   }
 
@@ -323,9 +374,11 @@ export class FireField {
   init(type, depthTexture) {
     const opts = { type, depthBuffer: false };
     this.heatRT = new THREE.WebGLRenderTarget(4, 4, { ...opts, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.blueRT = new THREE.WebGLRenderTarget(4, 4, { ...opts, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
     this.flameRT = new THREE.WebGLRenderTarget(4, 4, { ...opts, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
     this.blobMat.uniforms.uDepth.value = depthTexture;
     this.flameMat.uniforms.tHeat.value = this.heatRT.texture;
+    this.flameMat.uniforms.tBlue.value = this.blueRT.texture;
     this.printMat.uniforms.tFlame.value = this.flameRT.texture;
   }
 
@@ -341,6 +394,7 @@ export class FireField {
     const aw = Math.max(1, Math.ceil(W / Math.min(cell.x, minCell.x))), ah = Math.max(1, Math.ceil(H / Math.min(cell.y, minCell.y)));
     this.alloc.set(aw, ah);
     this.heatRT.setSize(aw, ah);
+    this.blueRT.setSize(aw, ah);
     this.flameRT.setSize(aw, ah);
     this.setCell(cell, art);
   }
@@ -355,6 +409,7 @@ export class FireField {
     const h = Math.min(this.alloc.y, Math.max(1, Math.ceil((this._H ?? 1) / cell.y)));
     this.cells.set(w, h);
     this.heatRT.viewport.set(0, 0, w, h);
+    this.blueRT.viewport.set(0, 0, w, h);
     this.flameRT.viewport.set(0, 0, w, h);
     this.blobMat.uniforms.uRes.value.set(w, h);
     const u = this.printMat.uniforms;
@@ -371,7 +426,7 @@ export class FireField {
   /**
    * One blob of heat. `size` / `sizeEnd`: metres across at birth / death; `heat` / `heatEnd`: what it
    * adds at its centre (overlaps add up: ~0.4 a cool rim, ~1 the body, 2+ the white heart); `kind`:
-   * 'fire' (default) | 'void' | 'steel' | 'smoke' (or a FIRE_KIND number); `gravity` > 0 rises.
+   * 'fire' (default) | 'void' | 'steel' | 'blue' | 'smoke' (or a FIRE_KIND number); `gravity` > 0 rises.
    */
   spawn(o) {
     if (this.count >= this.max) return -1;
@@ -391,6 +446,7 @@ export class FireField {
 
   clear() {
     this.count = 0;
+    this._blue = 0;
     this.geometry.instanceCount = 0;
     for (let i = 0; i < TINTS; i++) {
       this._tintT[i] = 0;
@@ -434,7 +490,7 @@ export class FireField {
         this._tintId[i] = -1;
       }
     }
-    let w = 0;
+    let w = 0, blue = 0;
     for (let i = 0; i < this.count; i++) {
       const k = i * FIELDS;
       const age = d[k + 6] + dt;
@@ -449,9 +505,11 @@ export class FireField {
       d[o] += d[o + 3] * dt;
       d[o + 1] += d[o + 4] * dt;
       d[o + 2] += d[o + 5] * dt;
+      if (d[o + 12] === FIRE_KIND.blue) blue++;
       w++;
     }
     this.count = w;
+    this._blue = blue;
     const P = this.iPos.array, D = this.iData.array;
     for (let i = 0; i < w; i++) {
       const k = i * FIELDS;
@@ -496,6 +554,9 @@ export class FireField {
       renderer.setClearColor(0x000000, 0);
       renderer.clear();
       renderer.render(this.blobScene, camera);
+      renderer.setRenderTarget(this.blueRT);
+      renderer.clear();
+      if (this._blue > 0) renderer.render(this.blueScene, camera);
       renderer.setClearColor(this._clear, a);
       renderer.autoClear = ac;
       fs.render(renderer, this.flameMat, this.flameRT);

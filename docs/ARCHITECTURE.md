@@ -422,13 +422,16 @@ Render helpers for creature modules:
     soft blob. `size` / `sizeEnd` metres across; `heat` / `heatEnd` what it adds at its centre
     (overlaps ADD UP: ~0.4 a cool rim, ~1 the body, 2+ the white heart; default `heatEnd` 0.35 x
     `heat`; the last sixth of its life it fades out); `kind` `'fire'` (default) | `'void'` |
-    `'steel'` | `'smoke'` or a `FIRE_KIND` number; `gravity` > 0 rises. NaN positions are dropped.
+    `'steel'` | `'blue'` (the Protective Circle) | `'smoke'` or a `FIRE_KIND` number;
+    `gravity` > 0 rises. NaN positions are dropped.
     `clear()`, `update(dt)` (main.js, with `fxDt`), `count`, `max` (6000), `active`.
   - Pipeline side: `init(type, depthTexture)`, `setSize(W, H, cell, art, minCell = cell)`,
     `setCell(cell, art)`, `render(renderer, camera,
     fs)` (blobs, soft depth-tested against the scene, into `heatRT`: r fire, g smoke, b void, a
-    steel, all x 0.4; then the flame pass into `flameRT`: r heat x 0.4, g smoke, b the letter's
-    roll, a (kind + (stroke + 1) / 8) / 4), `mesh` (the print quad, `renderOrder` -10 in the FX
+    steel, all x 0.4, and blue blobs into `blueRT`: r blue, drawn only while blue heat is alive;
+    then the flame pass into `flameRT`: r heat x 0.4, g smoke, b the letter's
+    roll, a (kind + (stroke + 1) / 8) / 4, where print kinds are 0 fire, 1 void, 2 steel, 3 blue),
+    `mesh` (the print quad, `renderOrder` -10 in the FX
     scene), `alloc` (the buffers' size: the frame in cells of `minCell`, the zoom ladder's finest
     step) and `cells` (the part of them drawn this frame, in cells of `cell`). Since 2026-11-16
     (ADR-120) `setSize` allocates the targets once for `minCell` and `setCell` (a zoom ladder step)
@@ -437,7 +440,7 @@ Render helpers for creature modules:
     `Pipeline.registerFire(field)` wires it. The ASCII pass has `tFlame`, `uFlame` (alloc x, alloc y,
     1 while something burns) and `uFlameCells` (`cells`): the heat haze reads them, clamped to the
     cells drawn.
-  - Looks are data: `render/firePalettes.js` exports `FIRE_PALETTES` (`fire`, `void`, `steel`: five
+  - Looks are data: `render/firePalettes.js` exports `FIRE_PALETTES` (`fire`, `void`, `steel`, `blue`: five
     colour stops, `hdr`, `fill`, `back`, `lick`, `erode`, `boil`, `warp`), `FIRE_SMOKE`, `FIRE_KIND`.
   - Who spawns: `DragonFx` (`_blob`, `_wave`, `_fireBlast`), `BulletFx`, `DuelFx` / `LordFx` (`_blob`,
     `_dot` and `_frame`: heat re-drawn every frame shows exactly one copy; `_line`; `_ink`: a line

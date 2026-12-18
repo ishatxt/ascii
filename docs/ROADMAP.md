@@ -675,6 +675,11 @@ Spec: `docs/specs/ash-disciple.md`.
       pipeline and hurting a boss through its `takeHit`; HUD strip and Lab row; ADR-130)
 - [x] Avada Kedavra – Thunder Strike (1C: LMB + RMB chord — overhead charging pose with green wand
       glow, a long jagged green lightning beam, green impact blast, screen shake and thunder; ADR-134)
+- [x] Blue fire for the Protective Circle (1C: dedicated blue fire kind, rich blue ring and wall
+      with blue fire inside the circle, crisp glyphs over a heavy dark backing; ADR-138)
+- [x] Sweeping cast animation for the Protective Circle (1C: planted wind-up, full-body 360° turn
+      that draws the ring with the wand, blue fire ignites along the swept arc, poised hold and
+      recovery; ADR-139)
 - [x] Broom flight (1D: ride the summoned broom — mount / takeoff / cruise / land, camera-relative
       frame-rate independent movement, climb and sink, low obstacles push and high ones are flown
       over, the whole ground extent, one broom; ADR-126)

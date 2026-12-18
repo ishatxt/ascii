@@ -5,6 +5,82 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-18 — Session 85: Sweeping cast animation for the Protective Circle
+
+**Goal.** Give spell 1 (Protective Circle) its own cinematic cast — a planted wind-up, a full-body
+360° sweeping turn that draws the blue-fire ring with the wand, and a commanding hold back to the
+stance — with clean joints, timed to the ring's ignition. No other spell, swing, stance or boss
+animation changes.
+
+**Done.**
+- `src/entities/player/anim.js`: a dedicated `ward` branch in `castPose` (the other branches and
+default are untouched). Timeline over the unchanged 0.85 s cast: **0–0.170 s (0–20 %)** planted
+wind-up (torso coils toward the wand side, wand hand lifts/draws back with a bent elbow and poised
+wrist, free hand balances before the chest, eyes stay on the target); **0.170–0.638 s (20–75 %)**
+the quintic-eased 360° turn (hips lead, chest trails, head spots and comes round before the
+shoulders, wand arm sweeps a low wide arc with elbow/wrist modulation and a release wrist snap at
+castAt 0.5 s, free arm opens to balance, feet pivot on their balls round latched planted spots in
+two small lifted steps, planner off for this cast only); **0.638–0.850 s (75–100 %)** poised hold
+with a raised warding off-hand, subtle breath and decaying recoil, then an eased return to the
+standing stance. The spin is latched only if he is standing when the cast begins; walking casts
+keep the normal foot planner and gait. `WARD_CAST` and `wardCastSweepK` export the shared timeline.
+- `src/entities/player/spells.js`: `_wardArc` reads the live wand-tip azimuth and the sweep progress
+while the ward cast is playing; `_ring` and `_wardShell` take an optional arc so the blue rim, inner
+fire, tongues and a bright leading edge spawn only on the already-swept arc. At castAt (~0.845 of
+the turn) about 304° of the ring erupts behind the wand and the remaining arc closes by 0.638 s;
+outside the cast (including broom casts) the ring is whole as before. `castTime`, `castAt`,
+cooldown, radius, burn and damage are unchanged.
+- `tests/integration/integ.mjs`: the ward cast now steps the cast and checks the planted wind-up,
+360° body yaw, wand-tip full-circle sweep, tip height/radius, elbow bend limits (71–136°), pivot
+foot lift/return, and ring arc coverage at release (68/72 bins) closing to 72/72 bins.
+- Docs: CHANGELOG, WHAT'S NEW, ADR-139, ROADMAP.
+
+**Verified.** Focused `integ.mjs . spells` ALL PASSED (0 console errors), rerun after the final
+cleanup; `glyphcheck` bad=0 and `changelogcheck` ok; browser check on the field preview (low
+quality) ran the ward cast and blue fire with no script errors (favicon 404 only). Full
+`tests/run.mjs .` completed 6/10 tasks: timing 2/3 and 3/3, duel, world, glyphcheck,
+changelogcheck pass; the same four tasks fail as before this change — `integ` (cape rig, Q/Space
+bind, mount prompt, event-consumer catalogue), `integ hero + world` (16 outfit/cloth checks),
+`integ timing 1/3` (flaky timing shard), `lord` (form 4 fire peak 3423 over 3400). The SPELLS
+scenario passes inside `integ` with all new ward checks green and 0 console errors.
+
+**Open / next.** Owner look check of the sweep in motion; the turnaround is quick (0.47 s) so its
+weight can be tuned with `WARD_CAST` / the easing constants if wanted.
+
+---
+
+## 2026-12-18 — Session 84: Blue fire for the Protective Circle
+
+**Goal.** Make spell 1's fire read as a rich, high-contrast blue, especially inside the spell
+circle, without changing timing, hitboxes, colliders or any other spell / level.
+
+**Done.**
+- `src/render/firePalettes.js`: added the `blue` palette (deep azure rim, vivid blue body,
+icy-blue core, heavier dark backing `[0.72, 0.94]`, `fill` 0.16, `hdr` 0.72) and `FIRE_KIND.blue = 4`.
+- `src/render/fireField.js`: the four-channel heat target had no room for a fifth kind, so blue
+  heat gets its own `blueRT` and `blueMat`, drawn only while blue blobs are alive and sampled by
+  the flame pass next to `heatRT`; the flame pass runs the same turbulence / tongues / erosion for
+  blue, prints it as kind 3, and the print pass has `uStops[20]` / `uPal[4]`. Fire, void, steel and
+  smoke paths are unchanged.
+- `src/entities/player/spells.js`: `_wardShell` now spawns kind `'blue'` in three stacked rings
+  (hot core + cooler shoulders), adds inner rings, an inner ember bed and rising blue blobs inside
+  the circle, brighter blue rising glyph tongues on the rim, and removes the dead `game.fireField`
+  stamp call. `_ring` takes an optional `size` (default 0.26). Radius 3.2 m, 0.08 s redraw,
+  contact burn, damage and timings are unchanged.
+- `tests/integration/integ.mjs`: ward visual assertions now expect kind `'blue'` and check the blue
+  fire inside the circle.
+- Docs: ARCHITECTURE fire-field contract (blue kind + `blueRT`), STYLE kinds, CHANGELOG, WHAT'S NEW,
+  ADR-138, ROADMAP.
+
+**Verified.** Focused `integ.mjs . spells` ALL PASSED (0 console errors); `glyphcheck` bad=0;
+browser check on the field with the ward active showed a solid vivid blue circle and inner blue
+fire with no console errors. Full `tests/run.mjs` running; its `integ hero + world` task has 16
+pre-existing outfit/cloth failures unrelated to this change (see Session 76/77 notes).
+
+**Open / next.** Owner look check in motion and at other quality presets.
+
+---
+
 ## 2026-12-18 — Session 83: Mobile spell casting and broom flight
 
 **Goal.** Bring full mobile support for spell casting and broom flight to the touch controls,
