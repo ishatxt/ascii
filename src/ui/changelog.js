@@ -19,6 +19,18 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-17',
+        title: 'i++: the Long Pilgrimage — a 500 m four-act open world',
+        notes: [
+          'The i++ map is now a long open-world pilgrimage about 500 metres across, one continuous walk through four acts.',
+          'Act I: wake beside the storm bonfire in the Howling Hollow under freezing rain, creeping mist, drifting arcane spores and double lightning flashes, and find the glowing Arcane Mirror Pool ringed by tall standing stones.',
+          'Act II: explore the Ruined Cloister and its sunken altar, take the west spur to the towering cracked Weeping Monolith, and follow the east spur through the Lantern Graveyard and Cursed Bog.',
+          'Act III: pass through the monumental Twin Shadow Gates and watch the storm fade to silver-violet mist as you cross the stepping stones of the Dawn Brook.',
+          'Act IV: arrive in the Whispering Amber Woods and the sunlit autumn sanctuary, with gold, orange and crimson oaks, white silver birches, drifting leaves, golden sun-motes and the clear Great Morning Pond.',
+          'Lanterns line every trail, the pond sparkles in warm sunlight, and the grass and soil turn fresh green and gold as morning comes.',
+        ],
+      },
+      {
+        date: '2026-12-17',
         title: 'New map: i++ (the living river and waterfall)',
         notes: [
           'A new separate map called i++ is here, with a river winding south through the western clearing and a tall waterfall dropping into a pool beneath a mossy rock cleft.',

@@ -5,6 +5,49 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-17 — Session 82: `i++` — the Long Pilgrimage, a ~500 m four-act open world
+
+**Goal.** Upgrade `?level=i++` into a ~500 m open-world pilgrimage in four acts (freezing midnight
+storm -> silver-violet twilight -> sunlit autumn morning sanctuary) with zero changes to any other map.
+
+**Done.**
+- **Engine unlocks (non-destructive):** `src/world/ground.js` ground plane 900 -> 1200 m (world-space
+  shader, other maps unchanged); `world.js` already read `this.forest.extent ?? 150`; opt-in biome tint
+  `U.uBiomeTint` (0 on every other map) warms grass blades/flowers (`grass.js`) and soil (`ground.js`).
+- **Modular world:** `src/world/riverWorld.js` is now the assembler; modules live in
+  `src/world/riverWorld/`: `layout.js` (extent 540, bound 245, trails, landmarks, lanterns, sky ramp,
+  path math), `foliage.js` (dark/twilight pines, autumn oaks, birches, dead trees, lantern posts,
+  fallen logs), `architecture.js` (arches, obelisk/monolith, sunken altar, gravestones, stepping
+  stones, open shrine pavilion; each registers its own colliders), `water.js` (four ASCII water
+  styles), `ambience.js` (sky/weather/light streamer).
+- **Layout:** main trail 756 m, west spur 96 m, east spur 363 m (~1.2 km). Bonfire/spawn (-168,158);
+  Arcane Mirror Pool (-106,86) r 8.6; Weeping Monolith (-194,36) h 10.8 ring 9.2; Cloister altar
+  (-18,52); Graveyard Bog (118,74) r 6.5; Twin Shadow Gates (-22,-36) and (-14,-62); Dawn Brook
+  (40,-106) r 7.2 with stepping stones; Sanctuary Arch (108,-140); Morning Pond (140,-142) r 17;
+  Pavilion (159,-163); Sanctuary Obelisk (164,-153). 23 trail lanterns + 4 bog lanterns.
+- **Atmosphere:** one continuous 3-stage sky driven by distance from the Morning Pond: storm (fog
+  15-48, indigo) -> twilight -> morning (fog 38-112, warm). Ambience writes uAmbient, uMoonColor,
+  uMoonDir, uFogColor, uFogNear/Far, uBiomeTint and keeps `scene.background` equal to uFogColor.
+  Storm rain/mist/spores/wisps, double-flash lightning + grass gusts, bog mist, brook spray, autumn
+  leaves, sun-motes, pond mist; all pooled and expiring.
+- **Lights:** 37 beacon/lantern sources (10 landmarks + 27 lanterns) share a fixed 5-slot streamer
+  (MAX_PL - 3); with the bonfire light and the bolt light that is 7 of 8 lights.
+- **Batching:** static world merges into 3 meshes: pilgrimageTrees (98k tris incl. lanterns/logs),
+  pilgrimageStones (6.6k tris), pilgrimageTrails (13k tris); plus 4 water discs = 7 draw calls.
+- **Tests:** the stale `water` scenario of `tests/integration/world.mjs` (written for session 81's
+  river, failing on main) now checks the four i++ water bodies, the storm-to-morning ambience, light
+  cap, pooling and expiry.
+
+**Verified.** Custom headless audit (removed after use): every trail point has >= 2.25 m clear radius
+(>= 4.5 m corridor), all arch gaps 4.76-7.10 m, pavilion pillar gaps 4.80 m, 678 colliders finite and
+inside bound, no collider in water, 480 trees, grass acceptance 0.168, all uniforms finite, light pool
+<= MAX_PL. `npm run build` succeeds.
+
+**Open / next.** Visual check in a real browser (shader compile + look of the morning pond and
+storm), tune trail/fog distances after a full walk.
+
+---
+
 ## 2026-12-17 — Session 81: New map `i++` — the living river and waterfall
 
 **Goal.** Build a beautiful, animated ASCII river and waterfall as a **new separate map named

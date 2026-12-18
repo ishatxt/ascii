@@ -62,6 +62,9 @@ export function createSharedUniforms() {
     uScorchBounds: { value: new THREE.Vector4(-80, -80, 160, 0) },
     uPushers: { value: Array.from({ length: MAX_PUSH }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uGust: { value: new THREE.Vector4(0, 0, 0, 1) }, // x, z, strength, radius (radial wind)
+    // opt-in warm morning / biome tint of grass and soil, 0..1 (only the i++ ambience writes it;
+    // 0 on every other map, so their grass and ground are unchanged)
+    uBiomeTint: { value: 0 },
     uPlayerScreen: { value: new THREE.Vector4(0.5, 0.5, 1e9, 0) }, // uv x, uv y, view depth, unused
     // the boss's root on screen: uv x, uv y, view depth, 1 while there is one (the art pass anchors
     // the wyrm's letter grid to it)
