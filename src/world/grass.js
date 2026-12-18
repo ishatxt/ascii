@@ -65,6 +65,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
       uGlyphAtlas: U.uGlyphAtlas, uScorch: U.uScorch, uScorchBounds: U.uScorchBounds,
       uCamRight: U.uCamRight, uBladeUp: U.uBladeUp, uPushers: U.uPushers, uGust: U.uGust,
       uCullDist: U.uCullDist,
+      uBiomeTint: U.uBiomeTint ?? { value: 0 },
       uBurnt: { value: new THREE.Vector3(...burnt) },
       uAsh: { value: Math.min(1, Math.max(0, Number(ash) || 0)) },
     },
@@ -79,6 +80,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
       uniform float uCullDist;
       uniform vec3 uBurnt;
       uniform float uAsh;
+      uniform float uBiomeTint;
       varying vec2 vUv;
       varying vec3 vCol;
       varying float vGlyph;
@@ -141,13 +143,20 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
         // dried to ash (uAsh, the Ashfall level): grey-brown blades, darker roots
         tipC = mix(tipC, mix(vec3(0.105, 0.1, 0.095), vec3(0.14, 0.13, 0.115), iData.z), uAsh);
         rootC = mix(rootC, vec3(0.012, 0.011, 0.011), uAsh);
+        // opt-in morning biome tint (uBiomeTint, 0 on every existing map: identical colours):
+        // fresh sunlit green blades with a share of golden-autumn ones, warm soil at the roots
+        vec3 warmTip = mix(vec3(0.20, 0.30, 0.10), vec3(0.34, 0.28, 0.085), step(0.76, iData.z));
+        tipC = mix(tipC, warmTip, uBiomeTint);
+        rootC = mix(rootC, vec3(0.032, 0.027, 0.014), uBiomeTint);
         vec3 alb = mix(rootC, tipC, tip);
         alb = mix(alb, vec3(0.014, 0.012, 0.011) * (0.6 + tip), burn);
         float sh = shadowAtFast(vec3(root.x, 0.3, root.z));
         vec3 L = uAmbient * 1.6 + uMoonColor * 0.62 * sh + pointLights(root + vec3(0.0, 0.35, 0.0), vec3(0.0, 1.0, 0.0), 1.0);
         vec3 col = alb * L;
         if (flower > 0.5) {
-          col = mix(vec3(0.55, 0.58, 0.52), vec3(0.62, 0.56, 0.42), iData.z) * (uAmbient * 4.0 + uMoonColor * 0.9 * sh + pointLights(root + vec3(0.0, 0.4, 0.0), vec3(0.0, 1.0, 0.0), 1.0));
+          vec3 fc = mix(vec3(0.55, 0.58, 0.52), vec3(0.62, 0.56, 0.42), iData.z);
+          fc = mix(fc, mix(vec3(0.88, 0.72, 0.30), vec3(0.95, 0.55, 0.22), step(0.72, iData.z)), uBiomeTint);
+          col = fc * (uAmbient * 4.0 + uMoonColor * 0.9 * sh + pointLights(root + vec3(0.0, 0.4, 0.0), vec3(0.0, 1.0, 0.0), 1.0));
         }
         float flick = 0.6 + 0.4 * sin(uTime * 8.0 + iRoot.w * 60.0);
         col += vec3(1.0, 0.3, 0.05) * heat * heat * tip * 1.6 * flick;

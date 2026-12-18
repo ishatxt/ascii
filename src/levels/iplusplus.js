@@ -1,9 +1,11 @@
 import { createRiverWorld, RIVER_WORLD } from '../world/riverWorld.js';
 
-// `i++`: The Long Pilgrimage — a 360m x 360m multi-region open world.
-// Start at the South-West bonfire inside a freezing arcane storm, explore ruined cloisters,
-// cursed pools, a weeping monolith, and a lantern graveyard, then cross the Twin Shadow Gates
-// into the Whispering Amber Woods and the sunlit Autumn Sanctuary & Great Mirror Pond.
+// `i++`: The Long Pilgrimage — a ~500 m open-world pilgrimage (245 m radius, 540 m ground).
+// Four acts, in one continuous walk:
+//   I    The Howling Hollow & Sunken Arcane Basin (SW)   storm bonfire, midnight rain, mirror pool
+//   II   Ruined Cloister, Weeping Monolith & Lantern Graveyard (mid-south + secret west/east spurs)
+//   III  The Twin Shadow Gates & Living Gorge (centre)   dusk breaks as you pass the Dawn Brook
+//   IV   Whispering Amber Woods & Sunlit Autumn Sanctuary (NE)  golden morning, Great Morning Pond
 export const IPLUSPLUS = Object.freeze({
   id: 'i++',
   aliases: ['i', 'iplusplus', 'river', 'waterfall'],
@@ -14,8 +16,8 @@ export const IPLUSPLUS = Object.freeze({
   createBoss: () => null,
   text: Object.freeze({
     arrive: [
-      'A freezing storm swallows the hollow. Follow the lanterns north-east along the old pilgrim stones.',
-      'Seek the Twin Shadow Gates—beyond the mist waits a quiet autumn morning.',
+      'A freezing midnight storm swallows the Howling Hollow. Follow the lanterns north-east along the old pilgrim stones.',
+      'Past the Twin Shadow Gates, beyond the rain and the mist, a quiet golden autumn morning waits by the Great Morning Pond.',
     ],
     stir: 'The storm stirs…',
     phase2: 'PHASE TWO',

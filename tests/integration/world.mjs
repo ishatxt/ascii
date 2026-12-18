@@ -16,7 +16,7 @@ const imp = (p) => import(pathToFileURL(`${ROOT}/${p}`).href);
 const THREE = await import(pathToFileURL(`${ROOT}/node_modules/three/build/three.module.js`).href);
 const { CONFIG } = await imp('src/core/config.js');
 const { Events } = await imp('src/core/events.js');
-const { createSharedUniforms } = await imp('src/render/shaderLib.js');
+const { createSharedUniforms, MAX_PL } = await imp('src/render/shaderLib.js');
 const { LightPool } = await imp('src/render/lights.js');
 const { GlyphParticles } = await imp('src/render/particles.js');
 const { FireField } = await imp('src/render/fireField.js');
@@ -1252,64 +1252,88 @@ const S = {
   },
 
   water() {
-    // The new map `i++` (riverWorld.js + water.js, ADR-136): the living water is its own level/set,
-    // never added to Cinderwood or any existing map; its flow coordinate never jumps, the river keeps
-    // the clearing walkable and the waterfall's particles pool and expire.
+    // The `i++` map (world/riverWorld.js + world/riverWorld/*): a ~500 m four-act open world with four
+    // custom ASCII water bodies (arcane pool, graveyard bog, dawn brook, morning pond), a 3-stage
+    // storm -> twilight -> morning sky, streamed point lights under MAX_PL and pooled weather that
+    // expires. None of it touches Cinderwood or any other existing map.
     const F = build(createRiverWorld);
     const w = F.set.water;
+    const game = F.game;
     const plain = createForest(createSharedUniforms(), new Colliders());
     assert(getLevel('i++')?.id === 'i++' && getLevel('i')?.id === 'i++' && levelFromSearch('?level=i++')?.id === 'i++' && levelFromSearch('?level=i%2B%2B')?.id === 'i++' && levelFromSearch('?level=river')?.id === 'i++', '?level=i++ / i / i%2B%2B / river pick the separate i++ map');
     assert(LEVELS.some((L) => L.id === 'i++') && F.set.worldId === 'i++' && !plain.water, 'i++ has its own set with water; the existing Cinderwood set is unchanged and has none');
     assert(!!w && w.group.parent === F.set.group, 'the water lives in the set\'s own group (hidden with the world)');
-    assert(w.surface && w.fall && w.topStream && w.rocks, 'river surface, waterfall, cliff-top source and rock cleft are all built');
-    const rows = w.rows;
-    assert(rows.length > 80, `the river has ${rows.length} centreline rows`);
-    let mono = true, minH = 99, maxH = 0, minF = 99, maxF = 0;
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      if (i > 0 && !(r.flow > rows[i - 1].flow)) mono = false;
-      minH = Math.min(minH, r.half); maxH = Math.max(maxH, r.half);
-      minF = Math.min(minF, r.speedFactor); maxF = Math.max(maxF, r.speedFactor);
-    }
-    assert(mono && maxF > minF + 0.1 && maxH > minH + 0.8, `flow increases southward, width varies ${minH.toFixed(2)}..${maxH.toFixed(2)} m and narrow runs flow faster (${minF.toFixed(2)}..${maxF.toFixed(2)})`);
-    const pos = w.surface.geometry.attributes.position;
-    let yMin = 9, yMax = -9;
-    const fpos = w.fall.geometry.attributes.position;
-    for (let i = 0; i < fpos.count; i++) { const y = fpos.getY(i); yMin = Math.min(yMin, y); yMax = Math.max(yMax, y); }
-    assert(yMax > 6.8 && yMin < 0.2 && yMax - yMin > 5, `the waterfall drops ${ (yMax - yMin).toFixed(1) } m into the pool`);
-    assert(w.material.blending === THREE.NoBlending && w.fallMaterial.blending === THREE.NoBlending, 'water writes the same untagged scene target as the ground/props (NO blending, ASCII pass-through)');
 
-    // the river is walkable: no river colliders, only the new rock outcrop and mossy boulders
-    const waterTags = new Set(['waterfallRock', 'mossRock']);
-    const blocked = F.colliders.circles.filter((c) => !waterTags.has(c.tag) && w.shore(c.x, c.z) < c.r + 0.55);
-    assert(blocked.length === 0, `no existing collider is taken over by the river or its bank (${blocked.length} touched)`);
-    const centre = w.rows.filter((r) => r.s < 14 && Math.hypot(r.x, r.z) < 24);
-    assert(centre.every((r) => w.shore(r.x, r.z) < 0), 'the river centreline stays clear inside the playable clearing');
-    assert(w.shore(0, 20) > 1 && w.shore(0, 8) > 1, 'the clearing\'s central paths are still dry land');
-    assert(w.grassFactor(w.rows[60].x, w.rows[60].z) === 0 && w.grassFactor(0, 10) === 1, 'grass is cleared inside the water and untouched in the meadow');
-    const sp = w.rows[60];
-    assert(w.grassFactor(sp.x + sp.nx * (sp.half + 0.35), sp.z + sp.nz * (sp.half + 0.35)) < 0.6, 'the bank thins the grass at the water\'s edge');
-
-    // particles: pooled, bounded, no NaN, and they all die once emission stops
-    const counts = [];
-    for (let i = 0; i < 600; i++) {
-      F.game.time += 1 / 60;
-      F.game.fx.alpha.update(1 / 60, F.game.time);
-      F.game.fx.add.update(1 / 60, F.game.time);
-      w.update(1 / 60, F.game);
-      if (i === 599) counts.push(F.game.fx.alpha.count, F.game.fx.add.count);
+    // the four water bodies: sizes, styles and ASCII pass-through material
+    const bodies = w.bodies ?? [];
+    const byName = Object.fromEntries(bodies.map((b) => [b.mesh.name, b]));
+    assert(bodies.length === 4 && byName.cursedArcanePool && byName.graveyardBogPool && byName.dawnBrookPool && byName.greatMorningPond, 'four custom water bodies are built: arcane pool, graveyard bog, dawn brook, morning pond');
+    const pond = byName.greatMorningPond;
+    assert(pond && pond.r >= 16 && pond.r <= 18, `the Great Morning Pond has a 16-18 m radius (${pond?.r} m)`);
+    assert(bodies.every((b) => b.material.blending === THREE.NoBlending && b.material.fragmentShader.includes('uStyle')), 'every water body uses the custom glyph-field shader with NO blending (ASCII pass-through)');
+    assert(bodies.every((b) => [0.0, 0.25, 0.55, 1.0].includes(b.style) && b.material.uniforms.uStyle.value === b.style), 'each body has its own style: arcane 0, bog 0.25, brook 0.55, pond 1.0');
+    let geoBad = 0;
+    for (const b of bodies) {
+      const p = b.mesh.geometry.attributes.position;
+      for (let i = 0; i < p.array.length; i += 13) if (!Number.isFinite(p.array[i])) geoBad++;
     }
-    assert(F.game.fx.alpha.count < 80 && F.game.fx.add.count < 80 && counts.every((n) => Number.isFinite(n)), `water effects stay pooled and small after 10 s (${F.game.fx.alpha.count} alpha, ${F.game.fx.add.count} additive alive)`);
-    w.setQuality(0.3);
-    const before = F.game.fx.add.count;
-    for (let i = 0; i < 60; i++) { F.game.time += 1 / 60; F.game.fx.add.update(1 / 60, F.game.time); w.update(1 / 60, F.game); }
-    assert(F.game.fx.add.count <= 80, 'effects keep running on the low quality preset');
-    w.setQuality(1);
-    w.update(0, F.game); w.update(NaN, F.game);
-    let t = 0;
-    for (let i = 0; i < 600; i++) { t += 1 / 60; F.game.fx.alpha.update(1 / 60, t); F.game.fx.add.update(1 / 60, t); }
-    assert(F.game.fx.alpha.count === 0 && F.game.fx.add.count === 0, 'every water droplet, mist wisp and leaf expires back to the pool');
-    assert(w.light && w.light.color.every(Number.isFinite) && w.light.radius > 5, 'a cool moonlight bounce light sits at the fall');
+    assert(geoBad === 0 && pond && pond.mesh.geometry.attributes.position.count > 60, 'water geometry is finite and smooth (high-segment discs)');
+    assert(typeof w.grassFactor === 'function' && w.grassFactor(0, 0) === 1 && w.grassHeight(0, 0) === 1, 'water keeps 1:1 grass factors so world.js grass wrapping is a no-op (the set owns its density)');
+    assert(F.set.grass.replace === true && F.set.grass.density(pond.x + 1, pond.z) === 0, 'grass is bare in the Morning Pond');
+    assert(F.set.grass.density(pond.x, pond.z + pond.r + 9) > 0.5, 'the Morning Sanctuary meadow around the pond is lush');
+
+    assert(w.update(0, game) === undefined && w.update(NaN, game) === undefined, 'water update tolerates 0 and NaN dt');
+    w.setQuality(0.3); w.setQuality(1);
+
+    // ambience: storm at the bonfire -> warm morning at the pond
+    const a = F.set.ambience;
+    assert(!!a && typeof a.setup === 'function' && typeof a.update === 'function', 'i++ has its own multi-stage ambience controller');
+    a.setup(game);
+    const focus = F.U.uFocus.value;
+    const DT = 1 / 60;
+    let bad = 0;
+    const step = (n) => {
+      for (let i = 0; i < n; i++) {
+        game.time += DT;
+        a.update(DT, game);
+        game.lights.update(DT, focus);
+        game.fx.alpha.update(DT, game.time);
+        game.fx.add.update(DT, game.time);
+        const vals = [F.U.uAmbient.value.r, F.U.uMoonColor.value.r, F.U.uMoonDir.value.x, F.U.uFogColor.value.r, F.U.uFogNear.value, F.U.uFogFar.value, F.U.uBiomeTint.value];
+        if (!vals.every(Number.isFinite)) bad++;
+        if (!game.scene.background?.isColor || !game.scene.background.equals(F.U.uFogColor.value)) bad++;
+        if (game.lights.lights.length > MAX_PL) bad++;
+      }
+    };
+    const bf = F.world.bonfire ?? F.set.bonfire;
+    focus.set(bf.x + 2, 0, bf.z + 2);
+    const g0 = F.world.gusts ?? 0;
+    step(18 * 60);
+    const storm = { amb: F.U.uAmbient.value.r, fogFar: F.U.uFogFar.value, tint: F.U.uBiomeTint.value, add: game.fx.add.count, alpha: game.fx.alpha.count, lights: game.lights.lights.length };
+    assert(bad === 0, 'ambience simulation: every sky uniform is finite, scene.background tracks U.uFogColor, lights never exceed MAX_PL');
+    assert(F.U.uBiomeTint.value === 0 && F.U.uFogFar.value < 55 && F.U.uAmbient.value.r < 0.03, `Act I is the dark midnight storm: biome tint 0, fog far ${F.U.uFogFar.value.toFixed(0)} m, cold ambient`);
+    assert((F.world.gusts ?? 0) > g0, 'double-flash lightning fires grass gusts in the storm');
+    assert(storm.add > 15 && storm.alpha > 10 && storm.add < 1200 && storm.alpha < 1200, `storm weather is pooled and bounded (${storm.add} additive, ${storm.alpha} alpha alive)`);
+    assert(game.lights.lights.length + 1 <= MAX_PL, `streamed light pool + bonfire light stays under MAX_PL (${game.lights.lights.length + 1} <= ${MAX_PL})`);
+    const lit = game.lights.lights.filter((l) => l.current > 0.001);
+    assert(lit.length >= 1 && lit.length <= 5 && lit.every((l) => [l.x, l.y, l.z, l.current].every(Number.isFinite)), `the light streamer lights the closest landmarks/lanterns around the focus (${lit.length} of 5 slots on)`);
+
+    // walk to the Morning Sanctuary pond: the sky, fog, tint and weather all warm up
+    focus.set(pond.x, 0, pond.z - pond.r - 1);
+    step(8 * 60);
+    assert(F.U.uBiomeTint.value > 0.9 && F.U.uFogFar.value > 100 && F.U.uFogNear.value > 30, `Act IV is the sunlit autumn morning: biome tint ${F.U.uBiomeTint.value.toFixed(2)}, fog ${F.U.uFogNear.value.toFixed(0)}-${F.U.uFogFar.value.toFixed(0)} m`);
+    assert(F.U.uAmbient.value.r > storm.amb * 5 && F.U.uMoonColor.value.r > 0.9, 'ambient and sunlight warm up from storm indigo to golden morning');
+    assert(game.fx.alpha.count > 0 && game.fx.add.count > 0 && bad === 0, 'morning leaves, sun-motes and pond mist are emitted');
+    a.update(NaN, game); a.update(0, game);
+
+    // emission stops -> every particle expires back to its pool
+    let t = game.time;
+    for (let i = 0; i < 900; i++) {
+      t += DT;
+      game.fx.alpha.update(DT, t);
+      game.fx.add.update(DT, t);
+    }
+    assert(game.fx.alpha.count === 0 && game.fx.add.count === 0, 'every raindrop, leaf, mote and mist wisp expires back to the pool');
   },
 
 };

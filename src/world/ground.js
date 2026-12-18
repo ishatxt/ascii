@@ -4,7 +4,9 @@ import { gis } from '../render/glyphs.js';
 
 // Near-black soil carrying a faint world-space field of dim glyphs, scorch marks and ash.
 export function createGround(U) {
-  const geo = new THREE.PlaneGeometry(900, 900, 1, 1);
+  // 1200 x 1200: big enough that large open worlds (the i++ pilgrimage, ~500 m across) never show
+  // or reach the edge of the soil; the shader is world-space, so smaller maps look the same.
+  const geo = new THREE.PlaneGeometry(1200, 1200, 1, 1);
   geo.rotateX(-Math.PI / 2);
   const soil = gis(".,'`:-");
   const ash = gis(".,:;~");
@@ -15,6 +17,7 @@ export function createGround(U) {
       uCamPos: U.uCamPos, uPLPos: U.uPLPos, uPLCol: U.uPLCol, uPLRad: U.uPLRad,
       uShadowMap: U.uShadowMap, uShadowMatrix: U.uShadowMatrix, uShadowTexel: U.uShadowTexel,
       uGlyphAtlas: U.uGlyphAtlas, uScorch: U.uScorch, uScorchBounds: U.uScorchBounds,
+      uBiomeTint: U.uBiomeTint ?? { value: 0 },
       uSoil: { value: soil },
       uAsh: { value: ash },
     },
@@ -23,6 +26,7 @@ export function createGround(U) {
       ${COMMON_GLSL}
       uniform float uSoil[6];
       uniform float uAsh[5];
+      uniform float uBiomeTint;
       varying vec3 vW;
       varying vec3 vN;
       varying vec2 vUv;
@@ -48,8 +52,9 @@ export function createGround(U) {
         }
         float sh = shadowAt(vW + vec3(0.0, 0.05, 0.0));
         vec3 L = ambientAt(vec3(0.0, 1.0, 0.0)) + uMoonColor * uMoonDir.y * sh * 0.85 + pointLights(vW + vec3(0.0, 0.05, 0.0), vec3(0.0, 1.0, 0.0), 0.0);
-        vec3 soil = vec3(0.010, 0.013, 0.012);
-        vec3 ink = mix(vec3(0.045, 0.06, 0.05), vec3(0.07, 0.065, 0.06), burn);
+        // opt-in morning/biome tint (uBiomeTint = 0 on every existing map: identical colours)
+        vec3 soil = mix(vec3(0.010, 0.013, 0.012), vec3(0.046, 0.036, 0.020), uBiomeTint);
+        vec3 ink = mix(mix(vec3(0.045, 0.06, 0.05), vec3(0.145, 0.112, 0.052), uBiomeTint), vec3(0.07, 0.065, 0.06), burn);
         vec3 col = soil * L + ink * L * m * 1.6;
         col = mix(col, col * vec3(0.5, 0.45, 0.42), burn * 0.6);
         // embers glowing in the ash
