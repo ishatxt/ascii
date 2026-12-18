@@ -8005,6 +8005,106 @@ async function scenarioTouch() {
   touch('pointerup', zone, 23);
   frames(0.05);
   assert(!t.autoAim && game.mouseGround.x > p.position.x + 3 && Math.abs(game.mouseGround.z - p.position.z) < 0.5, 'no target: aim follows the stick (east)');
+  // ---- mobile spells and broom flight: the same virtual actions as the PC keys (spell1–5, mount, dodge/sprint)
+  {
+    const sp = game.spells;
+    const root = cls('tc-root'), spellBox = cls('tc-spells');
+    const castU = B('cast'), broomU = B('broom'), upU = B('ascend'), downU = B('descend');
+    const cells = document.body.findAll((e) => e.classList?.contains('tc-spell'));
+    const txt = (b, c) => b?.find((e) => e.classList?.contains(c))?.textContent ?? '';
+    assert(!!castU && !!broomU && !!upU && !!downU && !!spellBox && cells.length === 5, 'mobile spell box + CAST / BROOM / UP / DOWN built');
+    assert(upU.classList.contains('tc-flight') && downU.classList.contains('tc-flight') && !root.classList.contains('fly'), 'UP / DOWN are flight-only (hidden on foot)');
+    assert(!spellBox.classList.contains('hidden') && !castU.classList.contains('hidden') && txt(castU, 't') === 'CAST A', 'the spell box and CAST show for the wizard, CAST names the chosen spell (bolt)');
+    // layout: inside the screen, clear of the pad, flask, spell box and one another
+    const eg = t.extraGeo, PB = t.padGeo.box;
+    const hit = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    const rects = [eg.box, ...Object.values(eg.buttons)];
+    const f = CONFIG.touch.pad.flask;
+    const fx = innerWidth - (PB.px + f.x * t.padGeo.k) - f.w * t.padGeo.k, fb = innerHeight - (PB.py + f.y * t.padGeo.k);
+    const flaskR = [fx, fb - f.h * t.padGeo.k, fx + f.w * t.padGeo.k, fb];
+    const padR = [innerWidth - PB.px - PB.w, innerHeight - PB.py - PB.h, innerWidth - PB.px, innerHeight - PB.py];
+    assert(rects.every((r) => r[0] >= 0 && r[1] >= 0 && r[2] <= innerWidth && r[3] <= innerHeight), 'the new touch controls fit on screen');
+    assert(rects.every((r) => !hit(r, padR) && !hit(r, flaskR)), 'the new touch controls clear the pad cluster and FLASK');
+    const brs = Object.values(eg.buttons);
+    assert(brs.every((a, i) => brs.every((b, j) => i >= j || !hit(a, b))), 'CAST / BROOM / UP / DOWN do not overlap each other');
+    // spell selection: tap a cell, it is highlighted and CAST targets that spell's action
+    touch('pointerdown', cells[0], 60);
+    touch('pointerup', cells[0], 60);
+    assert(t.selectedSpell === 'ward' && cells[0].classList.contains('sel') && !cells[2].classList.contains('sel') && txt(castU, 't') === 'CAST W', 'tap WARD: selected, highlighted, CAST reads CAST W');
+    // CAST → player._readCast → _startCast → spells.fire (exactly the PC Digit1 path)
+    sp.cd.ward = 0;
+    const c0 = c('player:cast'), w0 = c('player:ward');
+    tapBtn(castU, 61);
+    assert(p.state === 'cast' && p.castId === 'ward' && input.act('spell1') === false, `CAST starts the ward cast and releases its virtual key (${p.state} / ${p.castId})`);
+    frames(SPELLS.ward.castAt + 0.25);
+    assert(c('player:cast') === c0 + 1 && c('player:ward') === w0 + 1 && sp.cd.ward > 0 && sp.ward.t > 0, `CAST fires the same ward spell (cast +${c('player:cast') - c0}, ward +${c('player:ward') - w0}, cd ${sp.cd.ward.toFixed(1)} s)`);
+    const cdTxt = txt(cells[0], 'm');
+    assert(cells[0].classList.contains('cd') && cells[0].classList.contains('active') && cdTxt === String(Math.ceil(sp.cd.ward)) && Number(cells[0].style.getPropertyValue?.('--tc-cd') ?? cells[0].style['--tc-cd']) > 0, `the cell shows the cooldown countdown and bar ("${cdTxt}")`);
+    frames(SPELLS.ward.castTime + 0.2);
+    sp.cd.ward = 0;
+    sp.ward.t = 0;
+    // BROOM cell summons the broom (spell 5), then the BROOM button mounts it (the V action)
+    touch('pointerdown', cells[4], 62);
+    touch('pointerup', cells[4], 62);
+    assert(t.selectedSpell === 'broom' && cells[4].classList.contains('sel') && txt(castU, 't') === 'CAST B', 'tap BROOM cell: selected, CAST reads CAST B');
+    sp.cd.broom = 0;
+    tapBtn(castU, 63);
+    assert(p.state === 'cast' && p.castId === 'broom', 'CAST with Broom Summoning selected casts it');
+    frames(SPELLS.broom.castTime + 1.8);
+    const br = sp.broom;
+    assert(!!br?.arrived && br.group.visible, 'the summoned broom arrives');
+    p.position.set(br.group.position.x, 0, br.group.position.z + 0.9);
+    run(G, 0.2, { passive: true });
+    assert(p.flight.canMount(), 'beside the broom, mount is in reach');
+    touch('pointerdown', cells[2], 64);
+    touch('pointerup', cells[2], 64);
+    tapBtn(broomU, 65);
+    G.tick(DT);
+    assert(p.state === 'fly' && p.flight.phase === 'mount' && root.classList.contains('fly'), `BROOM button mounts (same mount action as V) (state ${p.state}, phase ${p.flight.phase})`);
+    assert(txt(broomU, 't') === 'LAND' && castU.classList.contains('dim') && spellBox.classList.contains('dim'), 'in flight BROOM reads LAND; CAST and the spell box dim');
+    run(G, FLIGHT.mountTime + FLIGHT.takeoffTime + 0.15, { passive: true });
+    assert(p.flight.phase === 'cruise' && p.position.y >= FLIGHT.takeoffY - 0.05, `takeoff reaches cruise (phase ${p.flight.phase}, y ${p.position.y.toFixed(1)} m)`);
+    // the movement stick steers the broom; at the rim it must not sink (sprint is DESCEND on PC: here it is the DOWN button)
+    const fx0 = p.position.x, fz0 = p.position.z;
+    touch('pointerdown', zone, 66, 150, 300);
+    touch('pointermove', zone, 66, 150, 230);
+    frames(0.5);
+    const moved = Math.hypot(p.position.x - fx0, p.position.z - fz0);
+    const yAw = p.position.y;
+    assert(moved > 2 && !input.act('sprint') && yAw >= FLIGHT.takeoffY - 0.3, `stick steers the broom; its rim does not descend (${moved.toFixed(1)} m, y ${yAw.toFixed(1)} m)`);
+    touch('pointerup', zone, 66);
+    frames(0.15);
+    // UP climbs (@dodge = Space) and DOWN sinks (@sprint = Shift)
+    const yu0 = p.position.y;
+    touch('pointerdown', upU, 67);
+    frames(0.5);
+    const yu1 = p.position.y;
+    touch('pointerup', upU, 67);
+    frames(0.1);
+    assert(yu1 > yu0 + 0.8 && p.state === 'fly', `UP climbs while flying (${yu0.toFixed(1)} → ${yu1.toFixed(1)} m)`);
+    touch('pointerdown', downU, 68);
+    frames(0.35);
+    const yd = p.position.y;
+    touch('pointerup', downU, 68);
+    frames(0.1);
+    assert(yd < yu1 - 0.4 && p.state === 'fly' && p.position.y > FLIGHT.moveStartY, `DOWN sinks while flying and stays airborne (${yu1.toFixed(1)} → ${yd.toFixed(1)} m)`);
+    // CAST is inert in flight (as on PC), then BROOM lands and the flight buttons go away
+    sp.cd.bolt = 0;
+    const cf0 = c('player:cast');
+    tapBtn(castU, 69);
+    frames(0.2);
+    assert(p.state === 'fly' && p.castId === null && c('player:cast') === cf0, 'CAST is inert in flight (no cast starts)');
+    tapBtn(broomU, 70);
+    run(G, 2.6, { passive: true });
+    assert(p.state !== 'fly' && p.position.y === 0 && !root.classList.contains('fly') && txt(broomU, 't') === 'BROOM' && !input.act('sprint') && !input.act('dodge'), `BROOM again lands and dismounts, flight buttons hide (state ${p.state}, y ${p.position.y})`);
+    // quick toggles: mount, land during the takeoff → ends on the ground, never stuck
+    run(G, 0.3, { passive: true });
+    tapBtn(broomU, 71);
+    tapBtn(broomU, 72);
+    run(G, 4.0, { passive: true });
+    assert(p.state !== 'fly' && p.position.y === 0 && p.flight.phase === 'idle', `rapid mount → land settles on the ground (state ${p.state}, phase ${p.flight.phase})`);
+    cells[0].classList.remove('active');
+  }
   // held upright (portrait): the game plays on, the controls move to the lower part of the screen, the camera opens
   {
     const st0 = game.state, dist0 = rig.defaultDistance;

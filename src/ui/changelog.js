@@ -18,6 +18,17 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-18',
+        title: 'Mobile spell casting and broom flight',
+        notes: [
+          'On phones and touch screens, a spell box now sits at the bottom of the screen with the wizard spells in a row: WARD, GRIM, BOLT, LUMOS and BROOM.',
+          'Tap a spell to select it; the active spell lights up, and spells that are cooling down show a countdown and a bar.',
+          'A dedicated CAST button on the right thumb side casts the selected spell with the same aim and rules as the keyboard.',
+          'A dedicated BROOM button mounts and lands the broom wherever the broom is allowed on PC; while flying, the joystick steers and moves the broom and two extra buttons appear to climb and sink.',
+          'All new buttons avoid the existing pad, flask, joystick, HUD and prompts, including in landscape and with safe-area notches.',
+        ],
+      },
+      {
         date: '2026-12-17',
         title: 'i++: the Long Pilgrimage — a 500 m four-act open world',
         notes: [
