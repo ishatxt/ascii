@@ -5,6 +5,47 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-18 — Session 83: Mobile spell casting and broom flight
+
+**Goal.** Bring full mobile support for spell casting and broom flight to the touch controls,
+reusing the exact PC actions and gameplay logic and leaving desktop UI / input untouched.
+
+**Done.**
+- **Touch UI (`src/ui/touch.js`, `src/ui/touchStyle.js`, `src/ui/hudStyle.js`, `src/ui/dom.js`):**
+  added the bottom spell selector strip (5 cells mirroring the HUD spell order, selected glow,
+  cooldown countdown + bar, active/casting states) and right-thumb **CAST** / **BROOM** buttons plus
+  flight-only **UP** / **DOWN** buttons. CAST feeds the virtual `@spell1`..`@spell5` codes through the
+  same selected-spell path as PC (`_readCast`); BROOM presses `@mount` (V); UP presses `@dodge`
+  (Space) and DOWN presses `@sprint` (Shift) for the existing flight handlers; the stick already
+  feeds the shared movement axis. A per-code hold-owner map fixes releases when actions are shared
+  (DODGE tile + UP both hold `@dodge`; stick rim + DOWN hold `@sprint`). The stick rim is suppressed
+  while flying so it cannot sink the broom; CAST dims and is inert in flight unless the Lab's
+  "Cast on broom" debug flag is on, and hidden flight/CAST buttons release their holds on state
+  change. `viewport-fit=cover` + `.tc-safe` probe supply safe-area padding; the touch prompt now
+  lifts above the spell box.
+- **Layout:** `_extraLayout` places the spell box and the four new buttons around the existing pad,
+  FLASK, stick ring, top HUD row and prompt strip, including reserved UP / DOWN spots so nothing
+  jumps on mount. The floating LAB launcher (`?lab`) is also avoided; the spell box lifts above it.
+- **Tests (`tests/integration/integ.mjs`):** extended `scenarioTouch` for the new controls, spell
+  selection, ward cast + cooldown readout, broom summon, mount, stick steering without rim descent,
+  UP / DOWN flight, CAST blocked in flight, landing, rapid toggle and non-overlap checks.
+
+**Decisions.** Mobile controls are thin wrappers over the existing PC virtual actions, not a second
+spell/flight implementation (ADR-137).
+
+**Verified.** `node tests/integration/integ.mjs . touch,spells,broomflight` ALL PASSED with 0
+console errors; `node tests/glyphcheck.mjs .` bad=0; a headless sweep over 9 phone/tablet sizes x 9
+pad placements/sizes found 0 overlaps; real-browser DOM rect checks at 844x390, 568x320, 480x270,
+390x844, 375x667 and a 500x693 session showed the new controls clear of the pad, FLASK, badge and
+screen edges. Landscape screenshot checked with and without `?lab` (the first browser check caught
+the FLASK avoidance rectangle using its right edge as its left edge, fixed and covered by the
+test's corrected rectangle).
+
+**Open / next.** Real-device touch pass for feel and safe-area cutouts; full `npm test` not run on
+this session's branch (focused scenarios passed).
+
+---
+
 ## 2026-12-17 — Session 82: `i++` — the Long Pilgrimage, a ~500 m four-act open world
 
 **Goal.** Upgrade `?level=i++` into a ~500 m open-world pilgrimage in four acts (freezing midnight

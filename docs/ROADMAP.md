@@ -45,6 +45,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` planned
 - [x] Classic ASCII-art creatures (screen-grid conversion, owner's references); hero drawn bigger and leaned (ADR-017)
 - [~] Phone support: touch controls, phone camera, Lab toggle (released; needs a real-device check)
   - [x] The right thumb's pad: three tiles that touch, slide between them, placed and sized by the player (ADR-096)
+  - [x] Spell casting and broom flight on the phone: spell strip, CAST, BROOM and flight UP / DOWN buttons over the PC actions (ADR-137)
   - [x] The guard meter: blocks cost guard, not HP; parries and hits restore it (ADR-095)
   - [x] Played upright (portrait) as well as in landscape; see-through controls; a 70 px minimap on phones (ADR-097)
   - [x] An ASCII HUD: text meters, block-letter banners, no panels in play, a 40 – 72 px minimap (ADR-098)

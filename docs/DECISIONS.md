@@ -4079,3 +4079,22 @@ there, not in `anim.js`.
   surface draw, one waterfall draw, one cliff-top draw and one rock draw. Water palette/foam
   brightness and the exact waterfall silhouette are data/uniforms and shader constants in `water.js`
   for an owner look pass.
+
+## ADR-137 — Mobile spell and broom controls feed the existing PC virtual actions (2026-12-18)
+
+- **Context.** Spell casting and broom flight already work on PC through the shared `Input` virtual
+  actions and player state machines. Adding mobile controls must not duplicate spell, cooldown,
+  targeting or flight logic, and must not change desktop bindings or HUD.
+- **Decision.** `TouchControls` adds a spell selector strip and CAST / BROOM / UP / DOWN buttons,
+  shown only when the touch UI is active and the wizard weapon / flight state allows them. They hold
+  and release the same virtual codes the keyboard uses: CAST holds the selected `@spell1`..`@spell5`
+  action, BROOM holds `@mount`, UP holds `@dodge` (Space) and DOWN holds `@sprint` (Shift); the stick
+  continues to feed the shared `moveAxis()` and mouse ground for steering and aim. A per-code hold
+  owner map lets shared actions coexist (DODGE tile + UP, stick rim + DOWN) without release
+  conflicts. The stick rim's sprint is suppressed while `player.state === 'fly'` and restored on
+  landing. CAST is dimmed and inert in flight unless `player.debug.castWhileFlying` is on, matching
+  PC. Layout is obstacle-based around the existing touch controls, top HUD, prompt strip, safe-area
+  insets and the floating LAB badge; the keyboard/mouse HUD is unchanged.
+- **Consequences.** Any future change to PC spell or flight handling automatically applies to mobile.
+  New mobile buttons only need mapping to existing virtual codes; no parallel cooldown, targeting or
+  flight timers exist in the touch layer.

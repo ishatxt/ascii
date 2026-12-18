@@ -847,7 +847,7 @@ html.avadra-pad .kb-only, html.avadra-pad .tp-only { display: none !important; }
 .ab-touch .kb-only { display: none !important; }
 .ab-touch .ab-log, .ab-touch .ab-help { display: none; }
 /* the interaction prompt is a tap target ("[E] Rest" → TAP › Rest at bonfire) */
-.ab-touch .ab-prompt { bottom: 40px; z-index: 7; padding: 9px 16px; border-color: rgba(255, 138, 61, 0.55); }
+.ab-touch .ab-prompt { bottom: var(--tc-prompt-bottom, 46px); z-index: 7; padding: 9px 16px; border-color: rgba(255, 138, 61, 0.55); }
 .ab-touch .ab-prompt.on { pointer-events: auto; touch-action: none; }
 .ab-touch .ab-prompt .ab-key { display: none; }
 .ab-touch .ab-prompt::before { content: 'TAP \\203A  '; color: var(--ab-ember); letter-spacing: 0.14em; }

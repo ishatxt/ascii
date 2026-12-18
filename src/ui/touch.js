@@ -10,6 +10,10 @@ import { aimWithoutCursor } from './aim.js';
 // reading the same actions and every edge (tap / hold / release) is the real device's:
 //   stick → move (analog; pushed to the rim = @sprint)   ATTACK → @attack (tap light, hold the charged cleave)
 //   BLOCK → @block (hold block, tap parry)   DODGE → @dodge   FLASK → @flask   LOCK → @lockOn   || → @pause
+//   spell box → choose the spell   CAST → @spell1..@spell5 (the same actions as 1–5)
+//   BROOM → @mount (V: mount / land)   UP / DOWN (while flying) → @dodge (Space, climb) / @sprint (Shift, sink)
+// The hold map lets two controls share an action (e.g. DODGE and UP both press @dodge) without one
+// finger's release dropping the other's hold.
 // ATTACK, BLOCK and DODGE are one cluster of three tiles that all touch (the pad, CONFIG.touch.pad):
 // a touch on or near it goes to the nearest tile, and a thumb that slides from one tile onto another
 // releases the first and presses the second without lifting. The player moves and sizes the cluster
@@ -40,7 +44,22 @@ const BUTTONS = [
   { id: 'flask', code: '@flask', glyph: '◆', label: 'FLASK' },
   { id: 'lock', code: '@lockOn', glyph: '◎', label: 'LOCK' },
   { id: 'pause', code: '@pause', glyph: '||', label: '' },
+  { id: 'cast', code: '@spell3', glyph: '✦', label: 'CAST', extra: true },
+  { id: 'broom', code: '@mount', glyph: '~', label: 'BROOM', extra: true },
+  { id: 'ascend', code: '@dodge', glyph: '▲', label: 'UP', flight: true, extra: true },
+  { id: 'descend', code: '@sprint', glyph: '▼', label: 'DOWN', flight: true, extra: true },
 ];
+
+// The wizard's five spells: the display marks match the HUD's SP strip; the action is the player's
+// existing spell1–spell5 action (core/bindings.js, player.js SPELL_ACTIONS), pressed virtually like a key.
+const SPELL_UI = [
+  { id: 'ward', action: 'spell1', mark: 'W', label: 'WARD' },
+  { id: 'grim', action: 'spell2', mark: 'G', label: 'GRIM' },
+  { id: 'bolt', action: 'spell3', mark: 'A', label: 'BOLT' },
+  { id: 'lumos', action: 'spell4', mark: 'L', label: 'LUMOS' },
+  { id: 'broom', action: 'spell5', mark: 'B', label: 'BROOM' },
+];
+const SPELL_BY_ID = Object.fromEntries(SPELL_UI.map((s) => [s.id, s]));
 
 /** The stroke an ASCII artist draws a circle with at angle a (screen space, y down): its tangent. */
 function ringGlyph(a) {
@@ -100,6 +119,16 @@ export class TouchControls {
     this.pinchD0 = 0;
     this.pinchZ0 = 0;
     this.taps = new Map(); // pointerId → virtual code pressed by a bare-screen / prompt tap
+    // mobile spells and broom: the chosen spell, the virtual holds shared by controls, and the UI state
+    this.selectedSpell = 'bolt';
+    this.holds = new Map(); // virtual code → Set(owner): touch buttons, the stick
+    this.spellCells = [];
+    this.extraGeo = null; // this layout's spell box and cast / broom / flight button rects (tests, debugging)
+    this._castable = null;
+    this._flying = null;
+    this._castDim = null;
+    this._castLabel = null;
+    this._broomLabel = null;
     this._shown = null;
     this._w = -1;
     this._h = -1;
@@ -271,6 +300,7 @@ export class TouchControls {
     }
     this._padLayout();
     if (this.stick.id === null) this._restStick();
+    this._extraLayout();
     return what === 'size' ? this.padSize : this.padPos;
   }
 
@@ -313,6 +343,7 @@ export class TouchControls {
     }
     this._padLayout();
     if (this.stick.id === null) this._restStick();
+    this._extraLayout();
   }
 
   /**
@@ -336,7 +367,7 @@ export class TouchControls {
       W = Math.max(W, tiles[id][2]);
       H = Math.max(H, tiles[id][3]);
     }
-    this.padGeo = { k, cx: w - px, cy: h - py, reach, stick: P.stick * k, tiles };
+    this.padGeo = { k, cx: w - px, cy: h - py, reach, stick: P.stick * k, tiles, box: { px, py, w: W, h: H } };
     if (!u?.pad) return;
     const px2 = (v) => `${v.toFixed(1)}px`;
     const S = u.pad.style;
@@ -430,6 +461,19 @@ export class TouchControls {
       this.btn = Object.fromEntries(this.buttons.map((b) => [b.def.id, b]));
       this._bindPad(pad);
 
+      // safe-area probe + the spell selector box (bottom of the screen)
+      this.ui.safe = el('div', 'tc-safe', null, root);
+      const spellBox = el('div', 'tc-spells hidden', null, root);
+      this.ui.spellBox = spellBox;
+      this.spellCells = SPELL_UI.map((def) => this._spellButton(spellBox, def));
+      for (const n of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+        spellBox.addEventListener(
+          n,
+          (e) => this._guard('spellBox', () => { e.preventDefault?.(); e.stopPropagation?.(); }, e),
+          { passive: false },
+        );
+      }
+
       // the HUD prompt ("[@interact] Rest at bonfire") is a tap target on touch
       const prompt = this.game.hud?.promptEl;
       if (prompt?.addEventListener) {
@@ -447,7 +491,8 @@ export class TouchControls {
   }
 
   _button(root, def) {
-    const b = el(def.tile ? 'div' : 'button', `tc-btn tc-${def.id}${def.tile ? ' tc-tile' : ''}`, null, root);
+    const cs = `tc-btn tc-${def.id}${def.tile ? ' tc-tile' : ''}${def.flight ? ' tc-flight' : ''}${def.extra ? ' tc-extra' : ''}`;
+    const b = el(def.tile ? 'div' : 'button', cs, null, root);
     if (!def.tile) {
       b.type = 'button';
       b.tabIndex = -1;
@@ -455,40 +500,135 @@ export class TouchControls {
     const g = el('span', 'g', def.glyph, b);
     const t = def.label ? el('span', 't', def.label, b) : null;
     if (def.sub) el('span', 's', def.sub, b);
-    const rec = { def, el: b, g, t, ids: new Set() };
+    const rec = { def, el: b, g, t, ids: new Set(), hold: null };
     if (def.tile) return rec; // the pad owns its tiles' pointers (_bindPad)
     const down = (e) => {
       e.preventDefault?.(); // no compatibility mouse events, no focus, no text selection
+      e.stopPropagation?.(); // never reaches the canvas / camera / screen pinch
       if (!this._live() || rec.ids.has(e.pointerId)) return;
+      if (def.id === 'cast' && this._castBlocked()) return; // in flight: spells are off, as on PC
       try {
         b.setPointerCapture?.(e.pointerId);
       } catch {
         /* synthetic pointer: capture is a nicety */
       }
-      this._press(rec, e.pointerId);
+      this._press(rec, e.pointerId, this._codeFor(rec));
     };
-    const up = (e) => this._release(rec, e.pointerId);
+    const up = (e) => {
+      e.stopPropagation?.();
+      this._release(rec, e.pointerId);
+    };
     b.addEventListener('pointerdown', (e) => this._guard(def.id, down, e));
+    b.addEventListener('pointermove', (e) => this._guard(def.id, (ev) => ev.stopPropagation?.(), e));
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, (e) => this._guard(def.id, up, e));
     b.addEventListener('contextmenu', (e) => e.preventDefault?.());
-    b.addEventListener('click', (e) => e.preventDefault?.());
+    b.addEventListener('click', (e) => {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+    });
     return rec;
   }
 
+  /** A spell button in the bottom selector box: tap selects it; it never feeds the stick or the canvas. */
+  _spellButton(parent, def) {
+    const b = el('button', 'tc-spell', null, parent);
+    b.type = 'button';
+    b.tabIndex = -1;
+    const mark = el('span', 'm', def.mark, b);
+    const name = el('span', 'n', def.label, b);
+    const cdbar = el('span', 'cdbar', '', b);
+    const rec = { def, el: b, mark, name, cdbar, txt: null, sel: false, cd: null, active: null, casting: null, cdv: null };
+    const stop = (e) => {
+      e.preventDefault?.();
+      e.stopPropagation?.();
+    };
+    b.addEventListener('pointerdown', (e) => this._guard('spell', () => {
+      stop(e);
+      if (!this._live()) return;
+      this.selectSpell(def.id);
+    }, e));
+    for (const n of ['pointermove', 'pointerup', 'pointercancel', 'click', 'contextmenu']) {
+      b.addEventListener(n, (e) => this._guard('spell', () => stop(e), e));
+    }
+    return rec;
+  }
+
+  /** Choose the spell the CAST button will cast (also the highlighted cell in the spell box). */
+  selectSpell(id) {
+    if (!SPELL_BY_ID[id]) return false;
+    if (this.selectedSpell === id) return true;
+    this.selectedSpell = id;
+    for (const c of this.spellCells) {
+      const on = c.def.id === id;
+      c.sel = on;
+      c.el.classList.toggle('sel', on);
+    }
+    this._syncButtons();
+    return true;
+  }
+
+  /** The virtual code a button presses: CAST reads the chosen spell's existing spell1–spell5 action. */
+  _codeFor(rec) {
+    if (rec.def.id === 'cast') {
+      const s = SPELL_BY_ID[this.selectedSpell] ?? SPELL_BY_ID.bolt;
+      return `@${s.action}`;
+    }
+    return rec.def.code;
+  }
+
+  /** CAST is inert in flight, as on PC (unless the Lab's castWhileFlying cheat is on). */
+  _castBlocked() {
+    const p = this.game.player;
+    return p?.state === 'fly' && !p?.debug?.castWhileFlying;
+  }
+
+  /** Hold a virtual code for an owner (a touch button / the stick); the first owner presses it. */
+  _holdCode(code, owner) {
+    let s = this.holds.get(code);
+    if (!s) this.holds.set(code, (s = new Set()));
+    if (s.has(owner)) return;
+    s.add(owner);
+    if (s.size === 1) this.game.input?.setVirtual?.(code, true);
+  }
+
+  /** Release one owner's hold; the last owner up releases the virtual code (real release edge). */
+  _unholdCode(code, owner) {
+    const s = this.holds.get(code);
+    if (!s?.delete(owner)) return;
+    if (s.size) return;
+    this.holds.delete(code);
+    this.game.input?.setVirtual?.(code, false);
+  }
+
   /** A finger takes a button: lit, and its action goes down with the first finger on it. */
-  _press(rec, id) {
+  _press(rec, id, code = rec.def.code) {
     if (rec.ids.has(id)) return;
     rec.ids.add(id);
     if (rec.ids.size !== 1) return;
+    rec.hold = code;
     rec.el.classList.add('on');
-    this.game.input?.setVirtual?.(rec.def.code, true);
+    this._holdCode(code, rec);
   }
 
   /** A finger leaves a button: its action goes up with the last finger off it. */
   _release(rec, id) {
     if (!rec.ids.delete(id) || rec.ids.size) return;
     rec.el.classList.remove('on');
-    this.game.input?.setVirtual?.(rec.def.code, false);
+    this._unholdCode(rec.hold, rec);
+    rec.hold = null;
+  }
+
+  /** Force a button up (a state change hides it, pause, blur): no finger release needed. */
+  _releaseButton(rec) {
+    if (!rec) return;
+    if (rec.ids) rec.ids.clear();
+    rec.el?.classList?.remove('on');
+    if (rec.hold) {
+      const code = rec.hold;
+      rec.hold = null;
+      this._unholdCode(code, rec);
+    }
+    if (this.padHeld?.size) for (const [pid, r] of this.padHeld) if (r === rec) this.padHeld.delete(pid);
   }
 
   /** The pad: every touch on it holds the nearest tile, and follows the thumb from tile to tile. */
@@ -497,6 +637,7 @@ export class TouchControls {
     pad.addEventListener('pointerdown', (e) =>
       this._guard('pad', () => {
         e.preventDefault?.();
+        e.stopPropagation?.();
         if (!this._live() || held.has(e.pointerId)) return;
         try {
           pad.setPointerCapture?.(e.pointerId);
@@ -512,6 +653,7 @@ export class TouchControls {
     );
     pad.addEventListener('pointermove', (e) =>
       this._guard('pad', () => {
+        e.stopPropagation?.();
         const cur = held.get(e.pointerId);
         if (!cur || !CONFIG.touch.pad.slide) return;
         const next = this._padPick(fin(e.clientX, NaN), fin(e.clientY, NaN), cur);
@@ -522,6 +664,7 @@ export class TouchControls {
       }, e),
     );
     const end = (e) => {
+      e.stopPropagation?.();
       const cur = held.get(e.pointerId);
       if (!cur) return;
       held.delete(e.pointerId);
@@ -581,10 +724,13 @@ export class TouchControls {
     }
     const input = this.game.input;
     input?.setVirtualAxis?.(ax, ay);
-    const sprint = m >= T.sprintAt || (S.sprint && m >= T.sprintAt - SPRINT_OFF);
+    // while flying, @sprint is DESCEND (Shift): the stick's rim must not sink the broom
+    const flying = this.game.player?.state === 'fly';
+    const sprint = !flying && (m >= T.sprintAt || (S.sprint && m >= T.sprintAt - SPRINT_OFF));
     if (sprint !== S.sprint) {
       S.sprint = sprint;
-      input?.setVirtual?.('@sprint', sprint);
+      if (sprint) this._holdCode('@sprint', 'stick');
+      else this._unholdCode('@sprint', 'stick');
     }
     // visuals
     const u = this.ui;
@@ -605,7 +751,7 @@ export class TouchControls {
     input?.setVirtualAxis?.(0, 0);
     if (S.sprint) {
       S.sprint = false;
-      input?.setVirtual?.('@sprint', false);
+      this._unholdCode('@sprint', 'stick');
     }
     this._restStick();
   }
@@ -649,6 +795,25 @@ export class TouchControls {
   _syncButtons() {
     const p = this.game.player, B = this.btn, K = this._keys;
     if (!p || !B) return;
+    // flight: the rim is not sprint; landing with the stick still at the rim resumes sprint
+    const flying = p.state === 'fly';
+    const S = this.stick, T = CONFIG.touch;
+    if (flying) {
+      if (S.sprint) {
+        S.sprint = false;
+        this._unholdCode('@sprint', 'stick');
+        this._stickClass(S.id !== null, false);
+      }
+    } else if (S.id !== null) {
+      const want = S.mag >= T.sprintAt || (S.sprint && S.mag >= T.sprintAt - SPRINT_OFF);
+      if (want !== S.sprint) {
+        S.sprint = want;
+        if (want) this._holdCode('@sprint', 'stick');
+        else this._unholdCode('@sprint', 'stick');
+        this._stickClass(true, want);
+      }
+    }
+    this._syncSpells(p);
     // HEAVY: ASCII charge meter while the cleave charges (the heavy button holds the charge, ADR-115)
     const charging = p.state === 'charge';
     const cells = charging ? Math.max(0, Math.min(CHARGE_CELLS, Math.round(fin(p.chargeK) * CHARGE_CELLS))) : -1;
@@ -680,12 +845,369 @@ export class TouchControls {
         B.block.el.classList.toggle('low', low);
       }
     }
+    // LAB launcher: re-fit the extra controls when the floating badge appears or moves
+    const badge = this._labBadgeRect();
+    const badgeKey = badge ? badge.map((v) => Math.round(v)).join(',') : '';
+    if (badgeKey !== this._badgeKey) {
+      this._badgeKey = badgeKey;
+      if (this._w > 0) this._extraLayout();
+    }
     // LOCK: lit while locked on
     const lock = !!p.lockOn;
     if (lock !== K.lock) {
       K.lock = lock;
       B.lock.el.classList.toggle('lit', lock);
     }
+  }
+
+  /** The spell box, CAST / BROOM / UP / DOWN labels and states, read from the same spell data the
+   *  HUD uses (spells.js cd, ward.t, lumos.on, player.state / castId). */
+  _syncSpells(p) {
+    const sp = this.game.spells, u = this.ui, B = this.btn;
+    if (!sp || !u) return;
+    const w = p?.rig?.loadout?.weapon;
+    const castable = !!sp.order && (w === 'wizard.wand' || w === 'wizard.staff');
+    if (castable !== this._castable) {
+      this._castable = castable;
+      u.spellBox.classList.toggle('hidden', !castable);
+      B.cast?.el.classList.toggle('hidden', !castable);
+    }
+    const flying = p?.state === 'fly';
+    if (flying !== this._flying) {
+      this._flying = flying;
+      u.root.classList.toggle('fly', flying);
+      // a hidden button must not keep its touch down: release CAST entering flight, UP / DOWN leaving it
+      if (flying) {
+        if (B.cast?.hold) this._releaseButton(B.cast);
+      } else {
+        for (const id of ['ascend', 'descend']) if (B[id]?.hold) this._releaseButton(B[id]);
+      }
+    }
+    const dim = flying && !p?.debug?.castWhileFlying;
+    if (dim !== this._castDim) {
+      this._castDim = dim;
+      B.cast?.el.classList.toggle('dim', dim);
+      u.spellBox.classList.toggle('dim', dim);
+    }
+    const sel = SPELL_BY_ID[this.selectedSpell] ?? SPELL_BY_ID.bolt;
+    const castLabel = `CAST ${sel.mark}`;
+    if (castLabel !== this._castLabel && B.cast?.t) {
+      this._castLabel = castLabel;
+      B.cast.t.textContent = castLabel;
+    }
+    const broomLabel = flying ? 'LAND' : 'BROOM';
+    if (broomLabel !== this._broomLabel && B.broom?.t) {
+      this._broomLabel = broomLabel;
+      B.broom.t.textContent = broomLabel;
+    }
+    if (!castable) return;
+    const cast = p.state === 'cast' ? p.castId : null;
+    for (const c of this.spellCells) {
+      const id = c.def.id;
+      const def = sp.def?.(id);
+      const raw = sp.cd?.[id];
+      const cd = Math.max(0, Number.isFinite(raw) ? raw : 0);
+      const maxCd = Math.max(0.001, Number.isFinite(def?.cooldown) ? def.cooldown : 1);
+      const active = (id === 'ward' && sp.ward?.t > 0) || (id === 'lumos' && sp.lumos?.on);
+      const isCast = cast === id;
+      const txt = cd > 0 ? String(Math.ceil(cd)) : c.def.mark;
+      if (txt !== c.txt) {
+        c.txt = txt;
+        c.mark.textContent = txt;
+      }
+      const cdOn = cd > 0, selOn = id === this.selectedSpell;
+      if (cdOn !== c.cd) {
+        c.cd = cdOn;
+        c.el.classList.toggle('cd', cdOn);
+      }
+      if (active !== c.active) {
+        c.active = active;
+        c.el.classList.toggle('active', active);
+      }
+      if (isCast !== c.casting) {
+        c.casting = isCast;
+        c.el.classList.toggle('casting', isCast);
+      }
+      if (selOn !== c.sel) {
+        c.sel = selOn;
+        c.el.classList.toggle('sel', selOn);
+      }
+      const fr = cdOn ? Math.round(Math.max(0, Math.min(1, cd / maxCd)) * 20) / 20 : 0;
+      if (fr !== c.cdv) {
+        c.cdv = fr;
+        setVar(c.el, '--tc-cd', fr.toFixed(2));
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- layout: spells + broom buttons
+  /** Safe-area insets (px) from the .tc-safe probe; 0 where the host has no CSS env (headless). */
+  _safeInsets() {
+    const z = { t: 0, r: 0, b: 0, l: 0 };
+    try {
+      const gcs = globalThis.getComputedStyle, node = this.ui?.safe;
+      if (typeof gcs !== 'function' || !node) return z;
+      const cs = gcs(node);
+      const n = (v) => {
+        const x = parseFloat(v);
+        return Number.isFinite(x) && x > 0 ? x : 0;
+      };
+      return { t: n(cs.paddingTop), r: n(cs.paddingRight), b: n(cs.paddingBottom), l: n(cs.paddingLeft) };
+    } catch {
+      return z;
+    }
+  }
+
+  /**
+   * Place the new mobile controls around the existing pad (the player can move / resize it):
+   *   - the spell selector box: a horizontal strip at the bottom, between the stick rest and the pad,
+   *     or centred at the very bottom when that space is small (portrait);
+   *   - CAST, BROOM, UP and DOWN: free spots in the right thumb zone that touch none of the pad
+   *     tiles, FLASK, the stick rest ring, the spell box, the top HUD / LOCK / pause row or the
+   *     on-screen prompt strip. UP / DOWN keep their reserved spots while hidden, so flight does not
+   *     move CAST or BROOM under the thumb. All positions sit inside the safe area.
+   */
+  /** The floating LAB launcher (?lab) at the bottom centre, if it is on screen: the new controls
+   *  must not sit under it. */
+  _labBadgeRect() {
+    try {
+      const d = globalThis.document;
+      if (typeof d?.querySelector !== 'function') return null;
+      const n = d.querySelector('.lab-badge:not(.lab-hidden)');
+      if (!n || n.classList?.contains('lab-hidden')) return null;
+      const r = n.getBoundingClientRect?.();
+      if (!r || !(r.width > 0 && r.height > 0)) return null;
+      if (![r.left, r.top, r.right, r.bottom].every(Number.isFinite)) return null;
+      return [r.left, r.top, r.right, r.bottom];
+    } catch {
+      return null;
+    }
+  }
+
+  _extraLayout() {
+    const u = this.ui, G = this.padGeo;
+    if (!u?.spellBox || !G?.box) return;
+    const w = fin(globalThis.innerWidth, 1), h = fin(globalThis.innerHeight, 1);
+    const safe = this._safeInsets();
+    const minX = safe.l + 4, maxX = w - safe.r - 4, minY = safe.t + 4, maxY = h - safe.b - 4;
+    const topHud = safe.t + 60; // the HUD's top row + LOCK / pause / minimap
+    const k = fin(G.k, 1);
+    // smaller screens shrink the new controls a little so all of them still fit (480 x 270: 0.69)
+    const fit = w > h ? Math.min(1, w / 568, h / 390) : Math.min(1, w / 360);
+    const bs = Math.max(0.68, Math.min(1.15, k * fit));
+    const gap = 4;
+    const { px, py, w: pw, h: ph } = G.box;
+    const padL = w - px - pw, padR = w - px, padT = h - py - ph, padB = h - py;
+    const S = this.stick, stickR = S.ox + RING_R + 10;
+    const stickC = { x: S.ox, y: S.oy, r: RING_R + 6 }; // the floating stick ring at rest
+    const obst = [];
+    const add = (l, t, r, b) => {
+      if ([l, t, r, b].every(Number.isFinite) && r > l && b > t) obst.push([l, t, r, b]);
+    };
+    const hits = (x, y, ww, hh, m = 4) => {
+      const l = x - m, t = y - m, r = x + ww + m, b = y + hh + m;
+      if (obst.some((o) => r > o[0] && l < o[2] && b > o[1] && t < o[3])) return true;
+      const nx = Math.max(x, Math.min(stickC.x, x + ww));
+      const ny = Math.max(y, Math.min(stickC.y, y + hh));
+      return Math.hypot(nx - stickC.x, ny - stickC.y) < stickC.r + m;
+    };
+    add(padL, padT, padR, padB);
+    const f = CONFIG.touch.pad.flask;
+    if (f) {
+      const fr = w - (px + f.x * k), fb = h - (py + f.y * k);
+      add(fr - f.w * k, fb - f.h * k, fr, fb);
+    }
+    add(0, 0, w, topHud); // the top HUD row (lock, pause, minimap, player rows)
+    const badge = this._labBadgeRect();
+    if (badge) add(badge[0], badge[1], badge[2], badge[3]);
+
+    // ---- spell selector box: bottom edge (2 px up + safe area); prefer between the stick and pad
+    const n = SPELL_UI.length;
+    const wantCell = Math.round(46 * bs), cellH = Math.round(40 * bs), minCell = 24;
+    const minW = minCell * n + gap * (n - 1);
+    const boxW = (cw) => cw * n + gap * (n - 1);
+    const bottomY = Math.max(minY, h - safe.b - 2 - cellH);
+    let cellW = wantCell, bw = boxW(cellW), bx = minX, by = bottomY;
+    const availA = padL - 8 - stickR;
+    if (availA >= minW) {
+      // between the stick rest and the pad, along the bottom: clear of the pad's vertical band
+      cellW = Math.min(wantCell, Math.floor((availA - gap * (n - 1)) / n));
+      bw = boxW(cellW);
+      bx = stickR + (availA - bw) / 2;
+      by = bottomY;
+      bx = Math.max(minX, Math.min(maxX - bw, bx));
+    } else {
+      // centred at the very bottom (portrait); if blocked, sit just left of the pad, then scan the row
+      const room = Math.max(0, maxX - minX);
+      cellW = Math.min(wantCell, Math.max(minCell, Math.floor((room - gap * (n - 1)) / n)));
+      bw = boxW(cellW);
+      bx = Math.max(minX, minX + (room - bw) / 2);
+      by = bottomY;
+      if (hits(bx, by, bw, cellH, 1)) {
+        const availC = padL - 8 - minX;
+        if (availC >= minW) {
+          cellW = Math.min(wantCell, Math.floor((availC - gap * (n - 1)) / n));
+          bw = boxW(cellW);
+          bx = Math.max(minX, padL - 8 - bw);
+        }
+        if (hits(bx, by, bw, cellH, 1)) {
+          let best = null, bd = Infinity;
+          const cx = (minX + maxX) / 2, cy = by + cellH / 2;
+          for (const cw of [cellW, ...Array.from({ length: Math.max(0, cellW - minCell) }, (_, i) => cellW - 1 - i)]) {
+            const ww = boxW(cw);
+            for (let x = minX; x + ww <= maxX; x += 4) {
+              if (hits(x, by, ww, cellH, 1)) continue;
+              const d = Math.hypot(x + ww / 2 - cx, cy - (by + cellH / 2));
+              if (d < bd) {
+                bd = d;
+                best = [cw, x, by];
+              }
+            }
+            if (best) break;
+          }
+          if (best) {
+            cellW = best[0];
+            bw = boxW(cellW);
+            bx = best[1];
+            by = best[2];
+          }
+        }
+      }
+    }
+    if (hits(bx, by, bw, cellH, 1)) {
+      // the bottom row is blocked (e.g. the floating LAB badge at ?lab): try rows above it, then
+      // a row scan shrinking the cells down to minCell so the strip stays on screen
+      const rows = [];
+      if (badge) rows.push(Math.max(minY, badge[1] - 6 - cellH));
+      for (let y = bottomY - cellH - 8; y >= Math.max(minY, topHud); y -= cellH + 8) rows.push(y);
+      const availC = padL - 8 - minX;
+      let found = false;
+      for (const y of rows) {
+        if (y + cellH > maxY + 0.01) continue;
+        const cands = [];
+        if (availA >= minW) {
+          const c = Math.min(wantCell, Math.floor((availA - gap * (n - 1)) / n));
+          const ww = boxW(c);
+          cands.push([c, Math.max(minX, Math.min(maxX - ww, stickR + (availA - ww) / 2))]);
+        }
+        const room = Math.max(0, maxX - minX);
+        const cc = Math.min(wantCell, Math.max(minCell, Math.floor((room - gap * (n - 1)) / n)));
+        const wwc = boxW(cc);
+        cands.push([cc, Math.max(minX, Math.min(maxX - wwc, minX + (room - wwc) / 2))]);
+        if (availC >= minW) {
+          const cl = Math.min(wantCell, Math.floor((availC - gap * (n - 1)) / n));
+          const wwl = boxW(cl);
+          cands.push([cl, Math.max(minX, padL - 8 - wwl)]);
+        }
+        for (const [c, x] of cands) {
+          const ww = boxW(c);
+          if (x < minX || x + ww > maxX + 0.01) continue;
+          if (hits(x, y, ww, cellH, 1)) continue;
+          cellW = c;
+          bw = ww;
+          bx = x;
+          by = y;
+          found = true;
+          break;
+        }
+        if (found) break;
+        let best = null, bd = Infinity;
+        const cx = (minX + maxX) / 2;
+        for (let c = wantCell; c >= minCell; c--) {
+          const ww = boxW(c);
+          if (ww > maxX - minX) continue;
+          for (let x = minX; x + ww <= maxX + 0.01; x += 4) {
+            if (hits(x, y, ww, cellH, 1)) continue;
+            const d = Math.abs(x + ww / 2 - cx);
+            if (d < bd) {
+              bd = d;
+              best = [c, x];
+            }
+          }
+          if (best) break;
+        }
+        if (best) {
+          cellW = best[0];
+          bw = boxW(cellW);
+          bx = best[1];
+          by = y;
+          found = true;
+          break;
+        }
+      }
+    }
+    const sb = u.spellBox;
+    sb.style.left = `${bx.toFixed(1)}px`;
+    sb.style.top = `${by.toFixed(1)}px`;
+    sb.style.width = `${bw.toFixed(1)}px`;
+    sb.style.height = `${cellH.toFixed(1)}px`;
+    add(bx, by, bx + bw, by + cellH);
+    // the tappable HUD prompt sits above the spell box; reserve its strip so no button hides under it
+    const promptLift = h - by + 6;
+    setVar(this.game.hud?.root, '--tc-prompt-bottom', `${promptLift.toFixed(1)}px`);
+    const pw0 = Math.min(360, Math.max(120, (maxX - minX) * 0.7));
+    const pcx = (minX + maxX) / 2;
+    add(pcx - pw0 / 2, by - 6 - 32, pcx + pw0 / 2, by - 6);
+
+    // ---- CAST, BROOM, UP, DOWN: free spots near the pad, inside the safe area
+    const BW = Math.round(58 * bs), BH = Math.round(50 * bs);
+    const placed = {};
+    const anchor = [Math.max(minX, padL - 40), Math.min(maxY, padT - 40)];
+    const prefs = (kind) => {
+      const g = 10, lx = padL - g - BW;
+      const R = padR - BW;
+      const list = [];
+      if (kind === 'ascend') list.push([R, padT - 8 - BH * 2 - 6]);
+      else if (kind === 'descend') list.push([R, padT - 8 - BH]);
+      list.push(
+        [lx, padB - 16 - BH],
+        [lx, padT + Math.max(0, (ph - BH) / 2)],
+        [R, padT - g - BH],
+        [padL + 4, padT - g - BH],
+        [lx, Math.max(minY, padT + 4)],
+        [lx, padB - 16 - BH * 2 - 6],
+      );
+      return list;
+    };
+    const put = (id, kind) => {
+      const rec = this.btn?.[id];
+      if (!rec) return;
+      let spot = null;
+      for (const [x, y] of prefs(kind)) {
+        if (x >= minX && x + BW <= maxX && y >= Math.max(minY, topHud) && y + BH <= maxY && !hits(x, y, BW, BH, 4)) {
+          spot = [x, y];
+          break;
+        }
+      }
+      if (!spot) {
+        let best = null, bd = Infinity;
+        const yStart = Math.max(minY, topHud);
+        for (let y = yStart; y + BH <= maxY; y += 4) {
+          for (let x = minX; x + BW <= maxX; x += 4) {
+            if (hits(x, y, BW, BH, 4)) continue;
+            const d = Math.hypot(x + BW / 2 - anchor[0], y + BH / 2 - anchor[1]);
+            if (d < bd) {
+              bd = d;
+              best = [x, y];
+            }
+          }
+        }
+        spot = best;
+      }
+      if (!spot) return;
+      const [x, y] = spot;
+      rec.el.style.left = `${x.toFixed(1)}px`;
+      rec.el.style.top = `${y.toFixed(1)}px`;
+      rec.el.style.width = `${BW}px`;
+      rec.el.style.height = `${BH}px`;
+      add(x, y, x + BW, y + BH);
+      placed[id] = [x, y, BW, BH];
+    };
+    put('ascend', 'ascend');
+    put('descend', 'descend');
+    put('cast', 'cast');
+    put('broom', 'broom');
+    this.extraGeo = { box: [bx, by, bx + bw, by + cellH], buttons: placed };
   }
 
   // ---------------------------------------------------------------- window pointers
@@ -765,14 +1287,11 @@ export class TouchControls {
   // ---------------------------------------------------------------- release
   /** Buttons + stick up (with their release edges). */
   _releaseControls() {
-    for (const b of this.buttons) {
-      if (!b.ids.size) continue;
-      b.ids.clear();
-      b.el.classList.remove('on');
-      this.game.input?.setVirtual?.(b.def.code, false);
-    }
+    for (const b of this.buttons) this._releaseButton(b);
     this.padHeld.clear();
     if (this.stick.id !== null || this.stick.sprint) this._stickRelease();
+    for (const code of [...this.holds.keys()]) this.game.input?.setVirtual?.(code, false);
+    this.holds.clear();
     this.pinch.clear();
     this.pinchD0 = 0;
   }

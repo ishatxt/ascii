@@ -260,6 +260,115 @@ html.avadra-touch #game { cursor: default; image-rendering: pixelated; }
 @media (orientation: portrait) {
   .tc-zone { width: 50%; height: 46%; }
 }
+
+/* ---------- mobile spells (selector box + CAST) and broom flight (BROOM + UP / DOWN) ---------- */
+/* safe-area probe (ui/touch.js reads its computed padding; 0 without env support) */
+.tc-safe {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+}
+/* the spell selector box: five compact cells in a row at the bottom of the screen */
+.tc-spells {
+  position: absolute;
+  display: flex;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 3px;
+  pointer-events: auto;
+  touch-action: none;
+  border: 1px solid rgba(207, 214, 230, 0.20);
+  background: rgba(6, 9, 14, 0.42);
+  opacity: 0.9;
+  transition: opacity 0.15s ease;
+}
+.tc-spells.hidden { display: none; }
+.tc-spells.dim { opacity: 0.45; }
+.tc-spell {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  font-family: var(--tc-mono);
+  color: var(--tc-ink);
+  background: rgba(6, 9, 14, 0.30);
+  border: 1px solid rgba(207, 214, 230, 0.16);
+  border-radius: 0;
+  opacity: 0.7;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  outline: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.08s, border-color 0.08s, opacity 0.08s, box-shadow 0.08s;
+}
+.tc-spell .m {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 16px;
+  color: #eef1f8;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+  font-variant-numeric: tabular-nums;
+}
+.tc-spell .n {
+  font-size: 6px;
+  line-height: 8px;
+  letter-spacing: 0.06em;
+  color: var(--tc-dim);
+  white-space: nowrap;
+  text-shadow: 0 1px 2px #000;
+}
+.tc-spell .cdbar {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 1px;
+  height: 2px;
+  opacity: 0;
+  background: linear-gradient(90deg, ${EMBER}, ${EMBER}) left / calc(var(--tc-cd, 0) * 100%) 100% no-repeat, rgba(207, 214, 230, 0.12);
+}
+.tc-spell.sel {
+  opacity: 1;
+  border-color: rgba(255, 138, 61, 0.92);
+  background: rgba(255, 138, 61, 0.17);
+  box-shadow: 0 0 10px rgba(255, 138, 61, 0.45), inset 0 0 8px rgba(255, 138, 61, 0.16);
+}
+.tc-spell.sel .m { color: #ffe2cc; text-shadow: 0 0 8px rgba(255, 138, 61, 0.95), 0 1px 2px #000; }
+.tc-spell.sel .n { color: #ffd2a4; }
+.tc-spell.cd { opacity: 0.5; }
+.tc-spell.cd .m { color: #7f8aa0; text-shadow: none; font-size: 13px; }
+.tc-spell.cd .cdbar { opacity: 1; }
+.tc-spell.active { border-color: rgba(216, 184, 106, 0.75); }
+.tc-spell.active .m { color: var(--tc-gold); text-shadow: 0 0 8px rgba(216, 184, 106, 0.8); }
+.tc-spell.casting { animation: tc-cast-glow 0.35s ease-in-out infinite alternate; }
+.tc-spell.casting .m { color: #fff3c9; }
+@keyframes tc-cast-glow {
+  from { box-shadow: 0 0 2px rgba(255, 138, 61, 0.25); }
+  to { box-shadow: 0 0 12px rgba(255, 138, 61, 0.9); }
+}
+/* the new right-thumb buttons */
+.tc-btn.hidden { display: none; }
+.tc-cast { border-color: rgba(255, 138, 61, 0.42); }
+.tc-cast .g { font-size: 22px; color: #ffd9b8; text-shadow: 0 0 6px rgba(255, 138, 61, 0.65), 0 1px 2px #000; }
+.tc-broom .g { font-size: 20px; }
+.tc-ascend .g, .tc-descend .g { font-size: 17px; }
+.tc-cast .t, .tc-broom .t { font-size: 7px; line-height: 9px; letter-spacing: 0.10em; padding-left: 0.10em; }
+.tc-ascend .t, .tc-descend .t { font-size: 7px; line-height: 9px; letter-spacing: 0.12em; padding-left: 0.12em; }
+.tc-cast .t { color: #ffd2a4; }
+.tc-root.fly .tc-broom { border-color: rgba(216, 184, 106, 0.75); }
+.tc-root.fly .tc-broom .g { color: var(--tc-gold); text-shadow: 0 0 8px rgba(216, 184, 106, 0.8); }
+.tc-root:not(.fly) .tc-flight { display: none; }
 `;
 
 export function injectTouchStyle() {
