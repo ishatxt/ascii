@@ -7,6 +7,7 @@ import { carve } from '../../world/forest.js';
 import { BLOW } from '../../world/breakTuning.js';
 import { ARTS, ART_SCHOOLS, SCHOOL_ORDER, artIn, fireArt, updateArts } from './bossArts.js';
 import { buildGrim, updateGrim, removeGrim, triggerVanishGrim } from './grim.js';
+import { wardCastSweepK } from './anim.js';
 
 // The wizard's spells (phase 1C). Five spells, one shared cast pipeline:
 //
@@ -90,6 +91,9 @@ const AVADA_TINT_IMPACT = 7803;
 
 const _v = new THREE.Vector3();
 const _q = new THREE.Quaternion();
+const _wardTip = new THREE.Vector3();
+/** Is ring azimuth `a` inside the arc the wand has already swept (null = the full circle)? */
+const inWardArc = (a, arc) => !arc || ((((a - arc.tip) % TAU) + TAU) % TAU) <= arc.cover * TAU;
 
 /** The temporary test targets: a wicker man on a post, drawn as prop art (FLAG.ART_PROP). Built once
  *  and cloned per dummy. */
@@ -1141,13 +1145,14 @@ export class Spellbook {
     }
   }
 
-  _ring(x, z, r, kind, heat, n) {
+  _ring(x, z, r, kind, heat, n, size = 0.26, arc = null) {
     for (let i = 0; i < n; i++) {
       const a = (i / n) * TAU;
+      if (arc && !inWardArc(a, arc)) continue;
       this.game.fx?.fire?.spawn?.({
         x: x + Math.cos(a) * r, y: 0.08, z: z + Math.sin(a) * r,
         vx: Math.cos(a) * 0.15, vy: rr(0.05, 0.3), vz: Math.sin(a) * 0.15,
-        life: rr(0.22, 0.4), size: 0.26, sizeEnd: 0.1, heat, heatEnd: 0.12, kind, drag: 2.2,
+        life: rr(0.22, 0.4), size, sizeEnd: size * 0.4, heat, heatEnd: 0.12, kind, drag: 2.2,
       });
     }
   }
@@ -1233,33 +1238,77 @@ Spellbook.prototype._ward = function () {
   this.game.shake?.(0.28);
 };
 
+// While the Protective Circle is being cast (the ward's own plant-and-turn animation, anim.js),
+// the ring only exists on the arc the wand has swept so far: { tip: the live wand-tip azimuth,
+// cover: the fraction of the turn done }. Outside that cast the ring is whole (null).
+Spellbook.prototype._wardArc = function () {
+  const pl = this.player, def = SPELLS.ward;
+  if (!pl || pl.state !== 'cast' || pl.castId !== 'ward') return null;
+  const cover = wardCastSweepK(pl.stateT, def.castTime);
+  if (!(cover < 0.999)) return null;
+  const t = this.tip(_wardTip), p = pl.position;
+  return { tip: Math.atan2(t.z - p.z, t.x - p.x), cover: clamp(cover, 0, 1) };
+};
+
 Spellbook.prototype._wardShell = function (x, z, burst = false) {
   const R = 3.2;
   const cx = Number.isFinite(this.ward.cx) ? this.ward.cx : x;
   const cz = Number.isFinite(this.ward.cz) ? this.ward.cz : z;
-  const heat = burst ? 2.4 : 1.85;
+  // Stay in the palette's vivid body-to-hot range so the blue reads deep and bright, not white.
+  const heat = burst ? 1.9 : 1.7;
+  // An irrational phase step, so no column is drawn twice in a row and no seam shows.
+  const spin = (this.ward.spin = ((this.ward.spin || 0) + 0.3819660113) % 1);
+  const fire = this.game.fx?.fire;
+  const arc = this._wardArc();
 
-  // 3 stacked real fireField rings = thick, continuous wall of blue-void fire
-  this._ring(cx, cz, R - 0.18, 'void', heat * 0.85, 96);
-  this._ring(cx, cz, R,        'void', heat,        112);
-  this._ring(cx, cz, R + 0.18, 'void', heat * 0.85, 96);
+  // Thick blue wall: a hot core ring between two cooler shoulders keeps the rim crisp.
+  this._ring(cx, cz, R - 0.22, 'blue', heat * 0.72, 72, 0.26, arc);
+  this._ring(cx, cz, R,        'blue', heat,        96, 0.26, arc);
+  this._ring(cx, cz, R + 0.22, 'blue', heat * 0.72, 72, 0.26, arc);
 
-  // Direct fireField heat stamps (if exposed) + tall roaring blue flame curtain
-  const ff = this.game.fireField;
-  const steps = burst ? 64 : 36;
-  const spin = (this.ward.spin || 0) * 1.6;
-  for (let i = 0; i < steps; i++) {
-    const a = spin + (i / steps) * TAU;
-    const fx = cx + Math.cos(a) * R;
-    const fz = cz + Math.sin(a) * R;
-    ff?.stamp?.(fx, fz, 0.55, heat, 'void');
-    // Multi-layered flame tongues rising from ground (0.2m) up to 2.4m
-    const h = 0.25 + ((i * 7 + Math.floor(this.time * 24)) % 10) * 0.23;
-    const col = i % 3 === 0 ? [0.1, 0.75, 3.2] : i % 3 === 1 ? [0.25, 1.35, 3.4] : [0.55, 1.85, 3.5];
-    this._spark(fx, h, fz, 2, col);
+  // Blue fire inside the circle: a filled ember bed and inner rings, so the floor reads as a
+  // solid rune circle instead of a thin outline.
+  this._ring(cx, cz, R * 0.84, 'blue', heat * 0.46, 40, 0.44, arc);
+  this._ring(cx, cz, R * 0.55, 'blue', heat * 0.38, 28, 0.48, arc);
+  this._ring(cx, cz, R * 0.24, 'blue', heat * 0.3, 16, 0.5, arc);
+  const inner = burst ? 44 : 22;
+  for (let i = 0; i < inner; i++) {
+    const a = rnd() * TAU, rad = Math.sqrt(rnd()) * R * 0.86;
+    if (arc && !inWardArc(a, arc)) continue;
+    fire?.spawn?.({
+      x: cx + Math.cos(a) * rad, y: rr(0.1, 0.45), z: cz + Math.sin(a) * rad,
+      vx: Math.cos(a) * rr(0.1, 0.5), vy: rr(0.5, 1.4), vz: Math.sin(a) * rr(0.1, 0.5),
+      life: rr(0.26, 0.5), size: rr(0.3, 0.52), sizeEnd: 0.12,
+      heat: rr(0.55, 1.0), heatEnd: 0.15, kind: 'blue', drag: 1.8,
+    });
   }
 
-  this._light(cx, 1.35, cz, [0.12, 0.65, 2.2], burst ? 4.8 : 3.8, 13, 0.3);
+  // Rising blue tongues round the rim, tall enough to read as a wall from the game camera.
+  const steps = burst ? 64 : 40;
+  for (let i = 0; i < steps; i++) {
+    const a = spin * TAU + (i / steps) * TAU;
+    if (arc && !inWardArc(a, arc)) continue;
+    const gx = cx + Math.cos(a) * R;
+    const gz = cz + Math.sin(a) * R;
+    const h = 0.25 + ((i * 7 + Math.floor(this.time * 24)) % 10) * 0.23;
+    const col = i % 3 === 0 ? [0.16, 0.62, 2.7] : i % 3 === 1 ? [0.3, 0.95, 3.0] : [0.55, 1.25, 3.2];
+    this._spark(gx, h, gz, 2, col);
+  }
+
+  // The leading edge of the ring: fire still erupting along the wand's path (closing the circle).
+  if (arc) {
+    for (let j = 0; j < 6; j++) {
+      const aa = arc.tip + rr(-0.09, 0.09), rad = R + rr(-0.28, 0.28);
+      fire?.spawn?.({
+        x: cx + Math.cos(aa) * rad, y: rr(0.15, 1.15), z: cz + Math.sin(aa) * rad,
+        vx: Math.cos(aa) * rr(0.2, 0.8), vy: rr(0.6, 1.8), vz: Math.sin(aa) * rr(0.2, 0.8),
+        life: rr(0.24, 0.42), size: rr(0.34, 0.56), sizeEnd: 0.1,
+        heat: rr(1.0, 1.5), heatEnd: 0.15, kind: 'blue', drag: 1.8,
+      });
+    }
+  }
+
+  this._light(cx, 1.35, cz, [0.14, 0.58, 2.4], burst ? 4.8 : 3.8, 13, 0.3);
 };
 
 const _origSpellUpdate = Spellbook.prototype.update;

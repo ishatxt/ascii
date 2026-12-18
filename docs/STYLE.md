@@ -533,7 +533,9 @@ grid. Now (`render/fireField.js`, `render/firePalettes.js`):
 - **Kinds:** `fire`; `void` (the Starless Lord: violet body, pale heart); `steel` (crisp, no
   turbulence: a thin line of it prints as the stroke that runs along it, so a bolt, a cut or a
   glint is drawn in `- / | \`; heat 1.15 or less prints strokes, above 1.2 a white digit: where two
-  lines cross there is a hot joint); `smoke` (dim grey letters, only where no fire prints).
+  lines cross there is a hot joint); `blue` (the wizard's Protective Circle: deep azure rim, vivid
+  blue body, icy-blue core, heavy dark backing; its own target, ADR-138); `smoke` (dim grey letters,
+  only where no fire prints).
 - **Rules of thumb:** a line of fire needs blobs about 0.3 x their size apart (a blob's heat halves
   0.2 x its size from its centre). Keep blobs at least 0.7 m up: lower, the soft depth test fades
   them into the ground. A soft line thinner than about 16 px vanishes when it falls between two

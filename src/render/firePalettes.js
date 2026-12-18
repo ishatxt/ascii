@@ -27,10 +27,17 @@ export const FIRE_PALETTES = {
     stops: [[0.5, 0.5, 0.6], [1.2, 1.2, 1.32], [1.9, 1.88, 1.85], [2.7, 2.65, 2.55], [3.5, 3.4, 3.2]],
     hdr: 0.6, fill: 0.06, back: [0.3, 0.55], lick: 0, erode: 0, boil: 12, warp: 0,
   },
+  // the wizard's Protective Circle (spell 1): deep azure rim, vivid blue body and an icy-blue
+  // core (never white), with a heavier dark backing and cell fill so the blue stays rich and the
+  // glyph edges read sharply over the night grass.
+  blue: {
+    stops: [[0.08, 0.3, 1.5], [0.14, 0.62, 2.4], [0.22, 1.05, 3.15], [0.4, 1.5, 3.5], [0.8, 1.95, 3.5]],
+    hdr: 0.72, fill: 0.16, back: [0.72, 0.94], lick: 0.85, erode: 0.9, boil: 9, warp: 0.9,
+  },
 };
 
 /** Smoke: dim grey letters where the fire has gone out. */
 export const FIRE_SMOKE = { color: [0.085, 0.078, 0.074], back: 0.42 };
 
 /** The kinds a blob can be (FireField.spawn's `kind`): each has its own channel of the heat buffer. */
-export const FIRE_KIND = { fire: 0, smoke: 1, void: 2, steel: 3 };
+export const FIRE_KIND = { fire: 0, smoke: 1, void: 2, steel: 3, blue: 4 };
