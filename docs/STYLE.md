@@ -956,6 +956,20 @@ each is drawn: *The look switches*, below.
   particles (`fx.alpha` / `fx.add`), about one letter cell; the surrounding rocks and bank pebbles
   use `createPropArtMaterial` with wet slate/moss vertex colouring.
 
+### The `i++` Long Pilgrimage living world (2026-12-18, ADR-140; `world/riverWorld/life.js`, `water.js`)
+- **God-rays and weather stay small glyphs:** golden `/ | \` shafts are clusters of small warm
+  additive glyph particles over the pond and amber woods, fading out with the morning. Butterflies,
+  fireflies, larvae-like koi glints and pollen are single-cell/one-letter-scale pooled glyphs; the
+  birds are small dark `^` `v` silhouette letters in `fx.alpha`. Screen frost is the one screen-space
+  exception and uses the same world atlas glyphs (`* ° · / \ | + ~`) over a faint icy tint.
+- **Water reflections are shader colour, not new fonts:** the Arcane Pool and Morning Pond add
+  wavering shader bands of standing-stone, streamed lantern, hero-glow and autumn-canopy colour
+  modulated by the existing glyph mask `m`, so reflections still read as the water's own letters.
+  Koi glints are soft elongated glows revealed mostly through the glyph mask.
+- **Trails stay in the house palette:** wet footprints are dim blue-grey `.,'` marks; the horse's
+  flattened trail is a data texture that only bends/shortens/warms existing grass blades; the ward's
+  blue-ash ring is blue `* · ° +` glow letters and dark ash marks on the ground (no new pass).
+
 ### The look switches (2026-11-16, ADR-122)
 Every new look and every redraw of this pass was shown to the owner as two or three options on one
 rendered sheet, behind a URL switch (`duelist/lookSwitch.js` `lookOf`; COMBAT.md / ARCHITECTURE.md

@@ -705,6 +705,12 @@ Spec: `docs/specs/ash-disciple.md`.
       trickles, rock cleft, wet/mossy stones, bank grass thinning, pooled mist/spray/leaves and a
       cool bounce light; river adds no colliders; existing maps unchanged; ADR-136)
 - [ ] Owner look check on the `i++` river and waterfall at the real game camera and on the low quality preset
+- [x] `i++` living atmosphere and water (2026-12-18: golden god-rays, butterflies/dawn fireflies and
+      pollen, lightning/heavy-spell silhouette bird bursts, mirrored water reflections and koi glints,
+      smooth rain → twilight mist → morning pollen blending, screen-edge frost glyphs; ADR-140)
+- [x] `i++` persistent trails (2026-12-18: wet footprints leaving water, flattened grass trail map
+      behind the ridden horse, glowing blue-ash ring under each Protective Circle; ADR-140)
+- [ ] Owner look check on the `i++` living atmosphere, reflections, trails and frost at game camera and low quality
 
 ## Tech debt / ideas
 - [ ] Front-on reach: at ×1.25 the wyrm's chest sits above sword height, so only the overhead
