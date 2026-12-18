@@ -19,6 +19,25 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-18',
+        title: 'Sweeping cast animation for the Protective Circle',
+        notes: [
+          'Casting the Protective Circle now has its own cinematic move: a planted wind-up, then a full-body sweeping turn that draws the blue ring with the wand.',
+          'The blue fire lights up along the path the wand has swept and closes the circle as the turn finishes.',
+          'The wizard ends in a commanding hold with the free hand raised, then eases back into his normal stance.',
+          'Cast time, release timing and every spell effect are unchanged, and other spells keep their own casts.',
+        ],
+      },
+      {
+        date: '2026-12-18',
+        title: 'Blue fire for the Protective Circle',
+        notes: [
+          'Spell 1, the Protective Circle, now burns in a deep, vivid blue instead of a thin pale glow.',
+          'The ring, the flame wall and the new blue fire inside the circle keep crisp glyph edges over a dark backing.',
+          'Spell timing, damage and the size of the circle are unchanged, and other spells keep their own colours.',
+        ],
+      },
+      {
+        date: '2026-12-18',
         title: 'Mobile spell casting and broom flight',
         notes: [
           'On phones and touch screens, a spell box now sits at the bottom of the screen with the wizard spells in a row: WARD, GRIM, BOLT, LUMOS and BROOM.',

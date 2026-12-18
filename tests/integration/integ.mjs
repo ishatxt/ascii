@@ -40,6 +40,7 @@ const { Teleport, TELEPORT } = await imp('src/entities/player/teleport.js');
 const { FLIGHT } = await imp('src/entities/player/flight.js');
 const { HORSE } = await imp('src/entities/horse/horse.js');
 const { DIM: HERO_DIM, setHeroGlyphScale } = await imp('src/entities/player/model.js');
+const { P: POSE, WARD_CAST } = await imp('src/entities/player/anim.js');
 const { Dragon } = await imp('src/entities/dragon/dragon.js');
 // AVADRA_WYRMFACE: every wyrm built in this run wears that head (?wyrmFace=, heads.js)
 if (process.env.AVADRA_WYRMFACE && !(await imp('src/entities/dragon/heads.js')).setWyrmFace(process.env.AVADRA_WYRMFACE)) { process.stdout.write(`AVADRA_WYRMFACE: unknown head '${process.env.AVADRA_WYRMFACE}'\n`); process.exit(2); }
@@ -10101,11 +10102,99 @@ async function scenarioSpells() {
   const n = sp.spawnTargets();
   assert(n === 3 && sp.targets.length === 3 && sp.targets.every((T) => T.group.visible && Number.isFinite(T.x + T.z)), `the field spawns ${n} test targets`);
 
-  // 1) Protective Circle: the cast, the timer, and the damage cut
+  // 1) Protective Circle: the cast, the timer, and the damage cut. The cast itself (anim.js
+  // castPose, ward branch only) is a planted wind-up, a 360° sweeping turn whose wand tip draws
+  // the circle, a poised hold and a clean return; the blue ring (spells.js _wardArc) ignites only
+  // along the arc the wand has swept and closes as the turn completes.
   p.hp = p.maxHp;
   p.state = 'idle';
+  sp.cd.ward = 0;
+  game.mouseGround.set(p.position.x + Math.sin(p.yaw) * 12, 0, p.position.z + Math.cos(p.yaw) * 12);
+  const defW = SPELLS.ward, w1 = defW.castTime * WARD_CAST.wind, w2 = defW.castTime * WARD_CAST.sweep;
+  const fR0 = new THREE.Vector3(), fL0 = new THREE.Vector3();
+  p.rig.legs.R.foot.getWorldPosition(fR0);
+  p.rig.legs.L.foot.getWorldPosition(fL0);
+  const ringEv = [];
+  const fireNow = game.fx?.fire;
+  const origRingSpawn = fireNow?.spawn;
+  if (fireNow) {
+    fireNow.spawn = (o) => {
+      if (p.state === 'cast' && p.castId === 'ward' && o?.kind === 'blue' && o.y < 0.2) {
+        const dx = o.x - p.position.x, dz = o.z - p.position.z;
+        if (Math.abs(Math.hypot(dx, dz) - 3.2) < 0.35) ringEv.push({ t: p.stateT, a: Math.atan2(dz, dx) });
+      }
+      return origRingSpawn.call(fireNow, o);
+    };
+  }
   assert(p._startCast('ward'), 'the ward cast starts');
-  run(G, SPELLS.ward.castTime + 0.2, { passive: true });
+  const fR = new THREE.Vector3(), fL = new THREE.Vector3(), sh = new THREE.Vector3(), el = new THREE.Vector3(), wr = new THREE.Vector3(), tipV = new THREE.Vector3();
+  const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+  let windFeet = 0, elbowMin = 9, elbowMax = 0, tipMin = 9, tipMax = 0, tipYMin = 9, sweepTurn = 0, maxYaw = 0, yawLast = 0, maxFootLift = 0, homeR = 0, homeL = 0, az0 = null, windOk = false, finite = true, castTicks = 0;
+  for (let i = 0; i < 90 && p.state === 'cast'; i++) {
+    run(G, 1 / 60, { passive: true });
+    castTicks++;
+    if (p.state !== 'cast') break;
+    const t = p.stateT, cur = p.anim.cur;
+    if (!Number.isFinite(cur[POSE.yaw] + cur[POSE.rH] + cur[POSE.lH] + cur[POSE.swD])) finite = false;
+    if (t >= w1 * 0.6 && t <= w1) {
+      p.rig.legs.R.foot.getWorldPosition(fR);
+      p.rig.legs.L.foot.getWorldPosition(fL);
+      windFeet = Math.max(windFeet, fR.distanceTo(fR0), fL.distanceTo(fL0));
+    }
+    if (t > 0.02 && t < w2) {
+      p.rig.arms.R.upper.getWorldPosition(sh);
+      p.rig.arms.R.fore.getWorldPosition(el);
+      wr.set(0, -HERO_DIM.foreArm, 0).applyMatrix4(p.rig.arms.R.fore.matrixWorld);
+      const bend = v1.subVectors(sh, el).angleTo(v2.subVectors(wr, el));
+      elbowMin = Math.min(elbowMin, bend);
+      elbowMax = Math.max(elbowMax, bend);
+      if (t >= w1 * 0.8 && t <= w1 && wr.y - sh.y > 0 && cur[POSE.rH + 2] < 0.1 && cur[POSE.swD + 1] > 0.4) windOk = true;
+    }
+    p.rig.gem.getWorldPosition(tipV);
+    maxYaw = Math.max(maxYaw, cur[POSE.yaw]);
+    yawLast = cur[POSE.yaw];
+    p.rig.legs.R.foot.getWorldPosition(fR);
+    p.rig.legs.L.foot.getWorldPosition(fL);
+    homeR = fR.distanceTo(fR0); homeL = fL.distanceTo(fL0);
+    maxFootLift = Math.max(maxFootLift, fR.y - fR0.y, fL.y - fL0.y);
+    const az = Math.atan2(tipV.z - p.position.z, tipV.x - p.position.x);
+    if (t > w1 + 0.03 && t < w2 - 0.01) {
+      const rad = Math.hypot(tipV.x - p.position.x, tipV.z - p.position.z);
+      tipMin = Math.min(tipMin, rad);
+      tipMax = Math.max(tipMax, rad);
+      tipYMin = Math.min(tipYMin, tipV.y);
+      if (az0 !== null) sweepTurn += Math.atan2(Math.sin(az - az0), Math.cos(az - az0));
+      az0 = az;
+    } else az0 = null;
+  }
+  if (fireNow && origRingSpawn) fireNow.spawn = origRingSpawn;
+  assert(finite, 'the ward cast pose stays finite every frame');
+  assert(p.state !== 'cast', 'the ward cast ends on its castTime');
+  assert(windOk, 'the wind-up lifts and draws back the wand with a bent arm and poised wrist');
+  assert(windFeet < 0.03, `the feet stay planted through the wind-up (${(windFeet * 100).toFixed(1)} cm ≤ 3)`);
+  assert(maxYaw > 6.0 && Math.abs(Math.atan2(Math.sin(yawLast), Math.cos(yawLast))) < 0.02, `the body turns a full 360° (${(maxYaw * 180 / Math.PI).toFixed(0)}°) and finishes facing forward`);
+  assert(Math.abs(sweepTurn) > 5.4 && Math.abs(sweepTurn) < 7.1, `the wand tip traces the full circle round him (${(sweepTurn * 180 / Math.PI).toFixed(0)}°)`);
+  assert(tipMin > 0.3 && tipMax < 2.0 && tipYMin > 0.08, `the wand tip stays at a clean arc height and radius (${tipMin.toFixed(2)}-${tipMax.toFixed(2)} m, above ${tipYMin.toFixed(2)} m)`);
+  assert(elbowMin > 45 * Math.PI / 180 && elbowMax < 165 * Math.PI / 180, `the wand arm keeps a natural elbow bend (${(elbowMin * 180 / Math.PI).toFixed(0)}-${(elbowMax * 180 / Math.PI).toFixed(0)}°) with no locking`);
+  assert(maxFootLift < 0.18, `the pivot feet stay near the grass (max lift ${(maxFootLift * 100).toFixed(1)} cm)`);
+  {
+    const bins = (t0, t1) => {
+      const S = new Set();
+      for (const e of ringEv) if (e.t >= t0 && e.t <= t1) S.add(Math.floor((((e.a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * 72) % 72);
+      return S.size;
+    };
+    const firstT = ringEv.length ? Math.min(...ringEv.map((e) => e.t)) : 0;
+    const early = bins(firstT, firstT + 0.002), late = bins(w2 + 0.035, defW.castTime + 0.15);
+    out(`   ward cast: feet drift ${(windFeet * 100).toFixed(1)} cm in the wind-up, elbow ${(elbowMin * 180 / Math.PI).toFixed(0)}-${(elbowMax * 180 / Math.PI).toFixed(0)}°, tip radius ${tipMin.toFixed(2)}-${tipMax.toFixed(2)} m, sweep ${(sweepTurn * 180 / Math.PI).toFixed(0)}°; ring bins ${early}/72 → ${late}/72`);
+    assert(ringEv.length > 0 && ringEv.every((e) => e.t >= defW.castAt - 1e-6), 'the blue ring does not ignite before the ward fires at castAt');
+    assert(early > 40 && early < 71, `the ring ignites only along the swept arc at the release (${early}/72 bins)`);
+    assert(late === 72, `the ring closes to the full circle as the 360° turn completes (${late}/72 bins)`);
+  }
+  assert(homeR < 0.06 && homeL < 0.06, `the feet come home to their planted stance after the turn (${(Math.max(homeR, homeL) * 100).toFixed(1)} cm)`);
+  // (advance the same total time the old single run(castTime + 0.2) did: the world's fires and
+  // timers stay on their original schedule)
+  const restTicks = Math.max(0, Math.round((defW.castTime + 0.2) / DT) - castTicks);
+  if (restTicks > 0) run(G, restTicks * DT, { passive: true });
   assert(sp.ward.t > 0 && sp.ward.reduce === SPELLS.ward.reduce && sp.cd.ward > 0, `the ward is up (${sp.ward.t.toFixed(1)} s, ${(sp.ward.reduce * 100).toFixed(0)} % cut) and cooling (${sp.cd.ward.toFixed(1)} s)`);
   const hp0 = p.hp;
   p.state = 'idle';
@@ -10115,9 +10204,9 @@ async function scenarioSpells() {
   assert(sp.ready('ward') === false, 'the ward is not ready while cooling');
   sp.cd.ward = 0;
 
-  // the circle is DRAWN: a thick ring of heat (kind 'void') round his feet at R = 3.2 m, centred on
-  // him, and a wall of blue flame letters standing up to ~2.4 m; both follow him when he moves
-  // (spells.js _wardShell, called every 0.08 s while ward.t > 0)
+  // the circle is DRAWN: a thick ring of blue heat (kind 'blue') round his feet at R = 3.2 m,
+  // centred on him, blue fire inside it, and a wall of blue flame letters standing up to ~2.4 m;
+  // both follow him when he moves (spells.js _wardShell, called every 0.08 s while ward.t > 0)
   const fire = game.fx?.fire;
   const ringAround = (x, z, sec = 0.25) => {
     const seen = [], glyphs = [];
@@ -10130,13 +10219,14 @@ async function scenarioSpells() {
     fire.spawn = orig;
     if (add) add.spawn = origAdd;
     const R = 3.2;
-    const ring = seen.filter((o) => o?.kind === 'void' && o.y < 0.2 && Math.abs(Math.hypot(o.x - x, o.z - z) - R) < 0.35);
+    const ring = seen.filter((o) => o?.kind === 'blue' && o.y < 0.2 && Math.abs(Math.hypot(o.x - x, o.z - z) - R) < 0.35);
+    const inner = seen.filter((o) => o?.kind === 'blue' && Math.hypot(o.x - x, o.z - z) < R - 0.5);
     const sides = new Set(ring.map((o) => Math.round(((Math.atan2(o.z - z, o.x - x) + Math.PI) / (Math.PI * 2)) * 8) % 8));
     // the flame curtain: glyph sparks standing up round the rim (the ward is a shell, not a floor line)
     const near = (o) => Math.abs(Math.hypot(o.x - x, o.z - z) - R) < 0.5;
     const shell = glyphs.filter((o) => near(o) && o.y > 1.2);
     const top = shell.reduce((m, o) => Math.max(m, o.y), 0);
-    return { ring, sides: sides.size, all: seen.length, shell, top };
+    return { ring, sides: sides.size, inner, all: seen.length, shell, top };
   };
   p.position.set(0, 0, 3);
   sp.ward.t = 5;
@@ -10144,7 +10234,8 @@ async function scenarioSpells() {
   sp.ringT = 0;
   sp.ward.fireT = 0;
   const r0 = ringAround(0, 3);
-  assert(r0.ring.length >= 40 && r0.sides >= 7, `the circle is drawn round him (${r0.ring.length} heat letters on a 3.2 m ring, ${r0.sides}/8 sides)`);
+  assert(r0.ring.length >= 40 && r0.sides >= 7, `the circle is drawn round him (${r0.ring.length} blue heat letters on a 3.2 m ring, ${r0.sides}/8 sides)`);
+  assert(r0.inner.length >= 20, `blue fire fills the inside of the circle (${r0.inner.length} blue blobs inside the rim)`);
   assert(r0.shell.length >= 10 && r0.top > 2.1, `the circle stands up round him (${r0.shell.length} flame letters above 1.2 m, up to ${r0.top.toFixed(2)} m)`);
   p.position.set(7, 0, 3); // he walks out of it: the ring is at his new spot, not the old one
   const r1 = ringAround(7, 3);

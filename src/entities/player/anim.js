@@ -1802,6 +1802,18 @@ function healPose(p, A) {
   p[P.flask] = smoothstep(0.0, 0.1, t) * (1 - smoothstep(0.74, 0.85, t));
 }
 
+/** Protective Circle (spell 1) cast timeline, shared with spells.js so the blue-fire ring ignites
+ *  along the arc the wand has swept: wind-up 0..20 %, the 360° ring draw 20..75 %, commanding
+ *  hold and recovery 75..100 %. `wardCastSweepK(t, castTime)` returns how far round the turn is
+ *  (0..1, quintic ease-in-out) for the body yaw and the ring's leading edge. */
+export const WARD_CAST = Object.freeze({ wind: 0.2, sweep: 0.75, hold: 0.86 });
+export function wardCastSweepK(t, castTime) {
+  const dur = fin(castTime, 0.85);
+  const a = WARD_CAST.wind * dur, b = WARD_CAST.sweep * dur;
+  const u = clamp((fin(t) - a) / Math.max(1e-4, b - a), 0, 1);
+  return u * u * u * (u * (u * 6 - 15) + 10); // quintic ease-in-out (smootherstep)
+}
+
 /** Cast (spells.js): the caster steps back, plants his feet shoulder-width apart, raises the
  *  wand arm, pulls the wand back near shoulder level, then thrusts it sharply forward toward the
  *  target. The release beat is the spell's own `castAt`, so the wand's thrust and the effect start
@@ -1811,6 +1823,131 @@ function castPose(p, A) {
   const pl = A.player;
   const def = pl?.game?.spells?.def?.(pl.castId);
   const t = A.t, at = fin(def?.castAt, 0.5), dur = fin(def?.castTime, 0.9);
+  if (pl?.castId === 'ward') {
+    // Protective Circle (spell 1 only): a planted wind-up coiling the torso away from the ring,
+    // then a full-body 360° turn that draws the circle with the wand, a commanding hold as the
+    // ring locks in, and a smooth return to the standing stance. The feet pivot on their balls
+    // round the root while the turn is latched for this cast; if he was walking when it began,
+    // the normal foot planner and gait keep working and the arms still conduct the spell.
+    const w1 = dur * WARD_CAST.wind, w2 = dur * WARD_CAST.sweep, h1 = dur * WARD_CAST.hold;
+    if (A.wardSpinFor !== pl.enterN) {
+      A.wardSpinFor = pl.enterN;
+      A.wardSpin = !(fin(A.speed) > 0.45) && !(fin(A.moveW) > 0.35);
+    }
+    const spin = !!A.wardSpin;
+    A.wardOwnFeet = spin;
+    // the planted spots he stood on as the cast began (model space): the 360° turn pivots round
+    // them, so the feet never jump to the clip's stance and back
+    if (spin && A.wardFeetFor !== pl.enterN) {
+      A.wardFeetFor = pl.enterN;
+      const c0 = A.cur ?? p, F = A.wardFeet;
+      F[0] = c0[P.rF]; F[1] = c0[P.rF + 1]; F[2] = c0[P.rF + 2];
+      F[3] = c0[P.lF]; F[4] = c0[P.lF + 1]; F[5] = c0[P.lF + 2];
+      F[6] = c0[P.rFy]; F[7] = c0[P.lFy];
+    }
+    const wind = smoothstep(0, w1, t) * (1 - smoothstep(w1, w1 + 0.085, t));
+    const swK = smoothstep(w1, w1 + 0.06, t) * (1 - smoothstep(h1 - 0.03, dur - 0.01, t));
+    const holdK = smoothstep(w2 - 0.03, w2 + 0.045, t) * (1 - smoothstep(h1, dur, t));
+    const crouch = smoothstep(0, w1, t) * (1 - smoothstep(w2, w2 + 0.09, t));
+    const u = clamp((t - w1) / Math.max(1e-4, w2 - w1), 0, 1);
+    const e = u * u * u * (u * (u * 6 - 15) + 10); // quintic ease-in-out
+    const w = Math.sin(Math.PI * u);
+    const yaw = spin && t > w1 && t < w2 ? TAU * e : 0;
+    p[P.bodyY] -= 0.05 * crouch;
+
+    // 1) 0-20 %: plant, coil the torso toward the wand side, draw the wand back and up, free hand
+    // balancing before the chest, eyes on the target
+    if (wind > 0) {
+      p[P.pelvY] += -0.34 * wind;
+      p[P.spY] += -0.36 * wind;
+      p[P.spX] += 0.05 * wind;
+      p[P.hdY] = clamp(p[P.hdY] + 0.62 * wind, -NECK_TURN, NECK_TURN);
+      p[P.hdX] += 0.03 * wind;
+      to3(p, P.rH, -0.30, 0.06, -0.26, wind);
+      to3(p, P.rP, -0.85, 0.10, -0.40, wind);
+      dirTo(p, P.swD, -0.42, 0.78, -0.46, wind);
+      dirTo(p, P.swF, 0.18, 0.22, 0.95, wind);
+      to3(p, P.lH, 0.15, -0.14, 0.24, wind);
+      to3(p, P.lP, 0.82, -0.42, -0.28, wind);
+      freeLimp(p, wind * 0.3);
+      to3(p, P.lD, 0.42, 0.30, 0.86, wind);
+      to3(p, P.lN, 0.5, 0.26, 0.82, wind);
+    }
+    // 2) 20-75 %: the hips lead the turn and the chest trails; the wand arm sweeps a low, wide
+    // arc around the body (elbow soft, wrist flicking with the arc), the free arm opens to balance;
+    // the head spots the target and comes round before the shoulders
+    if (swK > 0) {
+      if (spin) {
+        p[P.pelvY] += 0.30 * w;
+        p[P.spY] -= 0.22 * w;
+        p[P.hdY] = clamp(p[P.hdY] - 0.55 * Math.sin(TAU * e) - 0.12 * w, -NECK_TURN, NECK_TURN);
+      }
+      p[P.spZ] -= (spin ? 0.11 : 0.04) * w;
+      p[P.spX] += 0.05 * w;
+      to3(p, P.rH, -0.30, -0.25 + 0.02 * Math.sin(TAU * u), 0.25 + 0.025 * Math.sin(2 * TAU * u), swK);
+      to3(p, P.rP, -0.45, -0.80, -0.40, swK);
+      dirTo(p, P.swD, -0.40, -0.55 + 0.10 * Math.sin(2 * TAU * u), 0.73, swK);
+      dirTo(p, P.swF, 0.15, 0.15, 0.97, swK);
+      to3(p, P.lH, 0.29, -0.20, 0.02, swK);
+      to3(p, P.lP, 0.65, -0.62, -0.42, swK);
+      freeLimp(p, swK * 0.2);
+      to3(p, P.lD, 0.66, -0.18, 0.73, swK);
+      to3(p, P.lN, 0.18, -0.72, 0.67, swK);
+    }
+    // the release beat: a controlled wrist snap as the blue fire erupts from the swept arc
+    const relP = smoothstep(at - 0.07, at, t) * (1 - smoothstep(at + 0.015, at + 0.10, t));
+    if (relP > 0) {
+      to3(p, P.rH, -0.28, -0.29, 0.29, relP * 0.7);
+      dirTo(p, P.swD, -0.32, -0.38, 0.87, relP * 0.8);
+    }
+    // 360° turn: whole body yaw, feet carried round the root on their balls in two pivot steps
+    if (yaw !== 0) p[P.yaw] += yaw;
+    if (spin) {
+      const F = A.wardFeet;
+      for (let k = 0; k < 2; k++) {
+        const i = k ? P.lF : P.rF, iy = k ? P.lFy : P.rFy, o = k * 3;
+        p[i] = F[o]; p[i + 1] = F[o + 1]; p[i + 2] = F[o + 2];
+        p[iy] = F[6 + k];
+      }
+      if (t > w1 && t < w2) {
+        const c = Math.cos(yaw), s = Math.sin(yaw), tuck = 1 - 0.22 * w;
+        for (let k = 0; k < 2; k++) {
+          const i = k ? P.lF : P.rF, iy = k ? P.lFy : P.rFy;
+          const x = F[k * 3] * tuck, z = F[k * 3 + 2] * tuck;
+          p[i] = x * c + z * s;
+          p[i + 2] = z * c - x * s;
+          p[iy] += yaw;
+          p[i + 1] += 0.075 * Math.max(0, Math.sin(Math.PI * clamp(k ? u * 2 - 1 : u * 2, 0, 1)));
+        }
+        p[P.rFf] = lerp(1, 0.55, w);
+        p[P.lFf] = lerp(1, 0.55, w);
+      }
+    }
+    // 3) 75-100 %: the circle locks in — wand poised forward, free hand raised in a warding sigil,
+    // a subtle breath and decaying recoil — then everything eases back to the standing stance
+    if (holdK > 0) {
+      p[P.spX] -= 0.03 * holdK;
+      p[P.hdX] = lerp(p[P.hdX], 0.02, holdK);
+      p[P.hdY] = lerp(p[P.hdY], 0, holdK * 0.7);
+      to3(p, P.rH, -0.17, -0.12, 0.40, holdK);
+      to3(p, P.rP, -0.52, -0.62, -0.45, holdK);
+      dirTo(p, P.swD, -0.22, 0.12, 0.97, holdK);
+      dirTo(p, P.swF, 0.15, 0.90, 0.30, holdK);
+      to3(p, P.lH, 0.20, -0.10, 0.30, holdK);
+      to3(p, P.lP, 0.78, -0.40, -0.34, holdK);
+      freeLimp(p, holdK * 0.22);
+      to3(p, P.lD, 0.40, 0.32, 0.86, holdK);
+      to3(p, P.lN, 0.50, 0.30, 0.81, holdK);
+      const s = t - w2;
+      const rec = s > 0 ? Math.exp(-s / 0.05) * Math.sin(s * 44) : 0;
+      const br = s > 0 ? Math.sin(s * 26) : 0;
+      p[P.bodyY] += (0.006 * br + 0.006 * rec) * holdK;
+      p[P.rH + 1] += (0.008 * br + 0.012 * rec) * holdK;
+      p[P.swD + 1] += 0.05 * rec * holdK;
+      p[P.hdX] += 0.02 * rec * holdK;
+    }
+    return;
+  }
   if (pl?.castId === 'avada') {
     // Avada Kedavra: gather the storm overhead, then snap the wand straight forward at the
     // release. The charge rises high and arched back; the thrust is sharp and low.
@@ -3063,6 +3200,11 @@ export class HeroAnimator {
     this.releaseK = 0;
     this.recoil = 0;
     this.pathCh = null; // channels this frame's target drives itself, past the cross-fade (windup paths)
+    this.wardOwnFeet = false; // the ward cast's planted pivot turn skips the walking foot planner
+    this.wardSpin = false;
+    this.wardSpinFor = -1; // player.enterN of the cast the spin decision was latched for
+    this.wardFeetFor = -1; // player.enterN of the cast whose planted foot spots were latched
+    this.wardFeet = new Float32Array(8); // rF xyz, lF xyz, rFy, lFy as the cast began
     // the elbows' last directions off their shoulder → hand lines (chest space; _elbow), this frame's dt
     this.elbowR = { v: new THREE.Vector3(), ok: false };
     this.elbowL = { v: new THREE.Vector3(), ok: false };
@@ -3455,6 +3597,7 @@ export class HeroAnimator {
       this.trav.z = tx * s + tz * c;
     }
     this.pathCh = null;
+    this.wardOwnFeet = false;
     {
       // which stance he stands in (stances.js): the fencer's guard while locked on or while a boss
       // fight is on (also without a lock: aiming with the mouse he never stands at ease beside a
@@ -3598,7 +3741,8 @@ export class HeroAnimator {
   _feet(dt) {
     const pl = this.player, cur = this.cur;
     this.wantOK = false;
-    if (!WALK_KEYS.has(this.key) || !pl.position) {
+    if (!WALK_KEYS.has(this.key) || !pl.position || (this.key === 'cast' && this.wardOwnFeet)) {
+      // (the Protective Circle's planted 360° turn poses its own feet: castPose, anim.js)
       for (const F of this.feet) F.init = false;
       return;
     }

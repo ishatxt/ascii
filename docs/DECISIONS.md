@@ -4098,3 +4098,42 @@ there, not in `anim.js`.
 - **Consequences.** Any future change to PC spell or flight handling automatically applies to mobile.
   New mobile buttons only need mapping to existing virtual codes; no parallel cooldown, targeting or
   flight timers exist in the touch layer.
+
+## ADR-138 — A dedicated blue fire kind for the Protective Circle (2026-12-18)
+
+- **Context.** Spell 1 (Protective Circle) was drawn with the `void` palette and blue glyph sparks.
+  `void` is the Starless Lord's violet palette and its high-heat stops go pale, so the ward read as
+  a thin, washed-out lavender rather than rich blue. Changing `void` would recolour the Lord's
+  spells and other player spells (grim, bolt). The fire field's heat target has four channels
+  (fire, smoke, void, steel), so a fifth kind cannot share it.
+- **Decision.** Add `FIRE_KIND.blue = 4` with its own `blue` palette in `firePalettes.js`. Blue heat
+  has a small second target (`blueRT`) and blob material, drawn only while blue blobs are alive and
+  sampled by the flame pass; it takes print kind 3 (`uStops[20]`, `uPal[4]`). The ward spawns blue
+  blobs: three stacked rim rings, inner rings and an ember bed inside the circle, rising inner
+  blobs, and blue rim tongues. Timing, radius, contact burn and damage stay in the existing ward
+  code paths, untouched.
+- **Consequences.** Existing fire, void, steel and smoke looks and budgets are unchanged; the
+  extra target and blob pass cost only while blue heat exists. New looks can add a kind the same
+  way, or are better served by the existing four-channel kinds when possible.
+
+## ADR-139 — A dedicated sweeping cast for the Protective Circle (2026-12-18)
+
+- **Context.** Every spell shared one generic cast pose (a step back, a wand raise, a forward
+  thrust). Spell 1 is a protective circle drawn round the caster; a flat forward point did not read
+  as commanding the ring into existence, and the blue fire appeared all at once. The owner asked
+  for a cinematic 360° sweeping wand-conjuration for spell 1 only, with clean joints and no snap.
+- **Decision.** `castPose` in `anim.js` gets a dedicated `ward` branch before the other spell
+  branches. Over the unchanged 0.85 s cast: wind-up 0–20 % (torso coil, wand hand drawn back and
+  lifted with a bent elbow, free hand balancing); 360° turn 20–75 % (quintic ease, hips lead and
+  chest trails, head spots, wand arm sweeps a low arc with wrist/elbow modulation and a release snap
+  at castAt, free arm opens, feet pivot on their balls round latched planted spots); hold and
+  recovery 75–100 % (poised wand, raised warding hand, subtle breath/recoil, eased return to the
+  stance). The turn is latched for the cast only when he is standing at its start; a walking cast
+  keeps the normal foot planner and the arm choreography. `spells.js` reads the shared
+  `WARD_CAST` / `wardCastSweepK` timeline and the live wand-tip azimuth (`_wardArc`): ring blobs
+  spawn only on the swept arc and close as the turn completes. Timings, radius, cooldown, burn and
+  damage are untouched; other spells and broom casts keep the full ring.
+- **Consequences.** Spell 1's cast is its own clip branch, so future tuning of its timing or poses
+  stays scoped to `WARD_CAST` and the ward branch. The ring's existing gameplay timer starts at
+  `castAt` exactly as before; only the visual shell follows the sweep. The animator holds a small
+  latched cast state (spin decision, planted foot spots) for that cast.
