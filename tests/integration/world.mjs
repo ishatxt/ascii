@@ -1278,9 +1278,6 @@ const S = {
       for (let i = 0; i < p.array.length; i += 13) if (!Number.isFinite(p.array[i])) geoBad++;
     }
     assert(geoBad === 0 && pond && pond.mesh.geometry.attributes.position.count > 60, 'water geometry is finite and smooth (high-segment discs)');
-    const stones = byName.cursedArcanePool.material.uniforms.uStones.value.filter((s) => s.w > 0.5).length;
-    assert(bodies.every((b) => Array.isArray(b.material.uniforms.uStones.value) && b.material.uniforms.uStones.value.length === 10) && stones >= 4, `water carries the standing-stone reflection slots (${stones} stones round the Arcane Pool)`);
-    assert(byName.greatMorningPond.material.fragmentShader.includes('koi') && byName.greatMorningPond.material.fragmentShader.includes('canopy') && byName.cursedArcanePool.material.fragmentShader.includes('stoneRefl') && bodies.every((b) => b.material.fragmentShader.includes('shimmer')), 'pond and Arcane Pool mirror the hero glow, lanterns, stones and autumn canopy, plus koi glints in the pond');
     assert(typeof w.grassFactor === 'function' && w.grassFactor(0, 0) === 1 && w.grassHeight(0, 0) === 1, 'water keeps 1:1 grass factors so world.js grass wrapping is a no-op (the set owns its density)');
     assert(F.set.grass.replace === true && F.set.grass.density(pond.x + 1, pond.z) === 0, 'grass is bare in the Morning Pond');
     assert(F.set.grass.density(pond.x, pond.z + pond.r + 9) > 0.5, 'the Morning Sanctuary meadow around the pond is lush');
@@ -1291,12 +1288,7 @@ const S = {
     // ambience: storm at the bonfire -> warm morning at the pond
     const a = F.set.ambience;
     assert(!!a && typeof a.setup === 'function' && typeof a.update === 'function', 'i++ has its own multi-stage ambience controller');
-    const life = a.life;
-    assert(!!life && typeof life.stats === 'function', 'i++ has its living-world layer (god-rays, butterflies, birds, trails, ward ash)');
-    const frostU = { value: 0 };
-    game.pipeline = { finalMat: { uniforms: { uFrost: frostU } } };
     a.setup(game);
-    assert(F.U.uTrailTex.value?.image?.width === 96 && F.U.uTrailBounds.value.z === 0, 'the horse-trail map replaces the zero 1x1 fallback only on i++');
     const focus = F.U.uFocus.value;
     const DT = 1 / 60;
     let bad = 0;
@@ -1317,10 +1309,8 @@ const S = {
     focus.set(bf.x + 2, 0, bf.z + 2);
     const g0 = F.world.gusts ?? 0;
     step(18 * 60);
-    const storm = { amb: F.U.uAmbient.value.r, fogFar: F.U.uFogFar.value, tint: F.U.uBiomeTint.value, add: game.fx.add.count, alpha: game.fx.alpha.count, lights: game.lights.lights.length, frost: frostU.value };
+    const storm = { amb: F.U.uAmbient.value.r, fogFar: F.U.uFogFar.value, tint: F.U.uBiomeTint.value, add: game.fx.add.count, alpha: game.fx.alpha.count, lights: game.lights.lights.length };
     assert(bad === 0, 'ambience simulation: every sky uniform is finite, scene.background tracks U.uFogColor, lights never exceed MAX_PL');
-    assert(storm.frost > 0.5 && life.stats().frost > 0.5, `deep storm sets the screen-edge frost mask (${storm.frost.toFixed(2)})`);
-    assert(life.stats().birdBursts > 0 && life.stats().birdsSpawned > 0, `lightning startles a flock of silhouette birds from the trees (${life.stats().birdBursts} bursts, ${life.stats().birdsSpawned} birds)`);
     assert(F.U.uBiomeTint.value === 0 && F.U.uFogFar.value < 55 && F.U.uAmbient.value.r < 0.03, `Act I is the dark midnight storm: biome tint 0, fog far ${F.U.uFogFar.value.toFixed(0)} m, cold ambient`);
     assert((F.world.gusts ?? 0) > g0, 'double-flash lightning fires grass gusts in the storm');
     assert(storm.add > 15 && storm.alpha > 10 && storm.add < 1200 && storm.alpha < 1200, `storm weather is pooled and bounded (${storm.add} additive, ${storm.alpha} alpha alive)`);
@@ -1334,53 +1324,11 @@ const S = {
     assert(F.U.uBiomeTint.value > 0.9 && F.U.uFogFar.value > 100 && F.U.uFogNear.value > 30, `Act IV is the sunlit autumn morning: biome tint ${F.U.uBiomeTint.value.toFixed(2)}, fog ${F.U.uFogNear.value.toFixed(0)}-${F.U.uFogFar.value.toFixed(0)} m`);
     assert(F.U.uAmbient.value.r > storm.amb * 5 && F.U.uMoonColor.value.r > 0.9, 'ambient and sunlight warm up from storm indigo to golden morning');
     assert(game.fx.alpha.count > 0 && game.fx.add.count > 0 && bad === 0, 'morning leaves, sun-motes and pond mist are emitted');
-    assert(life.stats().frost < 0.02 && frostU.value < 0.02, `the storm-edge frost melts away in the morning sanctuary (${life.stats().frost.toFixed(3)})`);
-    assert(life.stats().godRays > 0 && life.stats().shaftGlyphs > 0 && life.stats().butterflies > 0 && life.stats().pollen > 0, 'morning god-rays, butterflies/fireflies and golden pollen are alive around the pond');
-
-    // living triggers: heavy spell bursts birds, ward leaves a blue-ash ring, light spells stay quiet
-    const b0 = life.stats().birdBursts;
-    game.events.emit('player:cast', { spell: 'lumos', name: 'Lumos' });
-    assert(life.stats().birdBursts === b0, 'a light spell (Lumos) does not startle the birds');
-    game.events.emit('player:cast', { spell: 'ward', name: 'Protective Circle' });
-    assert(life.stats().birdBursts === b0 + 1 && life.stats().activeBirds > 0, 'a heavy spell bursts a flock of silhouette birds from the nearby trees');
-    const w0 = life.stats().wardRings, a0 = game.fx.alpha.count;
-    game.events.emit('player:ward', { on: true, duration: 8 });
-    assert(life.stats().wardRings === w0 + 1 && life.stats().wardMarks >= 40 && game.fx.alpha.count > a0, 'the Protective Circle leaves a glowing blue-ash ring where it erupts');
-    game.events.emit('player:ward', { on: false, duration: 0 });
-    assert(life.stats().wardRings === w0 + 1, 'the ward ending does not add another ring');
-
-    // wet footprints leaving the pond
-    const f0 = life.stats().footprints;
-    game.player.position.set(pond.x + pond.r - 0.8, 0, pond.z);
-    a.update(DT, game);
-    for (let i = 0; i < 10; i++) {
-      game.player.position.x += 0.25;
-      a.update(DT, game);
-    }
-    assert(life.stats().footprints > f0, `wet footprints follow the hero out of the pond (${life.stats().footprints - f0} prints)`);
-
-    // flattened grass trail behind the ridden horse
-    const h0 = life.stats().trailStamps;
-    const hpos = new THREE.Vector3(pond.x - 4, 0, pond.z + pond.r + 4);
-    game.player.horse = { position: hpos, speed: 5.5, mode: 'ridden' };
-    game.player.state = 'ride';
-    for (let i = 0; i < 12; i++) {
-      hpos.x += 0.55;
-      a.update(DT, game);
-    }
-    assert(life.stats().trailStamps > h0 && life.stats().trailStrength > 0.5 && F.U.uTrailBounds.value.z === 64 && F.U.uTrailBounds.value.w === 1, 'the ridden horse stamps a flattened grass trail for the grass shader');
-    game.player.horse = null;
-    game.player.state = 'idle';
-
-    a.setVisible(false);
-    assert(frostU.value === 0 && F.U.uTrailBounds.value.w === 0, 'hiding the world clears the frost overlay and pauses the trail map');
-    a.setVisible(true);
-    assert(F.U.uTrailBounds.value.w === 1, 'showing the world restores the trail map');
     a.update(NaN, game); a.update(0, game);
 
-    // emission stops -> every particle expires back to its pool (long blue-ash ring marks last ~24 s)
+    // emission stops -> every particle expires back to its pool
     let t = game.time;
-    for (let i = 0; i < 1900; i++) {
+    for (let i = 0; i < 900; i++) {
       t += DT;
       game.fx.alpha.update(DT, t);
       game.fx.add.update(DT, t);

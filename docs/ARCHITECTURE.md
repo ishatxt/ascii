@@ -546,8 +546,7 @@ Render helpers for creature modules:
   - `CONFIG.render.seenThrough.on` (`false` with `?noseen`): the same kind of switch for the hero
     printed through his cover (see "The hero seen through what covers him" above).
 - `gi(ch)`, `gis(str)` (`render/glyphs.js`).
-- `game.pipeline.finalMat.uniforms` — `uHurt` (red edge 0..1), `uFade` (black 0..1), `uDesat` (0..1), `uWarm` (boss grade 0..1), `uExposure`, `uBloom`, `uFrost` (i++ storm-edge frost / rain-mist 0..1, written only by the i++ ambience/life; 0 on every other map). **Owned by the HUD/flow module** except `uFrost` (game/grade.js `ScreenGrade`: `hurtPulse`, `ghostPulse`, `dip`, `fadeTo`, `desatTo`, and `flashPulse(k)`: a white flash, `uExposure` × (1 + 0.9 k) over its base, gone in ~0.2 s; flow fires it on every `player:parry` of a blade).
-- Opt-in world uniforms in `createSharedUniforms()`: `uBiomeTint` (warm morning grass/soil, 0 elsewhere; `i++`), `uTrailTex` / `uTrailBounds` (the `i++` horse-trail map: default zero 1x1 texture and disabled bounds `x0, z0, size, enabled`; sampled by the grass vertex shader only when enabled).
+- `game.pipeline.finalMat.uniforms` — `uHurt` (red edge 0..1), `uFade` (black 0..1), `uDesat` (0..1), `uWarm` (boss grade 0..1), `uExposure`, `uBloom`. **Owned by the HUD/flow module** (game/grade.js `ScreenGrade`: `hurtPulse`, `ghostPulse`, `dip`, `fadeTo`, `desatTo`, and `flashPulse(k)`: a white flash, `uExposure` × (1 + 0.9 k) over its base, gone in ~0.2 s; flow fires it on every `player:parry` of a blade).
 
 ## Module contracts
 
@@ -2773,13 +2772,6 @@ A level: `{ id, aliases, name, sub, world, buildSet(U, colliders), createBoss(ga
   Water prints through the untagged alpha-0 pass-through (NO blending) using world-atlas glyphs
   only; animation is `uTime` + pooled glyph particles. The existing maps (`forest.js` without
   `opts.water`, `field.js`, `courtyard.js`, `throneHall.js`) build no water.
-  The Long Pilgrimage's actual four-body water is `src/world/riverWorld/water.js` (Arcane Pool,
-  Graveyard Bog, Dawn Brook, Great Morning Pond; `uStones` carries the standing-stone reflections);
-  its livingscape is `src/world/riverWorld/life.js`, created by `createPilgrimageAmbience({
-  treeSpots, poolStones })` and never built by another map: god-rays, butterflies/fireflies, the
-  capped bird flock (`player:cast` heavy spells and lightning bursts), wet footprints, the horse
-  grass-trail map (`uTrailTex`/`uTrailBounds`), the blue-ash ward ring (`player:ward {on:true}`) and
-  the `uFrost` screen mask. `ambience.life` and `ambience.last` are exposed for tests.
   A set may also bring its own night and weather (ADR-070; the Obsidian Throne's set does):
   - `sky: { moonColor, moonDir, ambient, fogColor, fogNear, fogFar }` (all optional): world.js writes
     it into the shared uniforms once, right after the set is built.

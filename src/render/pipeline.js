@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../core/config.js';
 import { FS_VERT, HERO_PARTS, LAYER_CASTER, LAYER_CASTER_RIGID, RIGID_VERT_GLSL } from './shaderLib.js';
 import { rigidBones } from './rigidBatch.js';
-import { createGridAtlas, createPixelArtAtlas, pixelArtCell, GRID_COLS, GRID_ROW, gis } from './glyphs.js';
+import { createGridAtlas, createPixelArtAtlas, pixelArtCell, GRID_COLS, GRID_ROW } from './glyphs.js';
 import { createWyrmArtAtlas, wyrmArtLadder, zoomArtStep } from './wyrmGlyphs.js';
 import { HERO_ART } from './materials.js';
 import { LET_GO_GLSL, letGoUniforms } from './letGo.js';
@@ -1190,10 +1190,6 @@ export class Pipeline {
         uFade: { value: 0 }, // fade to black 0..1
         uDesat: { value: 0 }, // death desaturation 0..1
         uWarm: { value: 0 }, // boss-fight warm grade 0..1
-        uFrost: { value: 0 }, // i++ storm-edge frost and rain-mist 0..1 (0 on every other map)
-        uGlyphAtlas: U.uGlyphAtlas,
-        uFrostA: { value: new THREE.Vector4(...gis('*°·/')) },
-        uFrostB: { value: new THREE.Vector4(...gis('\\|+~')) },
       },
       vertexShader: FS_VERT,
       fragmentShader: /* glsl */ `
@@ -1208,12 +1204,7 @@ export class Pipeline {
         uniform float uFade;
         uniform float uDesat;
         uniform float uWarm;
-        uniform float uFrost;
-        uniform sampler2D uGlyphAtlas;
-        uniform vec4 uFrostA;
-        uniform vec4 uFrostB;
         varying vec2 vUv;
-        float g4f(vec4 a, float i) { return i < 0.5 ? a.x : (i < 1.5 ? a.y : (i < 2.5 ? a.z : a.w)); }
         vec3 aces(vec3 x) {
           return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
         }
@@ -1238,24 +1229,6 @@ export class Pipeline {
           col *= mix(0.45, 1.0, smoothstep(0.95, 0.25, r));
           float edge = smoothstep(0.35, 0.95, r);
           col = mix(col, vec3(0.55, 0.02, 0.01), uHurt * edge * 0.75);
-          if (uFrost > 0.001) {
-            float fEdge = smoothstep(0.52, 0.98, r);
-            // icy rim and thin wind-blown rain mist along the sides
-            col = mix(col, vec3(0.46, 0.62, 0.78), fEdge * uFrost * 0.14);
-            float streak = 0.5 + 0.5 * sin((vUv.y + uTime * 0.11) * 42.0 + sin(vUv.x * 8.0) * 1.4);
-            col += vec3(0.06, 0.10, 0.15) * smoothstep(0.75, 1.0, streak) * smoothstep(0.20, 0.0, min(vUv.x, 1.0 - vUv.x)) * uFrost;
-            // small ASCII frost crystals creeping in from the corners
-            vec2 fg = gl_FragCoord.xy / vec2(15.0, 22.0);
-            vec2 fcell = floor(fg);
-            vec2 ff = clamp(fract(fg), vec2(0.03), vec2(0.97));
-            float fh = hash12(fcell + floor(uTime * 0.35));
-            float frostCell = smoothstep(0.24, 0.86, fEdge) * smoothstep(0.30, 0.72, fh) * uFrost;
-            if (frostCell > 0.02) {
-              float idx = g4f(fh > 0.62 ? uFrostB : uFrostA, floor(fract(fh * 23.7) * 4.0));
-              float gm = texture2D(uGlyphAtlas, vec2((mod(idx, 16.0) + ff.x) / 16.0, (7.0 - floor(idx / 16.0) + ff.y) / 8.0)).a;
-              col = mix(col, vec3(0.62, 0.80, 0.96), gm * frostCell * 0.62);
-            }
-          }
           col *= 1.0 - uFade;
           col = pow(max(col, 0.0), vec3(1.0 / 2.2));
           col += (hash12(gl_FragCoord.xy + fract(uTime * 7.3) * 113.0) - 0.5) * 0.018;

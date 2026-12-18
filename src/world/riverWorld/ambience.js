@@ -5,7 +5,6 @@ import {
   RIVER_LAYOUT, SKY_STORM, SKY_TWILIGHT, SKY_MORNING,
   lerp3, lerpScalar3, smooth01, distToAnyPath,
 } from './layout.js';
-import { createPilgrimageLife } from './life.js';
 
 // i++ dynamic multi-stage weather, lighting and sky controller.
 //
@@ -17,10 +16,8 @@ import { createPilgrimageLife } from './life.js';
 // U.uBiomeTint (warm grass/soil) and keeps game.scene.background in sync with U.uFogColor.
 //
 // Weather: heavy slanting rain, low creeping mist, drifting cyan-violet arcane spores, spirit wisps,
-// double-flash lightning (with grass gusts and a burst of silhouette birds), wind-whipped twilight
-// mist, bog mist, brook spray, drifting autumn leaves, golden sun-motes and pollen, god-rays,
-// butterflies and dawn fireflies, sunlit pond mist and storm-edge frost. Every effect fades out as
-// the storm clears.
+// double-flash lightning (with grass gusts), bog mist, brook spray, drifting autumn leaves, golden
+// sun-motes and sunlit pond mist. Every effect fades out as the storm clears.
 //
 // Lights: the world has 29 lanterns + 10 glowing landmarks. A fixed pool of LIGHT_POOL lights
 // (MAX_PL - 3, so bonfire + bolt + pool stays under MAX_PL = 8) is streamed each frame to the
@@ -35,9 +32,7 @@ const LANTERN_COLOR = {
   bog: [0.18, 0.90, 0.66],
 };
 
-export function createPilgrimageAmbience(opts = {}) {
-  const life = createPilgrimageLife({ treeSpots: opts.treeSpots ?? [], poolStones: opts.poolStones ?? [] });
-  const last = { dawn: 0, stormK: 1, morningK: 0, twilightK: 0, dPond: 0 };
+export function createPilgrimageAmbience() {
   const L = RIVER_LAYOUT;
   const CP = L.cursedPool;
   const WM = L.weepingMonolith;
@@ -109,7 +104,6 @@ export function createPilgrimageAmbience(opts = {}) {
   let leafAcc = 0;
   let moteAcc = 0;
   let pondMistAcc = 0;
-  let twilightMistAcc = 0;
 
   let lightningTimer = 3.6;
   let flash = 0;
@@ -151,10 +145,7 @@ export function createPilgrimageAmbience(opts = {}) {
   };
 
   return {
-    life,
-    last,
     setup(game) {
-      life.setup(game);
       const addLight = (o) => game.lights?.add?.(o);
       // the sky colour is the fog colour: make sure the scene background is a real Color from frame one
       if (game.scene && game.U?.uFogColor?.value) {
@@ -172,9 +163,7 @@ export function createPilgrimageAmbience(opts = {}) {
       }
     },
 
-    setVisible(on) {
-      life.setVisible(on);
-    },
+    setVisible() {},
 
     update(dt, game) {
       if (!(dt >= 0) || !Number.isFinite(dt)) dt = 0;
@@ -192,8 +181,6 @@ export function createPilgrimageAmbience(opts = {}) {
       curDawn += (targetDawn - curDawn) * (1 - Math.exp(-dt * 1.25));
       const stormK = 1 - smooth01(curDawn / 0.35);
       const morningK = smooth01((curDawn - 0.45) / 0.55);
-      const twilightK = smooth01(curDawn / 0.24) * (1 - smooth01((curDawn - 0.40) / 0.42));
-      last.dawn = curDawn; last.stormK = stormK; last.morningK = morningK; last.twilightK = twilightK; last.dPond = dPond;
 
       // ---- double-flash lightning + grass gusts ----
       if (stormK > 0.25) {
@@ -206,8 +193,6 @@ export function createPilgrimageAmbience(opts = {}) {
             boltLight.x = focus.x + (Math.random() - 0.5) * 26;
             boltLight.z = focus.z + (Math.random() - 0.5) * 22;
           }
-          // the flash startles a flock out of the nearby trees
-          life.burstAt(boltLight?.x ?? focus.x, boltLight?.z ?? focus.z, 1);
           game.world?.gust?.(focus.x, focus.z, 1.25 * stormK, 26);
         }
       }
@@ -216,7 +201,6 @@ export function createPilgrimageAmbience(opts = {}) {
         if (doubleStrike && flash < 0.30 && flash > 0.04) {
           flash = 0.9;
           doubleStrike = false;
-          life.burstAt(focus.x, focus.z, 0.6);
           game.world?.gust?.(focus.x, focus.z, 0.85 * stormK, 20);
         }
       }
@@ -363,24 +347,6 @@ export function createPilgrimageAmbience(opts = {}) {
         }
       }
 
-      // ---------- Twilight transition: wind-whipped silver-violet mist ----------
-      if (twilightK > 0.04) {
-        twilightMistAcc += dt * 4.0 * twilightK;
-        while (twilightMistAcc >= 1) {
-          twilightMistAcc -= 1;
-          fxB.spawn({
-            x: focus.x + (Math.random() - 0.5) * 44,
-            y: 0.35 + Math.random() * 2.3,
-            z: focus.z + (Math.random() - 0.5) * 36,
-            vx: 2.7 + Math.random() * 1.9, vy: 0.06, vz: -0.45 + Math.random() * 0.9,
-            life: 3.8 + Math.random() * 2.4,
-            size: 1.9 + Math.random() * 1.9, sizeEnd: 3.8,
-            glyph: '~-', color: [0.44 * twilightK, 0.44 * twilightK, 0.58 * twilightK],
-            alpha: 0.075 * twilightK, alphaEnd: 0,
-          });
-        }
-      }
-
       // ---------- Dawn Brook: flowing spray and cool mist ----------
       const dBrook = Math.hypot(focus.x - DB.x, focus.z - DB.z);
       if (dBrook < 44) {
@@ -474,10 +440,6 @@ export function createPilgrimageAmbience(opts = {}) {
           }
         }
       }
-
-      // living world layer: god-rays, butterflies/fireflies, birds, footprints, horse trail,
-      // blue-ash ward rings and the screen-edge frost mask (all i++ only)
-      life.update(dt, game, { stormK, morningK, twilightK, dPond });
     },
   };
 }

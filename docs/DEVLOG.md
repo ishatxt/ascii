@@ -5,57 +5,6 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
-## 2026-12-18 — Session 86: Living atmosphere, water and wildlife for i++
-
-**Goal.** Lift the `i++` open world with dramatic, mobile-safe atmosphere, richer ASCII water
-reflections, living wildlife, persistent movement/scorch trails and smooth weather transitions,
-strictly on `i++` with all other maps untouched.
-
-**Done.**
-- **Living world layer (`src/world/riverWorld/life.js`, new; built only by `riverWorld.js`):**
-  pooled golden ASCII god-rays over the pond and amber woods (fading with morning distance);
-  a fixed pool of golden butterflies and dawn fireflies around the pond/flowers; a 24-bird
-  silhouette flock (`^` `v`) bursting from nearby trees on lightning (ambience calls `burstAt`) or
-  a heavy `player:cast` (ward, grim, bolt, avada; Lumos/broom stay quiet); wet footprints for 4.5 s
-  after leaving water; a 96 x 96 local horse-trail map stamped while riding; a persistent glowing
-  blue-ash ring on `player:ward {on:true}`; and the screen-edge frost mask (`uFrost`).
-- **Water (`src/world/riverWorld/water.js`, `riverWorld.js`):** the Arcane Pool mirrors its
-  standing stones (passed from the set), nearby streamed lights and the hero glow; the Great
-  Morning Pond adds autumn canopy bands, mirrored lights/hero glow and four drifting koi-like
-  glints under the surface. All four bodies keep one shader program and the existing atlas glyphs.
-- **Weather and screen frost (`src/world/riverWorld/ambience.js`, `src/world/riverWorld/water.js`,
-  `src/render/pipeline.js`):** wind-whipped silver-violet twilight mist between storm and morning,
-  golden pollen, lightning-triggered bird bursts, and an opt-in `uFrost` final-pass overlay with
-  small atlas frost glyphs and side rain-mist streaks; `uFrost` is 0 on every other map and melts
-  to 0 before the sanctuary. `ambience` now takes `{ treeSpots, poolStones }` and exposes `life` and
-  `last` for tests.
-- **Grass trail (`src/world/grass.js`, `src/render/shaderLib.js`):** opt-in `uTrailTex` /
-  `uTrailBounds` shared uniforms (default zero 1x1 texture, disabled on every other map and when the
-  world is hidden). The grass vertex shader shortens, leans and warms blades and hides flowers under
-  the horse trail. The trail decays over ~20 s.
-- **Tests (`tests/integration/world.mjs`):** water scenario extended for the stone-reflection
-  slots and shader hooks, frost in the storm and melt in morning, lightning bird bursts, god-rays,
-  butterflies/pollen, heavy-spell bird burst vs Lumos, blue-ash ward ring, wet footprints, horse
-  trail map/uniforms, hide/show reset and full particle expiry.
-- **Docs:** CHANGELOG, WHAT'S NEW, ADR-140, ROADMAP, ARCHITECTURE and STYLE.
-
-**Verified.** `node tests/integration/world.mjs . water` ALL PASSED; `glyphcheck` bad=0;
-`changelogcheck` ok; `npm run build` ok; browser check on the `i++` field preview (touch, low
-quality) loaded the map, warmed to morning at the pond with god-rays/butterflies/pollen live, frost
-0.005, trail texture 96 x 96, a heavy cast burst 17 birds and a ward event left 1 ring (80 marks),
-and no console errors (only a favicon 404). Full `node tests/run.mjs .` ran 7/10 tasks green (all
-three timing shards, duel, world, glyphcheck, changelogcheck); the 3 failing suites are the known
-unrelated red/flaky ones: `integ` (cape rig, Q/Space bind, mount prompt, event-consumer catalogue,
-lotusSweep and seed-1337 flakes), `integ hero + world` (16 outfit/cloth checks) and `lord` (form 4
-great-spell nights 0, seed 4242 cue conflict). The new WORLD WATER scenario passed every check
-inside `world`, with 0 console.errors.
-
-**Open / next.** Owner look check on the pond reflections/god-rays, frost edge strength and trail
-width at desktop and phone cameras; numbers are constants/uniforms in `life.js`, `water.js` and
-`pipeline.js`.
-
----
-
 ## 2026-12-18 — Session 85: Sweeping cast animation for the Protective Circle
 
 **Goal.** Give spell 1 (Protective Circle) its own cinematic cast — a planted wind-up, a full-body
