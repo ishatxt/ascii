@@ -112,6 +112,7 @@ export function createRiverWorld(U, colliders) {
   }
 
   // 4. Sunken Arcane Mirror Pool: ring of tall standing stones around the indigo waters.
+  const poolStones = [];
   for (let i = 0; i < CP.stones; i++) {
     const a = (i / CP.stones) * TAU + 0.22;
     const sx = CP.x + Math.cos(a) * (CP.r + 4.4);
@@ -119,6 +120,7 @@ export function createRiverWorld(U, colliders) {
     if (distToAnyPath(sx, sz) < 4.8 || lanternAt(sx, sz)) continue;
     const h = range(rng, 3.8, 5.6);
     stoneGeos.push(buildStandingStone(rng, sx, sz, { h, w: 1.05, d: 0.85, yaw: -a, broken: i % 2 === 0 }));
+    poolStones.push({ x: sx, z: sz, h });
     colliders.add(sx, sz, 0.62, 'stone');
   }
 
@@ -402,7 +404,7 @@ export function createRiverWorld(U, colliders) {
   markCaster(group);
 
   // 14. Four custom ASCII water bodies in one group.
-  const water = createWater(U, L);
+  const water = createWater(U, L, { poolStones });
   group.add(water.group);
 
   // 15. Smart grass density: concentrates the instanced grass budget along every trail, clearing,
@@ -467,6 +469,6 @@ export function createRiverWorld(U, colliders) {
     grass: { replace: true, density, height: 1, ash: 0 },
     sky: SKY_STORM,
     scarInk: [0.025, 0.032, 0.042],
-    ambience: createPilgrimageAmbience(),
+    ambience: createPilgrimageAmbience({ treeSpots, poolStones }),
   };
 }

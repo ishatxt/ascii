@@ -19,6 +19,18 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-18',
+        title: 'Living atmosphere, water and wildlife for i++',
+        notes: [
+          'The Long Pilgrimage feels alive: slanting golden light shafts drift through the autumn oaks and over the Great Morning Pond, with golden butterflies, dawn fireflies and drifting pollen around the sanctuary.',
+          'A flock of dark birds bursts out of nearby trees when lightning flashes in the storm zone or when the wizard casts a heavy spell.',
+          'The Great Morning Pond now mirrors the autumn canopy, lanterns and the wizard glow, with shy koi-like glints drifting under the surface; the Cursed Arcane Pool mirrors its standing stones and lanterns.',
+          'The wizard leaves wet footprints after leaving the water, the ridden horse flattens a grass trail that slowly springs back, and each Protective Circle leaves a glowing blue-ash ring behind.',
+          'Weather blends smoothly from freezing rain to wind-whipped twilight mist and warm golden morning, with delicate frost glyphs at the screen edges in the deep storm that melt away before the sanctuary.',
+          'All of these touches belong only to the i++ map; every other map stays exactly as it was.',
+        ],
+      },
+      {
+        date: '2026-12-18',
         title: 'Mobile spell casting and broom flight',
         notes: [
           'On phones and touch screens, a spell box now sits at the bottom of the screen with the wizard spells in a row: WARD, GRIM, BOLT, LUMOS and BROOM.',
