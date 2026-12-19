@@ -648,8 +648,15 @@ Spec: `docs/specs/ash-disciple.md`.
 - [ ] Day/night + weather (rain glyphs)
 
 ## M4 — Online (v0.5+)
-- [ ] Netcode prototype (authoritative server, WebSocket), other players visible with name tags
-- [ ] Party, chat panel (the log tabs become real channels), co-op boss fights
+- [x] Serverless P2P multiplayer prototype (Trystero behind `src/net/transport.js`), remote hero
+      avatars with nameplates and HP bars, room codes, invite links, late-join sync and host
+      fallback; games modes for Co-op, Wizard Duels and Boss Raids (ADR-142)
+- [x] ASCII multiplayer lobby (Create Realm / Join by Code / Public Realm, staging with classes,
+      roster, ready state and host controls), compact chat feed and quick emotes (ADR-142)
+- [x] Remote spells, melee swings, wards, horses and owls; synced i++ day–night and lightning;
+      host-authoritative bosses with bossHit relay; mobile performance caps and peer cleanup
+- [ ] Dedicated WebSocket / PartyServer transport for large rooms and stricter authority
+- [ ] Party, the log tabs as real chat channels, matchmaking and persistent player records
 - [ ] Accounts, persistence
 
 ## M5 — Wizard RPG (the new direction; phase 1A: the ground, 1B: the wizard, 1C: the caster kit)
