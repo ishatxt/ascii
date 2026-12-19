@@ -3219,6 +3219,9 @@ Player → hud/audio/fx/flow:
   the same beat as the pose's release; delay = seconds until impact for avada's delayed thunder cue, 0 otherwise),
   `player:spellFail {spell, reason}` (not cast: cooldown today),
   `player:spellHit {spell, damage, x, z, dead}` (a spell hurt a field test target; dead = that blow ended it),
+  `player:wand {cast, name, combo, hits?}` (a Wizard / Witch free-cast wand spell fired: the cast id, its
+  name, the combo step 1–3, and the hit count for the heavy wave), `player:wandWave {x, z, hits}` (the heavy
+  Arcane Wave / Eldritch Blast swept out from the wand tip at (x, z) and caught `hits` targets),
   `player:ward {on, duration}` (the Protective Circle rose / ran out), `player:lumos {on}` (the light at the wand tip
   toggled), `player:broom {state}` (called / arrived, and the ride: mounted / flying / landing / dismounted; a refused
   mount repeats it with state mountFail and a reason, a forced landing with state landed; the ONE summoned broom,
@@ -3231,6 +3234,9 @@ strike a 7-hit combo together, then teleport away and vanish; spells.js),
   blocked), `player:teleportCharge {charges}` (one charge restored by the 30 s timer; player/teleport.js),
   `player:weapon {weapon}` (the wand / staff swap), `player:school {school, name}` (Z put the other boss's arts
     on the hotbar: 'ash' or 'starless'; the arts cast through the spell events above, bossArts.js),
+  `owl:startle {x, z}` (the owl companion bursts up from where it was: a heavy spell or lightning scared it),
+  `owl:swoop {x, z, tag}` (it leaves its hover to glide down to a nearby stone or lantern perch),
+  `owl:perch {x, y, z}` (it settles on that perch), `owl:takeoff {x, z}` (it leaves the perch to follow again),
   `player:footstep {x, z, sprint}` (a planted foot's touchdown while moving, and a dash's
   two bounding steps), `player:lockOn {on}`,
   `player:lock {phase}` (the blade lock with a duelist: phase start / push / won / lost),

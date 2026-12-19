@@ -733,6 +733,11 @@ export class AudioEngine {
       if (d?.state === 'mounted' || d?.state === 'dismounted') this.play('blip', { x: d.x, z: d.z });
       else if (d?.state === 'dash') this.play('takeoff', { x: d.x, z: d.z });
     });
+    // the owl companion (entities/owl.js): wings when it bursts up or glides down, a soft blip on the perch
+    on('owl:startle', (d) => this.play('wingFlap', { x: d.x, z: d.z }));
+    on('owl:swoop', (d) => this.play('wingFlap', { gain: 0.4, x: d.x, z: d.z }));
+    on('owl:perch', (d) => this.play('blip', { kind: 'select', x: d.x, z: d.z }));
+    on('owl:takeoff', (d) => this.play('wingFlap', { gain: 0.5, x: d.x, z: d.z }));
 
     // defence answers
     on('player:block', (d) => {

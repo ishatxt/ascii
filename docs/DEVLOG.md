@@ -5,6 +5,104 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-19 — Session 87: free-cast wand spellcasting, the owl companion and the horse overhaul
+
+**Goal.** Make Wizard and Witch 100% pure free-cast wand casters while preserving every sword mesh,
+swing, hitbox and stance for Knight, Grim, the vampire and sword-wielding enemies; add a realistic
+articulated ASCII owl companion; and overhaul the horse with full 360° keyboard and touch steering,
+higher trot/gallop speeds, kinetic camera feel, multi-gait rig, rider alignment and circle-slide
+collision.
+
+**Done.**
+- `src/entities/player/gear/looks.js`: `CASTER_LOOKS` and `isCasterLook(id)` (`wizard`, `witch`).
+- `src/entities/player/spells.js`: `WAND_CASTS` (`wandBolt`, `wandShards`, `wandPulse`, `wandWave`)
+  merged into `def()` but not into the spell slots; casters get `ready()` true and no cooldown
+  writes or refusals for non-ART spells (`ART` boss casts and AVADA stay cooldown-based);
+  `_wandShot` and `_wandWave` (pierce, damage/stagger, `world.gust`, nearby prop lights,
+  `game.owl.startle`), generic pierce-capable `_updateProjectiles`, and a faint ambient wand-tip
+  glow in `update` while a caster is alive with Lumos off.
+- `src/entities/player/player.js`: caster input skips heavy charge; `_tryAction` routes light/heavy
+  to `_wandCast`; 3-step combo cadence with cancel/chain into dodge or movement through `_tickCast`.
+- `src/entities/player/anim.js`: `casterStance`, `wandCastPose` (flick, reverse snap, thrust with
+  micro-recoil, two-beat wave), caster riding pose, and a `castOwned` guard so non-wand casts keep
+  their own poses.
+- `src/entities/owl.js` (new): `OwlCompanion` built with `createSurfaceGlyphMaterial` + `FLAG.ART`:
+  articulated head with independent yaw/pitch tracking, ear tufts, curved beak, glowing
+  golden-amber eyes, layered plumage, two-segment wings, fanned tail, tucked/extended talons;
+  follow/swoop/perch/shoulder/startle states with banking, power strokes vs glides, perch search in
+  `world.colliders.circles` (`stone`/`lantern`), `startle()` shedding 2–3 feather glyphs
+  (`~`, `'`), and unused `setCarryingLetter(bool)` / `deliverMessage(text)` hooks; emits
+  `owl:startle`, `owl:swoop`, `owl:perch`, `owl:takeoff`. Wired as `game.owl` in `src/main.js` and
+  reset in `src/game/flow.js::_resetWorld`.
+- `src/entities/horse/horse.js`: `HORSE` retuned (walk 3.2, trot 9.4, gallop 16.5, reverse 3.4,
+  accel 4.6, decel 3.2, brake 11, turn 3.1, turnGallop 1.25, stickGallop 1.3); `_ride` reads the
+  analog `inp.moveAxis()`, supports keyboard fallback, full-stick gallop blend, reverse steering,
+  gallop turn scrub, bank target, circle-slide via tangent projection after `world.resolve`,
+  trot/gallop dust and gallop grass glyphs plus `world.gust`, and feeds the camera rig
+  `setRideFeel`; dismount/reset clear it.
+- `src/core/cameraRig.js`: `setRideFeel(k)` adds gallop FOV (+5.5°), distance pull-back (+4.5 m)
+  and follow-lag reduction.
+- Events: `player:wand`, `player:wandWave`, `owl:startle`, `owl:swoop`, `owl:perch`,
+  `owl:takeoff` added to `docs/ARCHITECTURE.md`; HUD flashes the spell strip on wand casts and
+  audio answers owl wing/perch sounds.
+- Tests: `tests/integration/integ.mjs` default build hero is the knight for legacy sword scenarios;
+  SPELLS and TOUCH wizard section assert free-cast spells; AVADA stays on the knight chord test.
+- Docs: CHANGELOG, WHAT'S NEW (`src/ui/changelog.js`), ADR-141, ROADMAP, ARCHITECTURE.
+
+**Verified.** `node tests/glyphcheck.mjs .` PASS; focused scenarios horse, spells, avada, touch PASS;
+full suite results recorded in the final summary.
+
+---
+
+## 2026-12-19 — Session 87: free-cast wand spellcasting, the owl companion and the horse overhaul
+
+**Goal.** Make Wizard and Witch 100% pure free-cast wand casters while preserving every sword mesh,
+swing, hitbox and stance for Knight, Grim, the vampire and sword-wielding enemies; add a realistic
+articulated ASCII owl companion; and overhaul the horse with full 360° keyboard and touch steering,
+higher trot/gallop speeds, kinetic camera feel, multi-gait rig, rider alignment and circle-slide
+collision.
+
+**Done.**
+- `src/entities/player/gear/looks.js`: `CASTER_LOOKS` and `isCasterLook(id)` (`wizard`, `witch`).
+- `src/entities/player/spells.js`: `WAND_CASTS` (`wandBolt`, `wandShards`, `wandPulse`, `wandWave`)
+  merged into `def()` but not into the spell slots; casters get `ready()` true and no cooldown
+  writes or refusals for non-ART spells (boss `ART` casts and AVADA stay cooldown-based);
+  `_wandShot` and `_wandWave` (pierce, damage/stagger, `world.gust`, nearby prop lights,
+  `game.owl.startle`), generic pierce-capable `_updateProjectiles`, and a faint ambient wand-tip
+  glow in `update` while a caster is alive with Lumos off.
+- `src/entities/player/player.js`: caster input skips heavy charge; `_tryAction` routes light/heavy
+  to `_wandCast`; 3-step combo cadence with cancel/chain into dodge or movement through `_tickCast`.
+- `src/entities/player/anim.js`: `casterStance`, `wandCastPose` (flick, reverse snap, thrust with
+  micro-recoil, two-beat wave), caster riding pose, and a `castOwned` guard so non-wand casts keep
+  their own poses.
+- `src/entities/owl.js` (new): `OwlCompanion` built with `createSurfaceGlyphMaterial` + `FLAG.ART`:
+  articulated head with independent yaw/pitch tracking, ear tufts, curved beak, glowing
+  golden-amber eyes, layered plumage, two-segment wings, fanned tail, tucked/extended talons;
+  follow/swoop/perch/shoulder/startle states with banking, power strokes vs glides, perch search in
+  `world.colliders.circles` (`stone`/`lantern`), `startle()` shedding 2–3 feather glyphs
+  (`~`, `'`), and unused `setCarryingLetter(bool)` / `deliverMessage(text)` hooks; emits
+  `owl:startle`, `owl:swoop`, `owl:perch`, `owl:takeoff`. Wired as `game.owl` in `src/main.js` and
+  reset in `src/game/flow.js::_resetWorld`.
+- `src/entities/horse/horse.js`: `HORSE` retuned (walk 3.2, trot 9.4, gallop 16.5, reverse 3.4,
+  accel 4.6, decel 3.2, brake 11, turn 3.1, turnGallop 1.25, stickGallop 1.3); `_ride` reads the
+  analog `inp.moveAxis()`, supports keyboard fallback, full-stick gallop blend, reverse steering,
+  gallop turn scrub, bank target, circle-slide via tangent projection after `world.resolve`,
+  trot/gallop dust and gallop grass glyphs plus `world.gust`, and feeds the camera rig
+  `setRideFeel`; dismount/reset clear it.
+- `src/core/cameraRig.js`: `setRideFeel(k)` adds gallop FOV (+5.5°), distance pull-back (+4.5 m)
+  and follow-lag reduction.
+- Events: `player:wand`, `player:wandWave`, `owl:startle`, `owl:swoop`, `owl:perch`,
+  `owl:takeoff` added to `docs/ARCHITECTURE.md`; HUD flashes the spell strip on wand casts and
+  audio answers owl wing/perch sounds.
+- Tests: `tests/integration/integ.mjs` default build hero is the knight for legacy sword scenarios;
+  SPELLS and TOUCH wizard section assert free-cast spells; AVADA stays on the knight chord test.
+- Docs: CHANGELOG, WHAT'S NEW (`src/ui/changelog.js`), ADR-141, ROADMAP, ARCHITECTURE.
+
+**Verified.** `node tests/glyphcheck.mjs .` PASS; `changelogcheck` PASS; focused scenarios horse,
+spells, avada and touch PASS; the full suite results are recorded in the final summary.
+
+---
+
 ## 2026-12-18 — Session 86: i++ living day–night cycle, wildlife and footprints
 
 **Goal.** Give `i++` one continuous looping day–night timeline (Morning → Afternoon → Evening →

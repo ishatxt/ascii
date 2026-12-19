@@ -456,13 +456,51 @@ function gaitParams(G, sp, sprintW) {
  *  level. The sword arm trails the blade back and down beside the right leg (run) → nearly level
  *  behind (sprint); the free fist swings / pumps against the legs. Planted feet are held in the
  *  world by the foot planner (HeroAnimator._feet). */
+/** Wizard / Witch stance (PROMPT step 2): poised free-caster. Idle: weight settled, chest open,
+ *  wand ready at chest height with the tip tilted up, free hand loose and open. On the move the
+ *  wand stays aimed ahead (following strafes), the free arm counterbalances and the robe sways
+ *  with the turn. Drawn over loco()'s sword carry once the legs have been posed. */
+function casterStance(p, A, w) {
+  const m = smoothstep(0, 0.45, w);
+  const t = fin(A.player?.time, 0);
+  const br = Math.sin(t * 2.1), sw = Math.sin(t * 1.35), cs = Math.cos(TAU * fin(A.phase, 0));
+  const mx = clamp(fin(A.mx), -1, 1), mz = clamp(fin(A.mz), -1, 1);
+  // poise: soft knees, weight on the back foot, chest open, robe/torso sway with the breath and stride
+  p[P.bodyY] += (-0.018 - 0.008 * br) * (1 - 0.5 * m);
+  p[P.pelvY] = lerp(p[P.pelvY], 0.10, 0.55 * (1 - 0.6 * m)) + 0.025 * sw * (1 - 0.4 * m);
+  p[P.spY] = lerp(p[P.spY], -0.08, 0.55 * (1 - 0.6 * m));
+  p[P.spX] = lerp(p[P.spX], 0.035, 0.4);
+  p[P.spZ] = lerp(p[P.spZ], 0.025 * sw - 0.05 * mx * m, 0.5);
+  p[P.hdX] = lerp(p[P.hdX], 0.01, 0.4);
+  p[P.hdY] = lerp(p[P.hdY], 0.02 - 0.04 * sw, 0.35);
+  p[P.roll] = lerp(p[P.roll], 0.02 * sw, 0.25);
+  // wand hand: idle ready at the chest, moving carried a little lower and aimed where he moves
+  const bob = 0.018 * Math.sin(t * 2.1 + 0.4);
+  const hx = lerp(-0.10, -0.03, m), hy = lerp(-0.10 + bob, -0.15 + 0.02 * cs, m), hz = lerp(0.27, 0.33, m);
+  to3(p, P.rH, hx, hy, hz, 1);
+  to3(p, P.rP, lerp(-0.66, -0.7, m), lerp(-0.36 + 0.015 * br, -0.3, m), lerp(-0.30, -0.35, m), 1);
+  dirTo(p, P.swD, lerp(0.05, 0.04 + 0.16 * mx, m), lerp(0.22 + 0.03 * br, 0.1 + 0.05 * Math.max(mz, 0), m), lerp(0.97, 0.99, m), 1);
+  to3(p, P.swF, lerp(0.18, 0.12, m), 1, 0.05, 1);
+  // free hand: open beside the waist at rest, swinging loose against the legs on the move
+  to3(p, P.lH, lerp(0.18, 0.14 + 0.03 * cs, m), lerp(-0.16 + 0.015 * br, -0.26, m), lerp(0.2, 0.06 + 0.1 * cs, m), 1);
+  to3(p, P.lP, lerp(0.66, 0.55, m), lerp(-0.42, -0.42, m), lerp(-0.32, -0.6, m), 1);
+  to3(p, P.lD, lerp(0.34, 0.22, m), lerp(0.3, 0.2, m), lerp(0.88, 0.9, m), 1);
+  to3(p, P.lN, lerp(0.4, 0.3, m), lerp(0.3, 0.22, m), lerp(0.84, 0.86, m), 1);
+  freeLimp(p, lerp(0.35, 0.55, m));
+}
+
 export function loco(p, A) {
   stand(p, A);
   const w = A.moveW;
   // (the sword lag outlasts moveW: dropping it at once snapped the last few % of the blade's
   // swing back to the ready stance in one frame)
+  const caster = A.player?.look === 'wizard' || A.player?.look === 'witch';
+  // the hand-authored cast poses (ward circle, destruct, grim, …) own the arms: the caster ready
+  // stance must not fight their wrist channels. Wand casts blend over it via wandCastPose.
+  const castOwned = A.player?.state === 'cast' && A.player?.castId && !String(A.player.castId).startsWith('wand');
   if (w < 0.002 && A.swordW < 0.002) {
     turnTwist(p, A);
+    if (caster && !castOwned) casterStance(p, A, 0);
     return;
   }
   const s = A.sprintW, mx = A.mx, mz = A.mz;
@@ -572,6 +610,7 @@ export function loco(p, A) {
     for (let i = 0; i < 3; i++) p[P.lD + i] *= k;
     p[P.hs] = lerp(p[P.hs], 0, clamp(w * 2, 0, 1));
   }
+  if (caster && !castOwned) casterStance(p, A, w);
   turnTwist(p, A);
 }
 /** Blend only the legs toward the walking gait (block / charge can move). */
@@ -1818,11 +1857,97 @@ export function wardCastSweepK(t, castTime) {
  *  wand arm, pulls the wand back near shoulder level, then thrusts it sharply forward toward the
  *  target. The release beat is the spell's own `castAt`, so the wand's thrust and the effect start
  *  together (the pose reads the same data the cast state fires). */
+/** Wizard / Witch free-cast wand animations (PROMPT step 2): Arcane Bolt flicks right-to-left,
+ *  Glyph Shards snaps the reverse way (left-to-right), Arcane Pulse is a wrist thrust with a
+ *  micro-recoil, and the heavy Arcane Wave is a two-beat sweeping surge. The release beats sit on
+ *  the spell's `castAt`; the free hand braces, the torso coils and drives, the feet ride loco(). */
+function wandCastPose(p, A, pl, def, t, at, dur) {
+  const id = pl.castId;
+  const wind = smoothstep(0.01, Math.max(0.04, at * 0.85), t) * (1 - smoothstep(at - 0.045, at + 0.015, t));
+  const rel = smoothstep(at - 0.04, at + 0.022, t) * (1 - smoothstep(Math.min(dur, at + 0.1), dur + 0.02, t));
+  const settle = smoothstep(at + 0.05, dur, t);
+  p[P.bodyY] -= 0.03 * Math.max(wind, rel * 0.7);
+  p[P.hdX] = lerp(p[P.hdX], 0.0, Math.max(wind, rel) * 0.6);
+  // free hand braces near the chest / opens for balance
+  to3(p, P.lH, 0.2, -0.16 + 0.02 * wind, 0.26 + 0.08 * rel, Math.max(wind, rel) * 0.8);
+  to3(p, P.lP, 0.75, -0.4, -0.3, Math.max(wind, rel) * 0.7);
+  to3(p, P.lD, 0.32, 0.3, 0.88, Math.max(wind, rel) * 0.8);
+  to3(p, P.lN, 0.4, 0.3, 0.84, Math.max(wind, rel) * 0.8);
+  freeLimp(p, Math.max(wind, rel) * 0.4);
+  if (id === 'wandBolt') {
+    // right-to-left flick: coil right, wrist snaps across the front
+    p[P.spY] = lerp(p[P.spY], -0.24, wind) + 0.2 * rel;
+    p[P.pelvY] = lerp(p[P.pelvY], -0.08, wind) + 0.08 * rel;
+    p[P.bodyZ] = lerp(p[P.bodyZ], -0.03, wind) + 0.04 * rel;
+    to3(p, P.rH, -0.16, -0.05, 0.12, wind);
+    to3(p, P.rP, -0.74, -0.34, -0.5, wind);
+    dirTo(p, P.swD, -0.5, 0.42, 0.62, wind);
+    to3(p, P.rH, 0.07, -0.07, 0.4, rel);
+    to3(p, P.rP, -0.32, -0.4, -0.34, rel);
+    dirTo(p, P.swD, 0.6, 0.06, 0.8, rel);
+    dirTo(p, P.swF, 0.4, 0.05, 0.9, rel);
+  } else if (id === 'wandShards') {
+    // reverse snap: starts open to the left, snaps right and forward, twin shards leave the tip
+    p[P.spY] = lerp(p[P.spY], 0.26, wind) - 0.24 * rel;
+    p[P.pelvY] = lerp(p[P.pelvY], 0.08, wind) - 0.09 * rel;
+    p[P.bodyZ] = lerp(p[P.bodyZ], -0.035, wind) + 0.05 * rel;
+    to3(p, P.rH, 0.1, -0.02, 0.14, wind);
+    to3(p, P.rP, -0.2, -0.4, -0.62, wind);
+    dirTo(p, P.swD, 0.52, 0.3, 0.8, wind);
+    to3(p, P.rH, -0.14, -0.06, 0.4, rel);
+    to3(p, P.rP, -0.6, -0.36, -0.32, rel);
+    dirTo(p, P.swD, -0.42, 0.05, 0.9, rel);
+    dirTo(p, P.swF, 0.3, 0.05, 0.95, rel);
+    // tiny twin release shiver
+    p[P.rH] += 0.012 * Math.sin(t * 70) * rel;
+  } else if (id === 'wandPulse') {
+    // wrist thrust: draw back at the shoulder, drive straight out, micro-recoil
+    const kick = smoothstep(at + 0.015, at + 0.09, t) * (1 - smoothstep(at + 0.09, dur, t));
+    p[P.spY] = lerp(p[P.spY], -0.16, wind) + 0.16 * rel;
+    p[P.spX] = lerp(p[P.spX], -0.05, wind) + 0.14 * rel;
+    p[P.bodyZ] = lerp(p[P.bodyZ], -0.06, wind) + 0.12 * rel - 0.05 * kick;
+    to3(p, P.rH, -0.08, -0.14, -0.06, wind);
+    to3(p, P.rP, -0.56, -0.42, -0.78, wind);
+    dirTo(p, P.swD, -0.14, 0.24, -0.2, wind);
+    to3(p, P.rH, -0.01, -0.07, 0.56 - 0.07 * kick, rel);
+    to3(p, P.rP, -0.38, -0.38, -0.22, rel);
+    dirTo(p, P.swD, 0.02, 0.02, 1, rel);
+    dirTo(p, P.swF, 0.16, 0.05, 1, rel);
+    p[P.rP + 1] += 0.05 * kick;
+  } else if (id === 'wandWave') {
+    // heavy two-beat surge: beat 1 coils low to the right, beat 2 sweeps wide across and up
+    const b1 = smoothstep(0.02, 0.14, t) * (1 - smoothstep(0.15, 0.22, t));
+    const b2 = smoothstep(at - 0.06, at + 0.02, t) * (1 - smoothstep(at + 0.12, Math.max(dur, at + 0.2), t));
+    const b2s = smoothstep(at - 0.05, at + 0.03, t) * (1 - smoothstep(at + 0.14, dur, t));
+    p[P.bodyY] -= 0.07 * b1 + 0.05 * b2;
+    p[P.spY] = lerp(p[P.spY], -0.42, b1) + 0.34 * b2;
+    p[P.pelvY] = lerp(p[P.pelvY], -0.12, b1) + 0.14 * b2;
+    p[P.spX] = lerp(p[P.spX], 0.16, b1) + 0.1 * b2;
+    p[P.bodyZ] = lerp(p[P.bodyZ], -0.08, b1) + 0.14 * b2;
+    to3(p, P.rH, -0.24, -0.2, 0.02, b1);
+    to3(p, P.rP, -0.8, -0.3, -0.5, b1);
+    dirTo(p, P.swD, -0.6, 0.16, 0.78, b1);
+    to3(p, P.lH, 0.24, -0.24, 0.18, b1);
+    to3(p, P.rH, 0.1, -0.04, 0.46, b2);
+    to3(p, P.rP, -0.26, -0.42, -0.3, b2);
+    dirTo(p, P.swD, 0.42, 0.12, 0.9, b2);
+    dirTo(p, P.swF, 0.3, 0.06, 0.95, b2s);
+    to3(p, P.lH, 0.3, -0.1, 0.24, b2);
+    freeLimp(p, b2 * 0.7);
+  }
+  // recovery eases the body home
+  p[P.spX] = lerp(p[P.spX], 0.03, settle * 0.4);
+}
+
 function castPose(p, A) {
   loco(p, A);
   const pl = A.player;
   const def = pl?.game?.spells?.def?.(pl.castId);
   const t = A.t, at = fin(def?.castAt, 0.5), dur = fin(def?.castTime, 0.9);
+  if (typeof pl?.castId === 'string' && pl.castId.startsWith('wand')) {
+    wandCastPose(p, A, pl, def, t, at, dur);
+    return;
+  }
   if (pl?.castId === 'ward') {
     // Protective Circle (spell 1 only): a planted wind-up coiling the torso away from the ring,
     // then a full-body 360° turn that draws the circle with the wand, a commanding hold as the
@@ -2865,7 +2990,7 @@ function horseRidePose(p, A) {
   guard(p, A);
   const hr = A.player?.horse;
   const t = A.time;
-  const gs = clamp(Math.abs(fin(hr?.speed)) / 11.2, 0, 1); // 0 at rest … 1 at a full gallop
+  const gs = clamp(Math.abs(fin(hr?.speed)) / 16.5, 0, 1); // 0 at rest … 1 at a full gallop
   const bank = clamp(fin(hr?.bank), -0.2, 0.2);
   const bob = Math.sin(t * 2.2) * 0.005;
   // seated on the saddle, leaning a little more forward as the horse gathers speed and into turns
@@ -2884,14 +3009,23 @@ function horseRidePose(p, A) {
   p[P.hdX] = -0.16 - 0.05 * gs; // eyes up the meadow
   p[P.hdY] = 0;
   p[P.hdZ] = -bank * 0.3;
-  // both hands low ahead on the reins, elbows a little out
-  v3(p, P.rH, 0.13, -0.3, 0.27);
-  v3(p, P.rP, -0.65, -0.25, -0.55);
+  // left hand low ahead on the rein, elbow a little out
   v3(p, P.lH, -0.13, -0.3, 0.27);
   v3(p, P.lP, 0.65, -0.25, -0.55);
-  // the blade held low along his right, out of the horse's neck
-  v3(p, P.swD, -0.1, -0.2, 0.97);
-  v3(p, P.swF, 0.95, 0.15, 0.2);
+  const caster = A.player?.look === 'wizard' || A.player?.look === 'witch';
+  if (caster) {
+    // Wizard / Witch: wand carried ready in the right hand, aimed up the meadow, clear of the neck
+    v3(p, P.rH, 0.04, -0.2, 0.3);
+    v3(p, P.rP, -0.62, -0.3, -0.5);
+    v3(p, P.swD, 0.02, 0.3 + 0.22 * gs, 0.95);
+    v3(p, P.swF, 0.2, 0.05, 1);
+  } else {
+    // both hands on the reins; the blade held low along his right, out of the horse's neck
+    v3(p, P.rH, 0.13, -0.3, 0.27);
+    v3(p, P.rP, -0.65, -0.25, -0.55);
+    v3(p, P.swD, -0.1, -0.2, 0.97);
+    v3(p, P.swF, 0.95, 0.15, 0.2);
+  }
   p[P.twoHand] = 0;
   p[P.offAt] = 0;
   freeLimp(p, 1);

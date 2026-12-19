@@ -83,6 +83,9 @@ export class Hud {
       if (this.bossOn) this.bossEl.classList.add('p2');
     });
     on('player:noFlask', () => flashClass(this.pipsEl));
+    // free-cast wand spells: the spell strip answers every cast
+    on('player:wand', () => flashClass(this.spellRow, 'go'));
+    on('player:wandWave', () => flashClass(this.spellRow, 'go'));
     // the teleport: a charge spent / a failed blink / a charge restored (phase 1D)
     on('player:teleport', () => flashClass(this.tpRow, 'go'));
     on('player:teleportCharge', () => flashClass(this.tpRow, 'go'));
