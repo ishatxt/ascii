@@ -31,6 +31,7 @@ const WATER_FRAG = /* glsl */ `
   uniform vec4 uRippleG;
   uniform vec4 uCrestG;
   uniform vec4 uBankG;
+  uniform vec4 uStones[10]; // x, z, height, active (standing stones round the Arcane Pool)
   varying vec3 vW;
 
   float g3(vec3 a, float i) { return i < 0.5 ? a.x : (i < 1.5 ? a.y : a.z); }
@@ -113,6 +114,37 @@ const WATER_FRAG = /* glsl */ `
     float bright = clamp(crest * 0.7 + glint * 0.68, 0.0, 1.0);
     float rimFoam = (1.0 - smoothstep(0.05, 0.65, bank)) * (0.45 + 0.35 * sin(ang * 10.0 + t * 1.6));
 
+    // ---- mirrored reflections of the current sky, lanterns, standing stones and player glow ----
+    float shimmer = smoothstep(0.22, 0.88, 0.5 + 0.5 * sin(t * 2.2 + d * 2.4 + sin(vW.x * 1.3 + vW.z * 1.1)));
+    vec3 skyRefl = clamp(uFogColor * 2.4 + uMoonColor * 0.32 + uAmbient * 0.8, 0.0, 1.5);
+    vec2 rp = vW.xz + vec2(sin(t * 1.5 + vW.z * 0.8), cos(t * 1.8 + vW.x * 0.7)) * (0.48 + 0.36 * wave);
+    vec2 pDiff = rp - uFocus.xz;
+    float playerK = exp(-dot(pDiff, pDiff) / 7.5);
+    vec3 lightRefl = vec3(0.0);
+    for (int i = 0; i < MAX_PL; i++) {
+      if (uPLRad[i] <= 0.0) continue;
+      vec2 dl = rp - uPLPos[i].xz;
+      float ld = length(dl);
+      if (ld > 9.0) continue;
+      float lk = exp(-ld * ld / 5.5) * (1.0 - smoothstep(3.0, 9.0, ld));
+      vec3 lc = uPLCol[i];
+      float lu = max(lc.r, max(lc.g, lc.b));
+      if (lu > 0.001) lightRefl += (lc / lu) * lk;
+    }
+    vec3 stoneRefl = vec3(0.0);
+    for (int i = 0; i < 10; i++) {
+      vec4 st = uStones[i];
+      if (st.w < 0.5) continue;
+      vec2 scv = uPool.xy - st.xy;
+      float scl = length(scv);
+      vec2 sdir = scl > 0.001 ? scv / scl : vec2(1.0, 0.0);
+      vec2 toP = vW.xz - st.xy;
+      float alongS = clamp(dot(toP, sdir), 0.0, st.z * 1.9);
+      float sd = length(toP - sdir * alongS);
+      float sl = exp(-sd * sd / 0.7) * (0.35 + 0.65 * shimmer);
+      stoneRefl += mix(vec3(0.08, 0.10, 0.17), vec3(0.24, 0.28, 0.38), smoothstep(0.2, 0.9, wave)) * sl;
+    }
+
     float idx;
     if (rimFoam > 0.42 || bright > 0.78) idx = g4(uCrestG, var);
     else if (wave > 0.53 || bright > 0.42) idx = g4(uRippleG, var);
@@ -130,6 +162,9 @@ const WATER_FRAG = /* glsl */ `
       col = base * L + ink * L * m * (1.05 + 0.68 * bright);
       col += mix(vec3(0.06, 0.19, 0.35), vec3(0.20, 0.08, 0.38), runePulse)
            * (1.0 - smoothstep(0.0, R * 0.78, d)) * (0.28 + 0.46 * runePulse) * (0.3 + 0.9 * m);
+      // shoreline mirror: standing stones, lanterns, the current sky and the caster's glow
+      vec3 arcMirror = stoneRefl * 1.20 + lightRefl * 0.72 + vec3(0.42, 0.72, 1.0) * playerK * 0.58 + skyRefl * 0.35;
+      col += arcMirror * (0.30 + 0.62 * m) * (0.45 + 0.55 * shimmer) * (0.40 + 0.60 * shore);
     } else if (uStyle < 0.4) {
       // Cursed Graveyard Bog: murky teal-green mist and slow ripples
       vec3 base = mix(vec3(0.016, 0.042, 0.032), vec3(0.008, 0.024, 0.022), depth);
@@ -137,6 +172,9 @@ const WATER_FRAG = /* glsl */ `
       col = base * L + ink * L * m * (0.95 + 0.52 * bright + 0.35 * rimFoam);
       float bogGlow = 0.5 + 0.5 * sin(t * 0.8 + d * 0.7);
       col += vec3(0.05, 0.16, 0.11) * (1.0 - smoothstep(0.0, R * 0.85, d)) * (0.22 + 0.30 * bogGlow) * (0.35 + 0.8 * m);
+      // dim green-gold mirror of the sky and nearby lanterns
+      vec3 bogMirror = skyRefl * 0.28 + lightRefl * 0.38 + vec3(0.30, 0.58, 0.45) * playerK * 0.22;
+      col += bogMirror * (0.28 + 0.58 * m) * (0.50 + 0.50 * shimmer) * shore * 0.55;
     } else if (uStyle < 0.78) {
       // Flowing Dawn Brook: cool silver-teal twilight rapids
       vec3 base = mix(vec3(0.034, 0.078, 0.098), vec3(0.016, 0.046, 0.072), depth);
@@ -145,6 +183,8 @@ const WATER_FRAG = /* glsl */ `
       col += uMoonColor * vec3(0.28, 0.34, 0.42) * glint * sh * 0.35;
       // bright silver spray lines where the water runs fastest
       col += vec3(0.34, 0.46, 0.52) * smoothstep(0.72, 0.96, crest + rimFoam * 0.5) * (0.25 + 0.75 * m);
+      // cool sky and lantern shimmer along the rapids
+      col += (skyRefl * 0.42 + lightRefl * 0.50) * (0.28 + 0.62 * m) * (0.45 + 0.55 * shimmer);
     } else {
       // Great Morning Pond: crystal-clear turquoise/emerald shallows, deep azure core,
       // warm golden sun sparkles and tiny floating autumn leaves
@@ -155,6 +195,34 @@ const WATER_FRAG = /* glsl */ `
       ink = mix(ink, vec3(0.98, 0.94, 0.78), smoothstep(0.64, 0.94, glint));
       col = base * L + ink * L * m * (1.06 + 0.56 * bright + 0.46 * rimFoam);
       col += uMoonColor * vec3(0.50, 0.45, 0.32) * glint * (0.45 + 0.55 * crest) * isPond * 0.55;
+      // autumn canopy mirror: amber, orange and lemon-gold bands breathing near the shore
+      vec3 canopy = mix(vec3(0.92, 0.58, 0.13), vec3(0.82, 0.28, 0.07), 0.5 + 0.5 * sin(ang * 4.0 + t * 0.32 + depth * 2.0));
+      canopy = mix(canopy, vec3(0.68, 0.50, 0.11), smoothstep(0.45, 0.95, wave));
+      float canopyK = (0.18 + 0.50 * (1.0 - depth)) * (0.40 + 0.60 * shimmer);
+      col += canopy * canopyK * m * 0.52;
+      // mirrored sky, lanterns, standing stones and the hero's glow on the crystal surface
+      vec3 pondMirror = skyRefl * 0.55 + lightRefl * 0.64 + stoneRefl * 0.55 + vec3(0.58, 0.80, 0.95) * playerK * 0.52;
+      col += pondMirror * (0.28 + 0.62 * m) * (0.45 + 0.55 * shimmer);
+      // subtle koi-like drifting glints under the surface: four slow, softly glowing fish shapes
+      vec3 koi = vec3(0.0);
+      for (int k = 0; k < 4; k++) {
+        float fk = float(k);
+        float dirK = mod(fk, 2.0) < 0.5 ? 1.0 : -1.0;
+        float orbit = t * (0.10 + 0.025 * fk) * dirK + fk * 1.7;
+        float orbR = R * (0.30 + 0.11 * mod(fk, 3.0));
+        vec2 kc = vec2(cos(orbit), sin(orbit)) * orbR
+                + vec2(cos(orbit * 1.7 + fk), sin(orbit * 1.3 + fk)) * (R * 0.075);
+        vec2 kd = rel - kc;
+        vec2 kt = normalize(vec2(-sin(orbit), cos(orbit)) * dirK);
+        float kAlong = dot(kd, kt), kAcross = dot(kd, vec2(-kt.y, kt.x));
+        float kBody = exp(-(kAlong * kAlong / 0.62 + kAcross * kAcross / 0.06));
+        float kTail = exp(-((kAlong - 0.62) * (kAlong - 0.62) / 0.22 + kAcross * kAcross / 0.035));
+        float kFish = clamp(kBody * 1.35 + kTail * 0.8, 0.0, 1.0);
+        float kFade = smoothstep(0.05, 0.30, bank) * (1.0 - smoothstep(R * 0.80, R * 0.96, d));
+        vec3 kCol = mod(fk, 3.0) < 0.5 ? vec3(1.0, 0.93, 0.80) : (mod(fk, 3.0) < 1.5 ? vec3(1.0, 0.52, 0.12) : vec3(1.0, 0.76, 0.24));
+        koi += kCol * kFish * kFade;
+      }
+      col += koi * (0.30 + 0.95 * m) * (0.55 + 0.45 * shimmer) * 0.78;
       float leafH = hash12(cell + vec2(31.7, 19.3));
       if (leafH > 0.966 && shore > 0.16) {
         vec3 leafC = leafH > 0.983 ? vec3(0.90, 0.42, 0.09) : vec3(0.96, 0.74, 0.14);
@@ -168,7 +236,12 @@ const WATER_FRAG = /* glsl */ `
 `;
 
 /** One water body: a disc mesh with the shared glyph-field water material. */
-export function createWaterMesh(U, { x, z, r }, style, name) {
+export function createWaterMesh(U, { x, z, r }, style, name, stones = []) {
+  const stoneVecs = [];
+  for (let i = 0; i < 10; i++) {
+    const s = stones[i];
+    stoneVecs.push(s ? new THREE.Vector4(s.x, s.z, s.h ?? 4.5, 1) : new THREE.Vector4(0, 0, 0, 0));
+  }
   const geo = new THREE.CircleGeometry(r + 2.2, 72);
   geo.rotateX(-Math.PI / 2);
   geo.translate(x, 0.045, z);
@@ -191,6 +264,7 @@ export function createWaterMesh(U, { x, z, r }, style, name) {
       uRippleG: { value: new THREE.Vector4(ripple[0], ripple[1], ripple[2], ripple[3]) },
       uCrestG: { value: new THREE.Vector4(crest[0], crest[1], crest[2], crest[3]) },
       uBankG: { value: new THREE.Vector4(bank[0], bank[1], bank[2], bank[3]) },
+      uStones: { value: stoneVecs },
     },
     vertexShader: WATER_VERT,
     fragmentShader: WATER_FRAG,
@@ -206,9 +280,10 @@ export function createWaterMesh(U, { x, z, r }, style, name) {
  * Builds all four i++ water bodies in one group. The returned object is the set's `water`:
  * world.js keeps it in the set group (hidden with the world) and calls update / setQuality.
  */
-export function createWater(U, LAYOUT) {
+export function createWater(U, LAYOUT, opts = {}) {
   const group = new THREE.Group();
   group.name = 'pilgrimageWater';
+  const stones = Array.isArray(opts.poolStones) ? opts.poolStones : [];
   const defs = [
     [LAYOUT.cursedPool, WATER_STYLE.arcane, 'cursedArcanePool'],
     [LAYOUT.graveyardBog, WATER_STYLE.bog, 'graveyardBogPool'],
@@ -216,7 +291,7 @@ export function createWater(U, LAYOUT) {
     [LAYOUT.morningPond, WATER_STYLE.pond, 'greatMorningPond'],
   ];
   const bodies = defs.map(([body, style, name]) => {
-    const mesh = createWaterMesh(U, body, style, name);
+    const mesh = createWaterMesh(U, body, style, name, style === WATER_STYLE.arcane ? stones : []);
     group.add(mesh);
     return { ...body, style, mesh, material: mesh.material };
   });

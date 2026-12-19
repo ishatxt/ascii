@@ -5,6 +5,64 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
+## 2026-12-18 — Session 86: i++ living day–night cycle, wildlife and footprints
+
+**Goal.** Give `i++` one continuous looping day–night timeline (Morning → Afternoon → Evening →
+Night) with dynamic god-rays, water reflections and koi glints, pooled living wildlife and a
+startled bird flock, wet footprints and grass trails, and a fading blue-ash ward ring with enemy
+ember / flinch reactions. Strictly `i++` only; no TTS or voice code; all other maps untouched.
+
+**Done.**
+- `src/world/riverWorld/ambience.js`: rewritten as the day–night controller. Exported
+`DAY_NIGHT = { seconds: 480, start: 0.04 }` and `phaseName(p)`; cyclic `SKY_KEYS` smoothly sample
+ambient, moon colour/direction, fog colour/near/far and biome tint into the shared uniforms each
+frame, with `game.scene.background` tracking `U.uFogColor`. Local `ruinK`/`pondK` keep the stormy
+ruins and autumn sanctuary identities; night adds rain, spores, bog mist, lightning and wind gusts,
+while the sanctuary keeps leaves, pond mist, god-rays, butterflies and fireflies. A fixed 5-slot
+streamed point-light pool scales lantern/rune glow strongest at dusk and night. Exposes `last`,
+`phase`, `timeOfDay`, `setTimeOfDay(p)`, `sample(p)`, `setup`, `setVisible`, `update`, and seeded
+`mulberry32` helper so global `Math.random` stream is untouched.
+- `src/world/riverWorld/life.js` (new): pooled living-world module — slanting god-ray shaft glyphs
+tinted per phase; butterflies and pollen in morning/afternoon; fireflies and wisps in evening/night;
+a 24-bird pooled silhouette flock (`^` `v`) triggered by night lightning or heavy spells
+(`player:spell` destruct/grim/avada, `burstAt`); wet footprints after leaving water; a 96×96
+grass-trail DataTexture over 64 m stamped by player/horse; blue-ash ward ring on `player:ward
+{on:true}` (48 ring marks + 16 dust + additive sparks, radius 3.2) with lingering blue embers and
+a guarded `flinch`/`startReact`/`hitT` reaction on nearby enemies; `stats()`, `setVisible`.
+- `src/world/riverWorld/water.js` + `riverWorld.js`: added shared `uStones[10]` (x, z, height,
+active) populated from the Arcane Pool standing stones; water shader mirrors the sky, nearby
+lantern light pool, standing stones and player glow; pond adds autumn-canopy reflection and four
+drifting koi glints. `createWater(U, LAYOUT, { poolStones })` wires the anchors.
+- `src/render/shaderLib.js` + `src/world/grass.js`: opt-in shared `uTrailTex` (zero 1×1 DataTexture)
+and `uTrailBounds` (Vector4(0,0,0,0)); grass vertex/fragment shader flattens, bends and tints only
+when `uTrailBounds.w > 0.5`, so every other map is unaffected.
+- `src/levels/iplusplus.js`, `src/world/riverWorld.js`: arrival text and comments updated to the
+continuous cycle; `poolStones` passed to water and ambience. `tests/integration/world.mjs`: the
+`water` scenario now covers the phased sky, continuity wrap, god-rays/wildlife/birds, footprints,
+grass trail, world setVisible, ward ring + fake enemy flinch, heavy-spell birds and pool expiry.
+- Docs: CHANGELOG, WHAT'S NEW, ADR-140, ROADMAP, ARCHITECTURE.
+
+**Verified.** `node tests/integration/world.mjs . water` ALL PASSED; new scenario checks every
+phase (ambient/fog/sun height, lantern/rune glow strongest at night), day-night wrap continuity,
+god-ray tints, butterflies/pollen/fireflies, bird bursts on night lightning and heavy spell,
+footprints, grass trail map/bounds, ward ring + enemy flinch, and 1600-frame expiry back to pools.
+Browser check on the i++ dev server (`?level=i%2B%2B&touch=1&quality=low`): morning at the spawn
+bonfire, afternoon and night at the Morning Pond (with a heavy-spell bird burst and ward ring
+active) rendered with `glError 0` and no script/page errors (only a favicon 404); screenshots were
+inspected. Evening is covered by the headless `water` scenario. `glyphcheck` (335 literals, bad=0),
+`changelogcheck` (85 entries, 75 matched) and `npm run build` pass. `lord` passes all checks. The
+full suite (`tests/run.mjs .`, split into individual tasks after the 5-minute command cap) shows
+only the pre-existing unrelated failures: `integ hero + world` (16 coat/cloth/outfit checks),
+`integ` (cape rig, Q/Space bind, mount prompt, event-consumer catalogue), timing shard 1 (one
+102 ms outlier; shards 2/3 and 3/3 pass) and `duel` (floor coverage 18 % vs 22–60 %); the `world`
+scenario and build are green, and no new failures come from `i++`.
+
+**Open / next.** Owner look check of the cycle speeds, god-ray density and pond brightness at the
+real game camera and on the low quality preset; tune `DAY_NIGHT` at the top of
+`src/world/riverWorld/ambience.js`.
+
+---
+
 ## 2026-12-18 — Session 85: Sweeping cast animation for the Protective Circle
 
 **Goal.** Give spell 1 (Protective Circle) its own cinematic cast — a planted wind-up, a full-body

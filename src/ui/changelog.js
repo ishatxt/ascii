@@ -19,6 +19,18 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-18',
+        title: 'i++: living day–night cycle, wildlife and trails',
+        notes: [
+          'The i++ pilgrimage now runs through a full looping day: fresh morning mist, bright afternoon, amber-rose evening and deep indigo night, with the sky, fog and light blending smoothly all the way round.',
+          'Long golden god-rays slant through the trees and over the pond, changing colour with the hour and fading to faint moonlight at night.',
+          'The pools and the Great Morning Pond mirror the current sky, lanterns, standing stones and the hero, with koi glints drifting under the pond surface.',
+          'Butterflies and pollen drift through morning and afternoon, fireflies and wisps glow at dusk and night, and silhouette birds burst from nearby trees on night lightning or a heavy spell.',
+          'Stepping out of water leaves wet footprints, walking or riding bends a grass trail, Spell 1 leaves a fading blue-ash ring, and enemies near the ring catch blue embers and flinch.',
+          'The other maps, combat and colliders are unchanged.',
+        ],
+      },
+      {
+        date: '2026-12-18',
         title: 'Sweeping cast animation for the Protective Circle',
         notes: [
           'Casting the Protective Circle now has its own cinematic move: a planted wind-up, then a full-body sweeping turn that draws the blue ring with the wand.',

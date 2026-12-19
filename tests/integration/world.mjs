@@ -1278,6 +1278,10 @@ const S = {
       for (let i = 0; i < p.array.length; i += 13) if (!Number.isFinite(p.array[i])) geoBad++;
     }
     assert(geoBad === 0 && pond && pond.mesh.geometry.attributes.position.count > 60, 'water geometry is finite and smooth (high-segment discs)');
+    assert(bodies.every((b) => b.material.uniforms.uStones?.value?.length === 10), 'every water body carries the 10-slot standing-stone reflection uniform');
+    assert(byName.cursedArcanePool.material.uniforms.uStones.value.some((v) => v.w === 1), 'the Arcane Pool receives its standing-stone reflection anchors');
+    assert(bodies.every((b) => /skyRefl/.test(b.material.fragmentShader) && /lightRefl/.test(b.material.fragmentShader) && /playerK/.test(b.material.fragmentShader)), 'water shaders mirror the current sky, nearby lanterns and the player glow');
+    assert(/stoneRefl/.test(byName.cursedArcanePool.material.fragmentShader) && /koi/.test(pond.material.fragmentShader), 'the Arcane Pool reflects standing stones and the Morning Pond has drifting koi glints');
     assert(typeof w.grassFactor === 'function' && w.grassFactor(0, 0) === 1 && w.grassHeight(0, 0) === 1, 'water keeps 1:1 grass factors so world.js grass wrapping is a no-op (the set owns its density)');
     assert(F.set.grass.replace === true && F.set.grass.density(pond.x + 1, pond.z) === 0, 'grass is bare in the Morning Pond');
     assert(F.set.grass.density(pond.x, pond.z + pond.r + 9) > 0.5, 'the Morning Sanctuary meadow around the pond is lush');
@@ -1285,10 +1289,13 @@ const S = {
     assert(w.update(0, game) === undefined && w.update(NaN, game) === undefined, 'water update tolerates 0 and NaN dt');
     w.setQuality(0.3); w.setQuality(1);
 
-    // ambience: storm at the bonfire -> warm morning at the pond
+    // continuous day-night ambience: the whole map shares one looping time-of-day clock
     const a = F.set.ambience;
-    assert(!!a && typeof a.setup === 'function' && typeof a.update === 'function', 'i++ has its own multi-stage ambience controller');
+    assert(!!a && typeof a.setup === 'function' && typeof a.update === 'function' && typeof a.setTimeOfDay === 'function', 'i++ has its own continuous day-night ambience controller');
     a.setup(game);
+    const life = a.life;
+    assert(life && typeof life.stats === 'function' && life.stats().trailReady, 'i++ builds its pooled living-world module (god-rays, wildlife, birds, trail, ward ring)');
+    assert(F.U.uTrailTex?.value?.isTexture && F.U.uTrailBounds?.value?.w === 0, 'the grass-trail shader hook starts disabled until the hero walks');
     const focus = F.U.uFocus.value;
     const DT = 1 / 60;
     let bad = 0;
@@ -1305,35 +1312,136 @@ const S = {
         if (game.lights.lights.length > MAX_PL) bad++;
       }
     };
+    const sumLight = () => game.lights.lights.reduce((n, l) => n + (Number.isFinite(l.current) ? l.current : 0), 0);
     const bf = F.world.bonfire ?? F.set.bonfire;
-    focus.set(bf.x + 2, 0, bf.z + 2);
     const g0 = F.world.gusts ?? 0;
-    step(18 * 60);
-    const storm = { amb: F.U.uAmbient.value.r, fogFar: F.U.uFogFar.value, tint: F.U.uBiomeTint.value, add: game.fx.add.count, alpha: game.fx.alpha.count, lights: game.lights.lights.length };
+
+    // ---- Morning (0.10): fresh crisp light, cool-gold low sun, pond mist, god-rays, butterflies, pollen ----
+    a.setTimeOfDay(0.10);
+    focus.set(pond.x, 0, pond.z - pond.r - 1);
+    game.player.position.set(focus.x, 0, focus.z);
+    game.player.state = 'idle';
+    game.player.yaw = 0;
+    step(7 * 60);
+    const sMorn = life.stats();
+    const morning = {
+      amb: F.U.uAmbient.value.r, fogFar: F.U.uFogFar.value, fogNear: F.U.uFogNear.value,
+      fr: F.U.uFogColor.value.r, fb: F.U.uFogColor.value.b, moonY: F.U.uMoonDir.value.y,
+      tint: F.U.uBiomeTint.value, light: sumLight(), add: game.fx.add.count, alpha: game.fx.alpha.count,
+    };
     assert(bad === 0, 'ambience simulation: every sky uniform is finite, scene.background tracks U.uFogColor, lights never exceed MAX_PL');
-    assert(F.U.uBiomeTint.value === 0 && F.U.uFogFar.value < 55 && F.U.uAmbient.value.r < 0.03, `Act I is the dark midnight storm: biome tint 0, fog far ${F.U.uFogFar.value.toFixed(0)} m, cold ambient`);
-    assert((F.world.gusts ?? 0) > g0, 'double-flash lightning fires grass gusts in the storm');
-    assert(storm.add > 15 && storm.alpha > 10 && storm.add < 1200 && storm.alpha < 1200, `storm weather is pooled and bounded (${storm.add} additive, ${storm.alpha} alpha alive)`);
+    assert(a.last.phaseName === 'morning' && a.last.morningK > 0.8, `the clock reaches morning (phase ${a.last.phase.toFixed(2)})`);
+    assert(morning.tint > 0.95 && morning.fogFar > 100 && morning.fogNear > 30 && morning.amb > 0.1, `morning is fresh and open: biome tint ${morning.tint.toFixed(2)}, fog ${morning.fogNear.toFixed(0)}-${morning.fogFar.toFixed(0)} m, ambient ${morning.amb.toFixed(2)}`);
+    assert(sMorn.godRays > 0 && sMorn.shaftGlyphs > 0 && sMorn.butterflies > 0 && sMorn.pollen > 0, `morning emits god-rays (${sMorn.godRays}), butterflies (${sMorn.butterflies}) and pollen (${sMorn.pollen})`);
+    assert(morning.add > 15 && morning.alpha > 10 && morning.add < 1200 && morning.alpha < 1200, `weather is pooled and bounded (${morning.add} additive, ${morning.alpha} alpha alive)`);
     assert(game.lights.lights.length + 1 <= MAX_PL, `streamed light pool + bonfire light stays under MAX_PL (${game.lights.lights.length + 1} <= ${MAX_PL})`);
     const lit = game.lights.lights.filter((l) => l.current > 0.001);
     assert(lit.length >= 1 && lit.length <= 5 && lit.every((l) => [l.x, l.y, l.z, l.current].every(Number.isFinite)), `the light streamer lights the closest landmarks/lanterns around the focus (${lit.length} of 5 slots on)`);
 
-    // walk to the Morning Sanctuary pond: the sky, fog, tint and weather all warm up
+    // ---- Afternoon (0.38): bright warm daylight, high sun, farthest visibility ----
+    a.setTimeOfDay(0.38);
+    step(5 * 60);
+    const sAft = life.stats();
+    const afternoon = { amb: F.U.uAmbient.value.r, fogFar: F.U.uFogFar.value, moonY: F.U.uMoonDir.value.y, tint: F.U.uBiomeTint.value };
+    assert(a.last.phaseName === 'afternoon' && a.last.afternoonK > 0.8, 'the clock reaches afternoon');
+    assert(afternoon.amb > morning.amb && afternoon.fogFar > morning.fogFar && afternoon.moonY > morning.moonY && afternoon.tint > 0.9, `afternoon is brighter, higher-sun and farther-seeing (fog ${afternoon.fogFar.toFixed(0)} m, sun height ${afternoon.moonY.toFixed(2)})`);
+    assert(sAft.butterflies > sMorn.butterflies && sAft.pollen > sMorn.pollen, 'afternoon keeps butterflies and pollen alive');
+
+    // ---- Evening (0.64): amber-rose golden hour, fireflies start, lanterns wake up ----
+    const firefly0 = life.stats().fireflies;
+    a.setTimeOfDay(0.64);
+    step(7 * 60);
+    const sEve = life.stats();
+    const evening = {
+      amb: F.U.uAmbient.value.r, fogFar: F.U.uFogFar.value,
+      fr: F.U.uFogColor.value.r, fb: F.U.uFogColor.value.b, light: sumLight(),
+    };
+    assert(a.last.phaseName === 'evening' && a.last.eveningK > 0.8, 'the clock reaches evening');
+    assert(evening.fr > evening.fb * 1.4 && evening.amb < afternoon.amb && evening.fogFar < afternoon.fogFar && evening.fogFar < 100, `evening is a warm amber-rose golden hour (fog r ${evening.fr.toFixed(2)} > b ${evening.fb.toFixed(2)}, visibility ${evening.fogFar.toFixed(0)} m)`);
+    assert(sEve.fireflies > firefly0 && sEve.godRays > sMorn.godRays, 'evening brings fireflies and warm amber god-rays');
+    assert(evening.light > morning.light * 2 && a.last.glowK > 1.1, `lanterns and rune pools glow stronger at dusk (${evening.light.toFixed(1)} vs morning ${morning.light.toFixed(1)})`);
+
+    // ---- Night (0.86): first at the pond (lantern/rune glow strongest), then the stormy ruins ----
+    a.setTimeOfDay(0.86);
     focus.set(pond.x, 0, pond.z - pond.r - 1);
-    step(8 * 60);
-    assert(F.U.uBiomeTint.value > 0.9 && F.U.uFogFar.value > 100 && F.U.uFogNear.value > 30, `Act IV is the sunlit autumn morning: biome tint ${F.U.uBiomeTint.value.toFixed(2)}, fog ${F.U.uFogNear.value.toFixed(0)}-${F.U.uFogFar.value.toFixed(0)} m`);
-    assert(F.U.uAmbient.value.r > storm.amb * 5 && F.U.uMoonColor.value.r > 0.9, 'ambient and sunlight warm up from storm indigo to golden morning');
-    assert(game.fx.alpha.count > 0 && game.fx.add.count > 0 && bad === 0, 'morning leaves, sun-motes and pond mist are emitted');
+    step(6 * 60);
+    const nightPondLight = sumLight();
+    assert(nightPondLight > morning.light * 2, `lanterns and rune pools glow strongest at night around the pond (${nightPondLight.toFixed(1)} vs morning ${morning.light.toFixed(1)})`);
+    focus.set(bf.x + 2, 0, bf.z + 2);
+    game.player.position.set(focus.x, 0, focus.z);
+    step(16 * 60);
+    const sNight = life.stats();
+    const night = {
+      amb: F.U.uAmbient.value.r, fogFar: F.U.uFogFar.value, fr: F.U.uFogColor.value.r, fb: F.U.uFogColor.value.b,
+      tint: F.U.uBiomeTint.value, light: sumLight(), add: game.fx.add.count, alpha: game.fx.alpha.count,
+    };
+    assert(bad === 0, 'night simulation stays finite: sky uniforms, scene background and light pool');
+    assert(a.last.phaseName === 'night' && a.last.nightK > 0.8, 'the clock reaches night');
+    assert(night.amb < morning.amb * 0.5 && night.fogFar < 60 && night.fogFar < morning.fogFar && night.tint < 0.35 && night.fb > night.fr, `night is deep indigo with tight fog (ambient ${night.amb.toFixed(3)}, visibility ${night.fogFar.toFixed(0)} m)`);
+    assert((F.world.gusts ?? 0) > g0, 'night lightning fires grass gusts');
+    assert(sNight.birdBursts > 0 && sNight.birdsSpawned > 0, 'night lightning startles a flock of silhouette birds out of the trees');
+    assert(night.add > 15 && night.alpha > 10 && night.add < 1200 && night.alpha < 1200, `night weather is pooled and bounded (${night.add} additive, ${night.alpha} alpha alive)`);
+    assert(night.light > morning.light && a.last.glowK > 1.1, `night lanterns stay lit on the ruins side (${night.light.toFixed(1)} vs morning ${morning.light.toFixed(1)})`);
+    assert(sNight.fireflies > sEve.fireflies && sNight.godRays > sEve.godRays, 'fireflies keep drifting at night under faint silver god-rays');
+
+    // ---- continuity: the clock wraps smoothly from deep night back into morning ----
+    const w0 = a.sample(0.999), w1 = a.sample(0.001);
+    const wrapDelta = Math.max(
+      Math.abs(w0.ambient[0] - w1.ambient[0]), Math.abs(w0.fogColor[0] - w1.fogColor[0]),
+      Math.abs(w0.fogNear - w1.fogNear), Math.abs(w0.tint - w1.tint),
+    );
+    assert(wrapDelta < 0.05, `the day-night clock wraps smoothly from night back to morning (delta ${wrapDelta.toFixed(4)})`);
+    assert(['morning', 'afternoon', 'evening', 'night'].every((n, i) => a.sample([0.1, 0.38, 0.64, 0.88][i]).phaseName === n), 'the clock covers morning, afternoon, evening and night');
+    const phases = [0.1, 0.38, 0.64, 0.88].map((p) => a.sample(p));
+    assert(phases[1].fogFar > phases[0].fogFar && phases[3].fogFar < phases[0].fogFar && phases[0].ambient[0] > phases[3].ambient[0], 'afternoon has the widest visibility and night the tightest, darkest sky');
     a.update(NaN, game); a.update(0, game);
+
+    // ---- life: wet footprints leaving the pond and the grass-bend trail ----
+    a.setTimeOfDay(0.16);
+    focus.set(pond.x, 0, pond.z);
+    game.player.position.set(pond.x, 0, pond.z);
+    step(4);
+    const preWalk = life.stats();
+    for (let i = 0; i < 110; i++) {
+      game.player.position.z += 0.25;
+      focus.copy(game.player.position);
+      step(1);
+    }
+    const postWalk = life.stats();
+    assert(postWalk.footprints > preWalk.footprints && postWalk.wet > 0, `stepping out of a water pool leaves wet footprints (${postWalk.footprints - preWalk.footprints})`);
+    assert(postWalk.trailStamps > preWalk.trailStamps && postWalk.trailStrength > 0 && F.U.uTrailBounds.value.w === 1 && F.U.uTrailBounds.value.z === 64, 'walking bends and flattens a grass trail map and enables the opt-in grass bounds');
+    assert(F.U.uTrailTex.value?.image?.width === 96 && postWalk.trailReady, 'the grass trail uses the pooled 96 x 96 texture');
+    a.setVisible(false);
+    assert(F.U.uTrailBounds.value.w === 0, 'hiding the world disables the grass trail hook');
+    a.setVisible(true);
+    assert(F.U.uTrailBounds.value.w === 1, 'showing the world restores the grass trail hook');
+
+    // ---- life: blue-ash ward ring, enemy embers/flinch, heavy-spell bird burst ----
+    const beforeWard = life.stats();
+    let reacted = '';
+    const wp = game.player.position;
+    game.spells = { targets: [{ x: wp.x + 1.2, z: wp.z, dead: false, brain: { startReact(k) { reacted = k; } } }] };
+    game.events.emit('player:ward', { on: true, duration: 8 });
+    const afterWard = life.stats();
+    assert(afterWard.wardRings === beforeWard.wardRings + 1 && afterWard.wardMarks > beforeWard.wardMarks, 'Spell #1 stamps a fading blue-ash ember ring wherever it erupts');
+    assert(afterWard.enemyReacts === beforeWard.enemyReacts + 1 && reacted === 'flinch' && afterWard.enemyEmbers > beforeWard.enemyEmbers, 'enemies near the blue-fire ring take lingering blue embers and a flinch reaction');
+    game.events.emit('player:ward', { on: false, duration: 0 });
+    assert(life.stats().wardRings === afterWard.wardRings, 'the end of the ward does not stamp another ring');
+    game.spells = undefined;
+    step(5 * 60); // let earlier lightning birds land before the heavy-spell burst
+    const beforeBirds = life.stats();
+    game.events.emit('player:spell', { spell: 'destruct', name: 'Destructive Spell' });
+    const afterBirds = life.stats();
+    assert(afterBirds.birdBursts > beforeBirds.birdBursts && afterBirds.birdsSpawned > beforeBirds.birdsSpawned && afterBirds.activeBirds > 0, 'a heavy spell startles the silhouette bird flock from nearby trees');
 
     // emission stops -> every particle expires back to its pool
     let t = game.time;
-    for (let i = 0; i < 900; i++) {
+    for (let i = 0; i < 1600; i++) {
       t += DT;
       game.fx.alpha.update(DT, t);
       game.fx.add.update(DT, t);
     }
-    assert(game.fx.alpha.count === 0 && game.fx.add.count === 0, 'every raindrop, leaf, mote and mist wisp expires back to the pool');
+    assert(game.fx.alpha.count === 0 && game.fx.add.count === 0, 'every raindrop, leaf, god-ray, bird, ember and mist wisp expires back to the pool');
   },
 
 };

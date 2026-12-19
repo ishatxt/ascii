@@ -2772,6 +2772,20 @@ A level: `{ id, aliases, name, sub, world, buildSet(U, colliders), createBoss(ga
   Water prints through the untagged alpha-0 pass-through (NO blending) using world-atlas glyphs
   only; animation is `uTime` + pooled glyph particles. The existing maps (`forest.js` without
   `opts.water`, `field.js`, `courtyard.js`, `throneHall.js`) build no water.
+  The current Long Pilgrimage `i++` set (`createRiverWorld` at `world/riverWorld.js`, modules
+  `world/riverWorld/{layout,foliage,architecture,water,ambience,life}.js`; ADR-140) builds its four
+  pools with `createWater(U, LAYOUT, { poolStones })` and returns `water: { group, bodies,
+  grassFactor, grassHeight, update, setQuality }`. Its `ambience` (`createPilgrimageAmbience({ treeSpots,
+  poolStones })`) is a continuous day–night controller, not a static sky: `DAY_NIGHT = { seconds,
+  start }` at the top of `ambience.js` is the cycle-speed tuning point; `phaseName(p)` names the
+  0.00–0.25 morning / 0.25–0.55 afternoon / 0.55–0.75 evening / 0.75–1.00 night phases. Besides
+  `setup/update`, it exposes `last` (current phase, weights, ruinK/pondK, glowK), `life` (the pooled
+  `createPilgrimageLife` module: god-rays, butterflies/pollen, fireflies/wisps, 24 birds, wet
+  footprints, grass trail map, ward ring + enemy ember/flinch), `setTimeOfDay(p)`, `sample(p)` (pure
+  phase sample) and `setVisible(bool)`. `i++` is the only map that sets `uStones[10]` (Arcane Pool
+  standing-stone reflection anchors) and `uTrailTex` / `uTrailBounds` (opt-in grass trail; zero
+  defaults elsewhere), and its `player:ward` / `player:spell` subscribers only read those existing
+  events. Other maps keep their own sets and water-free shaders unchanged.
   A set may also bring its own night and weather (ADR-070; the Obsidian Throne's set does):
   - `sky: { moonColor, moonDir, ambient, fogColor, fogNear, fogFar }` (all optional): world.js writes
     it into the shared uniforms once, right after the set is built.
