@@ -24,6 +24,11 @@ export const HERO_LOOKS = Object.freeze({
 export const DEFAULT_LOOK = 'wizard';
 export const LOOK_IDS = Object.keys(HERO_LOOKS);
 
+/** The spellcasting looks: pure wand free-cast combat (PROMPT step 2). */
+export const CASTER_LOOKS = Object.freeze(['wizard', 'witch']);
+/** True for the wand-only casters (wizard, witch); false for the sword looks (knight, grim, vampire). */
+export const isCasterLook = (id) => id === 'wizard' || id === 'witch';
+
 /** The look registered under `id`, or null. */
 export const getLook = (id) => (typeof id === 'string' && Object.hasOwn(HERO_LOOKS, id) ? HERO_LOOKS[id] : null);
 

@@ -18,6 +18,19 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-19',
+        title: 'Free-cast wand spellcasting, the owl companion and the horse overhaul',
+        notes: [
+          'The Wizard and Witch now fight with pure wand magic: flick the light attack for a three-step combo of Arcane Bolts, twin Glyph Shards and a piercing pulse, or use the heavy two-beat Arcane Wave that bends the grass and staggers foes.',
+          'Wand casts have no cooldowns, cancel freely into a dodge or movement, and the existing spell slots are free to cast as well.',
+          'The Wizard and Witch have a new poised caster stance, fluid walk and run wand aim, smooth cast transitions and a faint glow at the wand tip.',
+          'An ASCII owl companion now soars beside you, banks into turns, perches on nearby stones and lanterns when you stop, and bursts up shedding feathers when spells or lightning crack.',
+          'The horse turns freely with the keyboard or touch stick, accelerates, brakes and reverses smoothly, and runs much faster at trot and gallop with dust, grass gusts and a wider camera at speed.',
+          'The horse now slides around trees, stones, arches and boulders instead of passing through them, and the rider sits naturally through the stride.',
+          'Knight, Grim and every sword enemy keep their existing blades, swings and stances.',
+        ],
+      },
+      {
         date: '2026-12-18',
         title: 'i++: living day–night cycle, wildlife and trails',
         notes: [

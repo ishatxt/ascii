@@ -8,6 +8,7 @@ import { BLOW } from '../../world/breakTuning.js';
 import { ARTS, ART_SCHOOLS, SCHOOL_ORDER, artIn, fireArt, updateArts } from './bossArts.js';
 import { buildGrim, updateGrim, removeGrim, triggerVanishGrim } from './grim.js';
 import { wardCastSweepK } from './anim.js';
+import { isCasterLook } from './gear/looks.js';
 
 // The wizard's spells (phase 1C). Five spells, one shared cast pipeline:
 //
@@ -65,6 +66,26 @@ export const SPELLS = Object.freeze({
   },
 });
 export const SPELL_ORDER = Object.freeze(['ward', 'grim', 'bolt', 'lumos', 'broom']);
+/** Wizard / Witch free-cast wand spells (LMB 3-hit combo, RMB heavy surge): zero cooldown, always
+ *  ready. Not on the 1–5 hotbar; player.js starts them with the same cast state as the spells. */
+export const WAND_CASTS = Object.freeze({
+  wandBolt: {
+    id: 'wandBolt', name: 'Arcane Bolt', castTime: 0.26, castAt: 0.1, cooldown: 0,
+    speed: 36, range: 27, damage: 15, poise: 8, heavy: false, radius: 0.7, moveScale: 0.85, wandCombo: 1,
+  },
+  wandShards: {
+    id: 'wandShards', name: 'Glyph Shards', castTime: 0.28, castAt: 0.1, cooldown: 0,
+    speed: 32, range: 25, damage: 10, poise: 6, heavy: false, radius: 0.62, moveScale: 0.85, wandCombo: 2, count: 2, spread: 0.13,
+  },
+  wandPulse: {
+    id: 'wandPulse', name: 'Arcane Pulse', castTime: 0.36, castAt: 0.13, cooldown: 0,
+    speed: 44, range: 29, damage: 24, poise: 20, heavy: false, radius: 1.15, moveScale: 0.8, wandCombo: 3, pierce: 2,
+  },
+  wandWave: {
+    id: 'wandWave', name: 'Arcane Wave', castTime: 0.58, castAt: 0.26, cooldown: 0,
+    range: 9.5, cone: 0.8, radius: 1.5, damage: 46, poise: 42, heavy: true, moveScale: 0.35,
+  },
+});
 /** The six hotbar slots of a school (bossArts.js ART_SCHOOLS): 6 7 8 9 0 - on the keyboard. */
 export const ART_SLOTS = 6;
 
@@ -131,7 +152,7 @@ export class Spellbook {
     this.player = player;
     this.order = SPELL_ORDER;
     // every spell in SPELLS has a cooldown slot, including chord-only spells off SPELL_ORDER
-    this.cd = Object.fromEntries(Object.keys(SPELLS).map((id) => [id, 0]));
+    this.cd = Object.fromEntries([...Object.keys(SPELLS), ...Object.keys(WAND_CASTS)].map((id) => [id, 0]));
     // the bosses' arts (bossArts.js): the school on the hotbar, its cooldowns, and what is in the air
     this.school = SCHOOL_ORDER[0];
     this.artCd = Object.fromEntries(Object.keys(ARTS).map((id) => [id, 0]));
@@ -168,7 +189,7 @@ export class Spellbook {
 
   /** The spell's or art's data (SPELLS, then bossArts.js ARTS), or null. */
   def(id) {
-    return SPELLS[id] ?? ARTS[id] ?? null;
+    return SPELLS[id] ?? WAND_CASTS[id] ?? ARTS[id] ?? null;
   }
 
   /** The art on hotbar slot i of the school in hand (null past the sixth). */
@@ -212,7 +233,13 @@ export class Spellbook {
 
   /** A spell's or an art's cooldown clock (s left). */
   _cdOf(id) {
+    if (WAND_CASTS[id]) return 0;
     return SPELLS[id] ? this.cd[id] : this.artCd[id];
+  }
+
+  /** Wizard / Witch: pure free-cast wand combat (zero cooldowns, no lockout timers). */
+  _caster() {
+    return isCasterLook(this.player?.look);
   }
 
   /** The Lab's "free casts" (player.debug.freeCasts): nothing ever starts a cooldown. */
@@ -221,13 +248,15 @@ export class Spellbook {
   }
 
   ready(id) {
-    return !!this.def(id) && this._cdOf(id) <= 0;
+    if (!this.def(id)) return false;
+    if (this._caster() && !ARTS[id]) return true; // free casting: never locked out
+    return this._cdOf(id) <= 0;
   }
 
   /** Ask for a spell / art (input): the cast state starts on the next tick if it is ready. */
   request(id) {
     if (!this.def(id)) return false;
-    if (this._cdOf(id) > 0) {
+    if (this._cdOf(id) > 0 && !(this._caster() && !ARTS[id])) {
       this._emit('player:spellFail', { spell: id, reason: 'cooldown' });
       return false;
     }
@@ -246,7 +275,7 @@ export class Spellbook {
   fire(id) {
     const def = this.def(id);
     if (!def) return false;
-    if (this._cdOf(id) > 0) return false;
+    if (this._cdOf(id) > 0 && !(this._caster() && !ARTS[id])) return false;
     // the bosses' arts (bossArts.js): their own cooldowns, their own effects
     if (ARTS[id]) {
       if (!this._free()) this.artCd[id] = def.cooldown;
@@ -259,7 +288,7 @@ export class Spellbook {
       this._emit('player:spellFail', { spell: id, reason: this.broom ? 'owned' : 'riding' });
       return false;
     }
-    if (!this._free()) this.cd[id] = def.cooldown;
+    if (!this._free() && !(this._caster() && !ARTS[id])) this.cd[id] = def.cooldown;
     // Avada resolves its beam line at the release so the thunder can be timed to the impact
     let delay = 0;
     if (id === 'avada') delay = this._avada();
@@ -272,6 +301,12 @@ export class Spellbook {
       case 'bolt': this._bolt(); break;
       case 'lumos': this._lumos(); break;
       case 'broom': this._summonBroom(); break;
+      case 'wandBolt':
+      case 'wandShards':
+      case 'wandPulse':
+        this._wandShot(def);
+        break;
+      case 'wandWave': this._wandWave(def); break;
       default: break;
     }
     return true;
@@ -341,6 +376,110 @@ export class Spellbook {
     });
     this._spark(t.x, t.y, t.z, 6, [1.2, 1.5, 2.6]);
     this._light(t.x, t.y, t.z, [0.6, 0.7, 1.5], 1.6, 5, 0.25);
+  }
+
+  /** The wand's aimed direction (cursor ground point, else facing). */
+  _aimDir() {
+    const p = this.player.position;
+    let dx = Math.sin(this.player.yaw), dz = Math.cos(this.player.yaw);
+    const mx = this.game.mouseGround?.x, mz = this.game.mouseGround?.z;
+    if (Number.isFinite(mx + mz)) {
+      const l = Math.hypot(mx - p.x, mz - p.z);
+      if (l > 0.5) { dx = (mx - p.x) / l; dz = (mz - p.z) / l; }
+    }
+    return { dx, dz };
+  }
+
+  /** Arcane Bolt / twin Glyph Shard volley / piercing Arcane Pulse: cyan-white glyph projectiles. */
+  _wandShot(def) {
+    const p = this.player.position, t = this.tip(new THREE.Vector3());
+    const { dx, dz } = this._aimDir();
+    const n = def.count ?? 1;
+    const spread = def.spread ?? 0;
+    const id = def.id;
+    for (let k = 0; k < n; k++) {
+      const off = n > 1 ? (k - (n - 1) / 2) * spread : 0;
+      const c = Math.cos(off), s = Math.sin(off);
+      const ux = dx * c - dz * s, uz = dx * s + dz * c;
+      this.projectiles.push({
+        x: t.x + ux * 0.28 + (n > 1 ? -uz * (k - 0.5) * 0.14 : 0), y: Math.max(0.95, t.y),
+        z: t.z + uz * 0.28 + (n > 1 ? ux * (k - 0.5) * 0.14 : 0),
+        vx: ux * def.speed, vz: uz * def.speed, life: def.range / def.speed, dist: 0, trail: 0,
+        def, spell: id, kind: 'arcane', pierce: def.pierce ?? 0, hitT: new Set(), hitBoss: new Set(),
+      });
+    }
+    const big = def.id === 'wandPulse';
+    this._spark(t.x, t.y, t.z, big ? 11 : 6, [1.1, 2.1, 2.7]);
+    this._light(t.x, t.y, t.z, [0.55, 1.35, 2.2], big ? 2.4 : 1.5, big ? 6 : 4.5, 0.22);
+    if (big) {
+      // wrist-thrust micro-recoil burst
+      this._ring(p.x + dx * 0.7, p.z + dz * 0.7, 0.45, 'void', 1.0, 14);
+      for (let i = 0; i < 5; i++) this._mote(p.x + dx * rr(0.4, 1.1) + rr(-0.25, 0.25), rr(0.9, 1.5), p.z + dz * rr(0.4, 1.1) + rr(-0.25, 0.25), [0.8, 1.8, 2.6]);
+      this.game.shake?.(0.08);
+    }
+    if (def.id === 'wandBolt') {
+      for (let i = 0; i < 3; i++) this._mote(t.x + dx * rr(0.1, 0.6), t.y + rr(-0.1, 0.2), t.z + dz * rr(0.1, 0.6), [0.8, 1.8, 2.6]);
+    }
+    this._emit('player:wand', { cast: id, name: def.name, combo: def.wandCombo ?? 0 });
+  }
+
+  /** Heavy free-cast: a bright two-beat Arcane Wave — cone burst, gust, lights, heavy stagger. */
+  _wandWave(def) {
+    const p = this.player.position, t = this.tip(new THREE.Vector3());
+    const { dx, dz } = this._aimDir();
+    const yaw = Math.atan2(dx, dz);
+    const waveColor = [1.6, 2.2, 2.8];
+    let hits = 0;
+    for (const T of this.targets) {
+      if (T.dead) continue;
+      const ddx = T.x - p.x, ddz = T.z - p.z, d = Math.hypot(ddx, ddz);
+      if (d > def.range || d < 0.2) continue;
+      const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(ddx, ddz) - yaw), Math.cos(Math.atan2(ddx, ddz) - yaw)));
+      if (ang > def.cone) continue;
+      this._damage(T, def.damage, T.x, T.z, 'wandWave');
+      T.leanV += 6.5; // heavy stagger
+      hits++;
+    }
+    const boss = this._boss();
+    if (boss) {
+      const B = this._bossAlong(boss, p.x, p.z, p.x + dx * def.range, p.z + dz * def.range, 1.2, def.radius);
+      if (B && this._damageBoss(boss, B.h, def.damage, B.x, B.z, 'wandWave') > 0) hits++;
+    }
+    // visible energy arc: dense bright heat blobs sweeping forward in a fan
+    const F = this.game.fx?.fire;
+    if (F?.spawn) {
+      for (let i = 0; i < 46; i++) {
+        const a = yaw + rr(-def.cone, def.cone) * 0.92;
+        const r = rr(0.7, def.range * 0.85);
+        const x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
+        F.spawn({
+          x, y: rr(0.25, 1.85), z, vx: Math.sin(a) * rr(1.5, 5.2), vy: rr(0.2, 1.9), vz: Math.cos(a) * rr(1.5, 5.2),
+          life: rr(0.28, 0.62), size: rr(0.5, 1.05), sizeEnd: 0.14, heat: rr(1.3, 2.0), heatEnd: 0.12,
+          kind: i % 3 === 0 ? 'void' : 'steel', drag: 2.0, gravity: 0.5,
+        });
+      }
+    }
+    for (let i = 0; i < 5; i++) {
+      const r = 0.9 + i * 1.35;
+      this._ring(p.x + dx * r * 0.55, p.z + dz * r * 0.55, r * 0.55, 'void', 1.25 - i * 0.12, 18);
+    }
+    this._spark(p.x + dx * 1.5, 1.25, p.z + dz * 1.5, 26, [1.15, 2.15, 2.8]);
+    for (let i = 0; i < 16; i++) {
+      const a = yaw + rr(-def.cone, def.cone) * 0.9, r = rr(0.6, def.range * 0.8);
+      this._mote(p.x + Math.sin(a) * r, rr(0.3, 2.2), p.z + Math.cos(a) * r, [0.75, 1.8, 2.7]);
+    }
+    // lights up the grass, trees and stones around the surge
+    const fx = p.x + dx * 2.6, fz = p.z + dz * 2.6;
+    this._light(fx, 1.6, fz, [0.65, 1.5, 2.4], 5.8, 13, 0.65);
+    this._light(t.x, t.y, t.z, [1.6, 2.2, 2.9], 3.2, 7, 0.3);
+    this.game.world?.gust?.(fx, fz, 2.6, 11);
+    this._tintZone(7811, fx, 1.2, fz, def.range * 0.8, def.range * 0.8, 0.28);
+    this.game.shake?.(0.36);
+    this.game.punch?.(2.6);
+    this._emit('player:wand', { cast: 'wandWave', name: def.name, combo: 0, hits });
+    this._emit('player:wandWave', { x: fx, z: fz, hits });
+    // world reactivity: the owl starts into a quick climb and sheds a few feathers
+    this.game.owl?.startle?.(p.x + dx * 2, p.z + dz * 2);
   }
 
   _lumos() {
@@ -898,6 +1037,16 @@ export class Spellbook {
     for (const id in this.artCd) if (this.artCd[id] > 0) this.artCd[id] = Math.max(0, this.artCd[id] - dt);
     if (this.pending && this.time - this.pendingT > 0.45) this.pending = null;
 
+    // Wizard / Witch: a faint arcane glint gathers on the wand tip at rest (the ready glow)
+    if (this._caster() && this.player.alive !== false && !this.lumos.on) {
+      this.wandGlowT = (this.wandGlowT ?? 0) - dt;
+      if (this.wandGlowT <= 0) {
+        this.wandGlowT = 0.16;
+        const t = this.tip(new THREE.Vector3());
+        this._mote(t.x, t.y, t.z, [0.7, 1.7, 2.6]);
+      }
+    }
+
     // the protective circle: its timer, the ring that follows him, and the ring's fade
     if (this.ward.t > 0) {
       this.ward.t = Math.max(0, this.ward.t - dt);
@@ -977,9 +1126,13 @@ export class Spellbook {
   }
 
   _updateProjectiles(dt) {
-    const def = SPELLS.bolt;
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const b = this.projectiles[i];
+      const def = b.def ?? SPELLS.bolt;
+      const id = b.spell ?? 'bolt';
+      const arc = b.kind === 'arcane';
+      const sparkCol = arc ? [1.1, 2.1, 2.8] : [1.4, 1.1, 2.4];
+      const trailKind = arc ? 'steel' : 'void';
       const sx = b.x, sz = b.z;
       b.x += b.vx * dt;
       b.z += b.vz * dt;
@@ -987,31 +1140,48 @@ export class Spellbook {
       b.dist += Math.hypot(b.x - sx, b.z - sz);
       b.trail -= dt;
       if (b.trail <= 0) {
-        b.trail = 0.018;
-        this.game.fx?.fire?.spawn?.({ x: b.x, y: b.y, z: b.z, vx: b.vx * 0.03, vy: rr(-0.1, 0.25), vz: b.vz * 0.03, life: 0.24, size: 0.5, sizeEnd: 0.12, heat: 1.45, heatEnd: 0.12, kind: 'void', drag: 1.4 });
-        if (rnd() < 0.35) this._mote(b.x, b.y, b.z, [1.1, 1.3, 2.2]);
+        b.trail = arc ? 0.014 : 0.018;
+        this.game.fx?.fire?.spawn?.({ x: b.x, y: b.y, z: b.z, vx: b.vx * 0.03, vy: rr(-0.1, 0.25), vz: b.vz * 0.03, life: arc ? 0.2 : 0.24, size: arc ? 0.46 : 0.5, sizeEnd: 0.12, heat: arc ? 1.75 : 1.45, heatEnd: 0.12, kind: trailKind, drag: 1.4 });
+        if (rnd() < (arc ? 0.5 : 0.35)) this._mote(b.x, b.y, b.z, arc ? [0.8, 1.8, 2.7] : [1.1, 1.3, 2.2]);
       }
       let hit = null;
       for (const T of this.targets) {
         if (T.dead) continue;
+        if (b.hitT?.has(T)) continue;
         if (Math.hypot(T.x - b.x, T.z - b.z) <= def.radius) { hit = T; break; }
       }
       if (hit) {
-        this._damage(hit, def.damage, b.x, b.z, 'bolt');
-        this._spark(b.x, b.y, b.z, 12, [1.4, 1.1, 2.4]);
-        this.game.shake?.(0.1);
+        this._damage(hit, def.damage, b.x, b.z, id);
+        this._spark(b.x, b.y, b.z, arc ? 9 : 12, sparkCol);
+        this.game.shake?.(arc ? 0.07 : 0.1);
+        if (b.pierce > 0) {
+          // Piercing Bolt / Arcane Pulse: punch through and carry on, a little weaker each body
+          b.pierce--;
+          b.hitT?.add(hit);
+          b.def = { ...def, damage: def.damage * 0.72, poise: (def.poise ?? 0) * 0.7 };
+          hit = null;
+        }
       } else {
         // no dummy in the way: a boss's body takes the bolt (the level's own, or a Lab spawn)
         const boss = this._boss();
         const B = boss ? this._bossAlong(boss, sx, sz, b.x, b.z, b.y, def.radius) : null;
         if (B) {
           hit = B.h;
-          if (this._damageBoss(boss, B.h, def.damage, B.x, B.z, 'bolt') > 0) this.game.shake?.(0.1);
-          else this._spark(B.x, b.y, B.z, 8, [1.2, 1.1, 2.0]); // his guard turned it
+          if (b.hitBoss?.has(B.h)) hit = null;
+          else if (this._damageBoss(boss, B.h, def.damage, B.x, B.z, id) > 0) this.game.shake?.(arc ? 0.07 : 0.1);
+          else this._spark(B.x, b.y, B.z, 8, arc ? [1.0, 1.8, 2.5] : [1.2, 1.1, 2.0]); // his guard turned it
+          if (B && (b.hitBoss?.has(B.h) || hit) && B.h) {
+            if (b.pierce > 0) {
+              b.pierce--;
+              b.hitBoss?.add(B.h);
+              b.def = { ...def, damage: def.damage * 0.72, poise: (def.poise ?? 0) * 0.7 };
+              hit = null;
+            }
+          }
         }
       }
       if (hit || b.life <= 0 || b.dist > def.range) {
-        if (!hit) this._spark(b.x, b.y, b.z, 7, [1.2, 1.1, 2.0]);
+        if (!hit) this._spark(b.x, b.y, b.z, 7, sparkCol);
         this.projectiles.splice(i, 1);
       }
     }

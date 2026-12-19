@@ -697,6 +697,15 @@ Spec: `docs/specs/ash-disciple.md`.
       gallop, turn, brake, E dismount, and the Q Starlight Dash with a cold trail; player state
       `ride`, the existing collision and a seated pose; field only, the boss arenas untouched;
       ADR-131)
+- [x] Wizard / Witch pure free-cast wand combat: 3-step light combo, two-beat heavy wave, free-cast
+      spell slots, poised caster stance and wand-tip glow; sword combat preserved for Knight, Grim,
+      vampire and sword enemies (ADR-141)
+- [x] ASCII owl companion: articulated head tracking, layered plumage, two-segment wings, fanned
+      tail, soaring / circling / perch / shoulder / startle states, feather glyphs, letter hooks
+      (ADR-141)
+- [x] Horse steering and speed overhaul: full 360° keyboard + analog touch steering, higher trot and
+      gallop speeds, gallop camera pull-back / FOV / follow lag, hoof dust and grass gusts, rider
+      alignment and circle-slide collision (ADR-141)
 - [ ] Horse polish: the owner's on-screen look check, pad bindings for mount / dash, a dedicated
       hoofbeat clip
 - [ ] Broom audio; pad bindings for mount / teleport

@@ -68,6 +68,10 @@ export class CameraRig {
     this.trauma = 0;
     this.t = 0;
     this.extraZoom = 0; // gameplay may push the camera out (e.g. boss framing), in meters
+    // horseback gait feel: 0 = on foot / idle .. 1 = full gallop. Pulls the camera back, widens the
+    // field of view and loosens the follow (so the horse leads the frame) — eased in and out.
+    this.rideTarget = 0;
+    this.rideK = 0;
     // a cinematic moment (flow.cinematic): `zoom` m added to the distance (negative = in close) and
     // the follow focus leaned `w` (0..1) toward (x, z); flow eases them in and out
     this.cine = { zoom: 0, x: 0, z: 0, w: 0 };
@@ -191,20 +195,36 @@ export class CameraRig {
     return Math.min(e, this.maxExtraZoom) + k;
   }
 
+  /** Horse gallop camera feel for this frame (0..1); eased in update(). */
+  setRideFeel(k) { this.rideTarget = clamp(Number.isFinite(k) ? k : 0, 0, 1); }
+
   update(dt, desiredFocus) {
     const c = CONFIG.camera;
     this.t += dt;
     const C = this.cine;
+    this.rideK = damp(this.rideK, this.rideTarget, 2.8, dt);
+    const rk = this.rideK;
+    // field of view: the base view (portrait phones open it) plus a gallop widening
+    const aspect = this.camera?.aspect;
+    const baseFov = fovFor(aspect);
+    const wantFov = baseFov + rk * 5.5;
+    if (this.camera && Math.abs((this.camera.fov || 0) - wantFov) > 0.01) {
+      this.camera.fov = wantFov;
+      this.camera.updateProjectionMatrix();
+    }
     if (C.w > 0 && Number.isFinite(C.x + C.z + C.w)) {
       desiredFocus = this._cineFocus.copy(desiredFocus);
       desiredFocus.x += (C.x - desiredFocus.x) * Math.min(1, C.w);
       desiredFocus.z += (C.z - desiredFocus.z) * Math.min(1, C.w);
     }
     const b = this._base;
-    b.x = damp(b.x, desiredFocus.x, c.followLambda, dt);
+    const follow = c.followLambda * (1 - 0.42 * rk); // a gallop lets the rider lead the frame
+    b.x = damp(b.x, desiredFocus.x, follow, dt);
     b.y = damp(b.y, desiredFocus.y, c.followLambda, dt);
-    b.z = damp(b.z, desiredFocus.z, c.followLambda, dt);
-    this.distance = damp(this.distance, this.targetDistance + this._extra(), 4, dt);
+    b.z = damp(b.z, desiredFocus.z, follow, dt);
+    // pull back with the gait (scaled to the phone's closer profile like the punch)
+    const rideZoom = rk * 4.5 * (this.defaultDistance / c.distance);
+    this.distance = damp(this.distance, this.targetDistance + this._extra() + rideZoom, 4, dt);
     this.wheelDistance = damp(this.wheelDistance, this.targetDistance, 4, dt);
     if (!Number.isFinite(this.wheelDistance)) this.wheelDistance = this.targetDistance;
     this._fit(dt);

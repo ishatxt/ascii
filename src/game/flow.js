@@ -863,6 +863,7 @@ export class GameFlow {
     this._try(() => g.spells?.clear?.(), 'spells.clear');
     this._try(() => g.player?.flight?.cancel?.('reset'), 'flight.cancel');
     this._try(() => g.player?.horse?.reset?.(), 'horse.reset');
+    this._try(() => g.owl?.reset?.(), 'owl.reset');
     this._try(() => g.teleport?.clear?.(), 'teleport.clear');
     this._try(() => {
       g.fx?.add?.clear?.();

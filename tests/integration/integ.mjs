@@ -7271,9 +7271,9 @@ async function scenarioLooks() {
       `?heroLook= picks an outfit (case-insensitive; unknown or absent: ${DEFAULT_LOOK}); heroLookUrl sets / clears it and keeps the other params`);
   }
   // (B) the registry and its data: every loadout resolves, every tint names a cloth / metal part (never
-  // the skin, the eyes, the blade, the gem or the flask) with sane numbers, the sword is the hero's
+  // the skin, the eyes, the blade or the flask; the gem is the weapon's glow) with sane numbers, the sword is the hero's
   {
-    const FORBID = new Set(['skin', 'eye', 'blade', 'bladeTip', 'gem', 'flask']);
+    const FORBID = new Set(['skin', 'eye', 'blade', 'bladeTip', 'flask']);
     const okN = (a, n, lo, hi) => Array.isArray(a) && a.length === n && a.every((x) => Number.isFinite(x) && x >= lo && x <= hi);
     const bad = [];
     for (const id of LOOK_IDS) {
@@ -7290,7 +7290,7 @@ async function scenarioLooks() {
       for (const [name, t] of Object.entries(L.tint ?? {})) {
         if (!HERO_INK[name] || FORBID.has(name)) bad.push(`${id}: tint ${name}`);
         if (t.fill && !okN(t.fill, 3, 0, 1.2)) bad.push(`${id}: ${name}.fill`);
-        if (t.ink && !okN(t.ink, 3, 0, 2)) bad.push(`${id}: ${name}.ink`);
+        if (t.ink && !okN(t.ink, 3, 0, 4)) bad.push(`${id}: ${name}.ink`);
         if (t.emissive && !okN(t.emissive, 3, 0, 4)) bad.push(`${id}: ${name}.emissive`);
         if (t.spec && !okN(t.spec, 2, -1e9, 1e9)) bad.push(`${id}: ${name}.spec`);
         for (const k of ['rim', 'sub', 'inkGlow', 'glowK']) if (t[k] != null && !Number.isFinite(t[k])) bad.push(`${id}: ${name}.${k}`);
@@ -8007,6 +8007,12 @@ async function scenarioTouch() {
   frames(0.05);
   assert(!t.autoAim && game.mouseGround.x > p.position.x + 3 && Math.abs(game.mouseGround.z - p.position.z) < 0.5, 'no target: aim follows the stick (east)');
   // ---- mobile spells and broom flight: the same virtual actions as the PC keys (spell1–5, mount, dodge/sprint)
+  // (the sword-look attack checks above ran as the knight; the spell box is the Wizard's)
+  const { HERO_LOOKS: TOUCH_LOOKS } = await imp('src/entities/player/gear/looks.js');
+  p.setLoadout(TOUCH_LOOKS.wizard.loadout);
+  p.look = 'wizard';
+  game.heroLook = 'wizard';
+  frames(0.1);
   {
     const sp = game.spells;
     const root = cls('tc-root'), spellBox = cls('tc-spells');
@@ -8038,9 +8044,8 @@ async function scenarioTouch() {
     tapBtn(castU, 61);
     assert(p.state === 'cast' && p.castId === 'ward' && input.act('spell1') === false, `CAST starts the ward cast and releases its virtual key (${p.state} / ${p.castId})`);
     frames(SPELLS.ward.castAt + 0.25);
-    assert(c('player:cast') === c0 + 1 && c('player:ward') === w0 + 1 && sp.cd.ward > 0 && sp.ward.t > 0, `CAST fires the same ward spell (cast +${c('player:cast') - c0}, ward +${c('player:ward') - w0}, cd ${sp.cd.ward.toFixed(1)} s)`);
-    const cdTxt = txt(cells[0], 'm');
-    assert(cells[0].classList.contains('cd') && cells[0].classList.contains('active') && cdTxt === String(Math.ceil(sp.cd.ward)) && Number(cells[0].style.getPropertyValue?.('--tc-cd') ?? cells[0].style['--tc-cd']) > 0, `the cell shows the cooldown countdown and bar ("${cdTxt}")`);
+    assert(c('player:cast') === c0 + 1 && c('player:ward') === w0 + 1 && sp.cd.ward === 0 && sp.ward.t > 0, `CAST fires the same ward spell, free-cast for a Wizard (cast +${c('player:cast') - c0}, ward +${c('player:ward') - w0}, cd ${sp.cd.ward} s)`);
+    assert(cells[0].classList.contains('active') && !cells[0].classList.contains('cd'), 'the cell shows the ward active with no lockout countdown');
     frames(SPELLS.ward.castTime + 0.2);
     sp.cd.ward = 0;
     sp.ward.t = 0;
@@ -8107,6 +8112,11 @@ async function scenarioTouch() {
     cells[0].classList.remove('active');
   }
   // held upright (portrait): the game plays on, the controls move to the lower part of the screen, the camera opens
+  // (back to the sword look: the portrait ATTACK tap must not fire a wand bolt into the dragon)
+  p.setLoadout(TOUCH_LOOKS.knight.loadout);
+  p.look = 'knight';
+  game.heroLook = 'knight';
+  frames(0.1);
   {
     const st0 = game.state, dist0 = rig.defaultDistance;
     touch('pointerdown', zone, 24, 150, 300); // a held stick is let go when the phone is turned
@@ -8137,7 +8147,7 @@ async function scenarioTouch() {
     globalThis.innerWidth = 844;
     globalThis.innerHeight = 390;
     frames(0.1);
-    assert(!t.portrait && !rig.portrait && rig.lead === 0 && near(rig.defaultDistance, dist0, 1e-6) && game.state === st0, 'landscape again: the landscape camera and layout back, still playing');
+    assert(!t.portrait && !rig.portrait && rig.lead === 0 && near(rig.defaultDistance, dist0, 1e-6) && game.state === st0, `landscape again: the landscape camera and layout back, still playing (portrait ${t.portrait}/${rig.portrait}, lead ${rig.lead}, dist ${rig.defaultDistance}/${dist0}, state ${game.state}/${st0})`);
   }
   // the Lab switch turns it all off again: desktop camera, quality and HUD back
   t.setActive(false);
@@ -10085,7 +10095,7 @@ async function scenarioTerrain() {
 // Lumos toggle, the broom's flight and stop, and the cleanup. Real player state machine + Spellbook.
 async function scenarioSpells() {
   out('\n== scenario SPELLS (phase 1C: wand / staff, ward, destructive spell, bolt, Lumos, broom) ==');
-  const G = build({ level: { id: 'field' } });
+  const G = build({ level: { id: 'field' }, heroLook: 'wizard' });
   const { game, counters } = G;
   const { input } = G;
   const p = game.player, sp = game.spells;
@@ -10195,13 +10205,13 @@ async function scenarioSpells() {
   // timers stay on their original schedule)
   const restTicks = Math.max(0, Math.round((defW.castTime + 0.2) / DT) - castTicks);
   if (restTicks > 0) run(G, restTicks * DT, { passive: true });
-  assert(sp.ward.t > 0 && sp.ward.reduce === SPELLS.ward.reduce && sp.cd.ward > 0, `the ward is up (${sp.ward.t.toFixed(1)} s, ${(sp.ward.reduce * 100).toFixed(0)} % cut) and cooling (${sp.cd.ward.toFixed(1)} s)`);
+  assert(sp.ward.t > 0 && sp.ward.reduce === SPELLS.ward.reduce && sp.cd.ward === 0 && sp.ready('ward'), `the ward is up (${sp.ward.t.toFixed(1)} s, ${(sp.ward.reduce * 100).toFixed(0)} % cut) and free-cast for a Wizard (no cooldown)`);
   const hp0 = p.hp;
   p.state = 'idle';
   p.takeHit({ damage: 100, kind: 'test', tell: TELL.NORMAL, from: { x: p.position.x + 1, z: p.position.z } });
   const cut = p.hp === hp0 ? 0 : 1 - (hp0 - p.hp) / 100;
   assert(Math.abs(cut - SPELLS.ward.reduce) < 0.02, `a 100 blow inside the circle costs ${Math.round(hp0 - p.hp)} (${(cut * 100).toFixed(0)} % cut)`);
-  assert(sp.ready('ward') === false, 'the ward is not ready while cooling');
+  assert(sp.ready('ward') === true, 'the ward is ready again at once (no lockout timer)');
   sp.cd.ward = 0;
 
   // the circle is DRAWN: a thick ring of blue heat (kind 'blue') round his feet at R = 3.2 m,
@@ -10254,7 +10264,7 @@ async function scenarioSpells() {
   assert(p._startCast('destruct'), 'the destructive cast starts');
   run(G, SPELLS.destruct.castTime + 0.2, { passive: true });
   assert(T0.hp < hpT, `the blast hurts the target (${hpT} → ${T0.hp.toFixed(0)} hp)`);
-  assert(sp.cd.destruct > 0 && !sp.ready('destruct'), `the destructive spell cools down (${sp.cd.destruct.toFixed(1)} s)`);
+  assert(sp.cd.destruct === 0 && sp.ready('destruct'), 'the destructive spell is free-cast for a Wizard (no cooldown)');
   sp.cd.destruct = 0;
 
   // 2b) Grim Summoning: four hermit Grims appear, strike a coordinated 7-hit combo, then vanish
@@ -10277,7 +10287,7 @@ async function scenarioSpells() {
   assert(sp.grims.every((g, i) => g.teleported && !g.root.visible && Math.hypot(g.position.x - spawnPos[i].x, g.position.z - spawnPos[i].z) > 6), 'each Grim teleported far away and disappeared');
   run(G, VANISH_DUR + 0.2, { passive: true });
   assert(sp.grims.length === 0, 'every Grim vanished and was cleaned up');
-  assert(sp.cd.grim > 0 && !sp.ready('grim'), `the grim summon cools down (${sp.cd.grim.toFixed(1)} s)`);
+  assert(sp.cd.grim === 0 && sp.ready('grim'), 'the grim summon is free-cast for a Wizard (no cooldown)');
   sp.cd.grim = 0;
 
   // 3) Attack Spell: the bolt flies at the aimed target and hits it
@@ -10457,7 +10467,7 @@ async function scenarioSpells() {
 // blast, screen shake, cooldown and audio recipes.
 async function scenarioAvada() {
   out('\n== scenario AVADA KEDAVRA (LMB+RMB chord, green charge, lightning beam, impact, shake, audio) ==');
-  const G = build({ level: { id: 'field' } });
+  const G = build({ level: { id: 'field' }, heroLook: 'knight' });
   const { game, input } = G;
   const p = game.player, sp = game.spells;
   game.state = 'explore';
