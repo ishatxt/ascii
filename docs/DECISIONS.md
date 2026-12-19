@@ -4165,3 +4165,25 @@ there, not in `anim.js`.
   keep their shaders and behaviour. Spell #1 is not changed: like the ward shell, the ring is a
   visual layer driven by the existing `player:ward` events, and enemy reactions only call optional
   `flinch`/`startReact` hooks where a state machine supports them. No TTS/voice code is added.
+## ADR-141 — Wand-only free casting for Wizard / Witch, a separate owl companion and a tuned horse (2026-12-19)
+
+- **Context.** The owner asked for 100% pure wand spellcasting for Wizard and Witch with no
+  cooldowns, a realistic articulated ASCII owl companion, and a full horse overhaul (steering,
+  speed, camera feel, rig and collision), while keeping every sword asset and swing intact for
+  Knight, Grim, the vampire and sword-wielding enemies.
+- **Decision.** `gear/looks.js` exports `CASTER_LOOKS` / `isCasterLook`; `player.js` routes only
+  those looks' light/heavy actions to `_wandCast` (3-step `WAND_CASTS` combo and two-beat wave).
+  `WAND_CASTS` live in `spells.js` beside `SPELLS` and merge into `def()` without entering
+  `SPELL_ORDER`, so the existing spell cells and HUD stay unchanged; for caster looks `ready()` is
+  true and non-ART casts write no cooldown, while boss `ART` casts and AVADA keep their timers.
+  The owl is a self-contained `src/entities/owl.js` module on `game.owl`, driven by the shared
+  world colliders for perches and exposing `startle()` plus letter hooks; it never alters player
+  or enemy combat. Horse tuning is data at the top of `horse.js`; steering unifies keyboard and
+  analog stick into a throttle/turn pair, and collision is resolved through the existing world
+  colliders with tangent projection (circle slide). Camera gallop feel is a single scalar
+  (`cameraRig.setRideFeel`) from the horse, reset on dismount/reset.
+- **Consequences.** Sword looks and all enemy sword logic are untouched; tests that exercise
+  legacy sword attacks use the knight via `build({ heroLook: 'knight' })` or the default test
+  build, while Wizard/Witch tests opt into `heroLook: 'wizard'`. Sword tests on the previous
+  default wizard no longer apply. New glyphs stay inside the existing atlas characters. No
+  TTS/voice code is added.

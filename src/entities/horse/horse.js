@@ -15,26 +15,27 @@ export const HORSE = Object.freeze({
   dismountTime: 0.38, // s: stepping down beside it
   saddleY: 1.70, // m: the rider's root on the saddle (anim.js `horseRide` seats the hips here)
   radius: 0.82, // m: the horse's body for the ground's collision circles
-  walkSpeed: 2.5, // m/s: a short W press
-  trotSpeed: 5.7, // m/s: W held
-  gallopSpeed: 11.2, // m/s: Shift
-  reverseSpeed: 2.1, // m/s: S
-  walkHold: 0.55, // s of forward input before the walk eases into a trot
-  accel: 3.6, // 1/s: the speed's damping onto the wanted one
-  decel: 2.6, // 1/s: ... with no input (it coasts down)
-  brake: 9.5, // 1/s: Space
-  turn: 2.5, // rad/s: standing / walking
-  turnGallop: 1.45, // rad/s: at full gallop
+  walkSpeed: 3.2, // m/s: a short W press
+  trotSpeed: 9.4, // m/s: W held (or a half-pushed stick)
+  gallopSpeed: 16.5, // m/s: Shift (or a full stick held past the walk)
+  reverseSpeed: 3.4, // m/s: S
+  walkHold: 0.5, // s of forward input before the walk eases into a trot
+  accel: 4.6, // 1/s: the speed's damping onto the wanted one
+  decel: 3.2, // 1/s: ... with no input (it coasts down)
+  brake: 11, // 1/s: Space
+  turn: 3.1, // rad/s: standing / walking (tight pivot)
+  turnGallop: 1.25, // rad/s: at full gallop (wide arc)
+  stickGallop: 1.3, // s of full forward stick on a phone before the trot eases into a gallop
   dashSpeed: 20, // m/s: Starlight Dash
   dashTime: 0.4, // s
   dashCooldown: 4.5, // s
   dashAccel: 14, // 1/s: the dash's speed ease
   dashTurn: 0.55, // the turn rate's share while dashing
   bound: 58, // m: the walking circle (the level's playerBound wins)
-  gaitWalk: 3.2, // m/s: below this, the walk
-  gaitGallop: 7.6, // m/s: at or above this, the gallop
-  stepTrot: 0.24, // s between hoofbeats at a trot
-  stepGallop: 0.16, // ... and at a gallop
+  gaitWalk: 3.7, // m/s: below this, the walk
+  gaitGallop: 11.0, // m/s: at or above this, the gallop
+  stepTrot: 0.2, // s between hoofbeats at a trot
+  stepGallop: 0.125, // ... and at a gallop
 });
 
 // cosmetic noise from this module's own stream (the seeded sims replay Math.random)
@@ -488,6 +489,7 @@ export class MagicalHorse {
     this.gait = 'idle';
     this.bank = 0;
     this.yaw = 0;
+    this.game?.cameraRig?.setRideFeel?.(0);
     this._placeAtHome();
     this.group.visible = true;
   }
@@ -540,6 +542,7 @@ export class MagicalHorse {
     this.modeT = 0;
     this.speed = 0;
     this.dashT = 0;
+    this.game.cameraRig?.setRideFeel?.(0);
     this._emit('dismounting', { x: +this._spot.x.toFixed(2), z: +this._spot.z.toFixed(2) });
     return true;
   }
@@ -713,14 +716,22 @@ export class MagicalHorse {
       this.requestDismount();
       return;
     }
-    const fwd = !!inp?.act?.('up');
-    const back = !!inp?.act?.('down');
-    const left = !!inp?.act?.('left');
-    const right = !!inp?.act?.('right');
+    // Steering + throttle: analog stick / touch joystick first (full 360°), keyboard as the fallback.
+    const ax = inp?.moveAxis?.() ?? null;
+    const axX = Number.isFinite(ax?.x) ? clamp(ax.x, -1, 1) : 0;
+    const axY = Number.isFinite(ax?.y) ? clamp(ax.y, -1, 1) : 0;
+    const usingStick = Math.abs(axX) > 0.08 || Math.abs(axY) > 0.08;
+    const kFwd = !!inp?.act?.('up'), kBack = !!inp?.act?.('down');
+    const kLeft = !!inp?.act?.('left'), kRight = !!inp?.act?.('right');
     const gallop = !!inp?.act?.('sprint');
     const brake = !!inp?.act?.('dodge');
 
     if (inp?.actPressed?.('dash')) this.starlightDash();
+
+    // throttle: +1 full forward .. -1 full reverse
+    const thr = usingStick ? axY : clamp((kFwd ? 1 : 0) - (kBack ? 1 : 0), -1, 1);
+    // turn: +1 left (counter-clockwise nose) .. -1 right; the stick's right is the rider's right
+    const turnIn = Math.abs(axX) > 0.08 ? -axX : clamp((kLeft ? 1 : 0) - (kRight ? 1 : 0), -1, 1);
 
     let target = 0;
     let lambda = HORSE.decel;
@@ -732,35 +743,67 @@ export class MagicalHorse {
       target = 0;
       lambda = HORSE.brake;
       this.holdT = 0;
-    } else if (fwd) {
-      this.holdT += dt;
-      target = gallop ? HORSE.gallopSpeed : this.holdT < HORSE.walkHold ? HORSE.walkSpeed : HORSE.trotSpeed;
+    } else if (thr > 0.05) {
+      this.holdT += dt * thr;
+      // A phone's full stick eases trot → gallop on its own; a keyboard needs Shift
+      const stickGallop = usingStick && Math.abs(axY) > 0.92 && this.holdT > HORSE.stickGallop;
+      const top = gallop || stickGallop ? HORSE.gallopSpeed : this.holdT < HORSE.walkHold ? HORSE.walkSpeed : HORSE.trotSpeed;
+      // partial stick: the walk / trot speed scales smoothly with the push
+      target = top * (usingStick ? lerp(0.45, 1, thr) : 1);
       lambda = HORSE.accel;
-    } else if (back) {
-      target = -HORSE.reverseSpeed;
+    } else if (thr < -0.05) {
+      target = HORSE.reverseSpeed * (usingStick ? clamp(thr, -1, -0.3) : -1);
       lambda = HORSE.accel;
       this.holdT = 0;
     } else {
       this.holdT = 0;
     }
-    this.speed = damp(this.speed, target, lambda, dt);
-    if (target === 0 && Math.abs(this.speed) < 0.04) this.speed = 0;
 
-    const turnIn = (left ? 1 : 0) - (right ? 1 : 0);
+    // turning scrubs a little speed at a gallop: wide, committed arcs instead of a pivot at full tilt
+    const spNow = clamp(Math.abs(this.speed) / HORSE.gallopSpeed, 0, 1);
+    if (thr > 0.05 && Math.abs(turnIn) > 0.2 && spNow > 0.45) {
+      target *= lerp(1, 0.78, (spNow - 0.45) / 0.55 * Math.abs(turnIn));
+    }
+
+    this.speed = damp(this.speed, target, lambda, dt);
+    if (Math.abs(target) < 1e-4 && Math.abs(this.speed) < 0.04) this.speed = 0;
+
     const sp = clamp(Math.abs(this.speed) / HORSE.gallopSpeed, 0, 1);
-    const turnRate = lerp(HORSE.turn, HORSE.turnGallop, sp) * (this.dashT > 0 ? HORSE.dashTurn : 1);
-    this.yaw = wrapAngle(this.yaw + turnIn * turnRate * dt);
-    this.bank = damp(this.bank, -turnIn * 0.12 * sp, 5.5, dt);
+    const turnRate = lerp(HORSE.turn, HORSE.turnGallop, smoothstep(0.12, 1, sp)) * (this.dashT > 0 ? HORSE.dashTurn : 1);
+    const turnDir = this.speed < -0.25 ? -1 : 1; // backing up steers like a real horse
+    this.yaw = wrapAngle(this.yaw + turnIn * turnRate * turnDir * dt);
+    const bankTarget = -turnIn * (0.06 + 0.16 * sp) * (Math.abs(this.speed) > 0.15 ? 1 : 0.3);
+    this.bank = damp(this.bank, bankTarget, 5.5, dt);
+    if (Number.isFinite(this._yawRate)) this._yawRate = turnIn * turnRate;
 
     const ox = h.x, oz = h.z;
-    h.x += Math.sin(this.yaw) * this.speed * dt;
-    h.z += Math.cos(this.yaw) * this.speed * dt;
+    const step = this.speed * dt;
+    const wantX = Math.sin(this.yaw) * step, wantZ = Math.cos(this.yaw) * step;
+    h.x += wantX;
+    h.z += wantZ;
+    const px = h.x, pz = h.z;
     const bound = Number.isFinite(g.CONFIG?.world?.playerBound) ? g.CONFIG.world.playerBound : HORSE.bound;
     g.world?.resolve?.(h, HORSE.radius, bound);
+    // circle slide: when the body is pushed off a tree, stone, arch or boulder, swing the heading
+    // along the obstacle's tangent so the horse grazes past instead of sticking dead on it
+    const cx = h.x - px, cz = h.z - pz, cl = Math.hypot(cx, cz);
+    if (cl > 1e-4 && Math.abs(step) > 1e-5) {
+      const nx = cx / cl, nz = cz / cl;
+      const wx = wantX / Math.abs(step), wz = wantZ / Math.abs(step);
+      const ux = wx - nx * (wx * nx + wz * nz), uz = wz - nz * (wx * nx + wz * nz);
+      const ul = Math.hypot(ux, uz);
+      if (ul > 0.12) {
+        const ty = Math.atan2(ux, uz);
+        this.yaw = wrapAngle(dampAngle(this.yaw, ty, 7, dt));
+        this.bank = damp(this.bank, -Math.sign(cx * wz - cz * wx) * 0.12 * sp, 6, dt);
+      }
+      // head-on: bleed the speed; a glancing touch barely slows it
+      this.speed *= lerp(0.72, 0.97, clamp(ul, 0, 1));
+    }
     if (!Number.isFinite(h.x + h.z)) { h.x = ox; h.z = oz; this.speed = 0; }
     const moved = Math.hypot(h.x - ox, h.z - oz);
     const wanted = Math.abs(this.speed) * dt;
-    if (wanted > 1e-4 && moved < wanted * 0.45) this.speed = damp(this.speed, 0, 4, dt);
+    if (wanted > 1e-4 && moved < wanted * 0.2) this.speed = damp(this.speed, 0, 5, dt);
 
     p.x = h.x;
     p.z = h.z;
@@ -770,6 +813,9 @@ export class MagicalHorse {
     pl.groundVel.x = Math.sin(this.yaw) * this.speed;
     pl.groundVel.z = Math.cos(this.yaw) * this.speed;
     this.riderBob = this.bodyGroup.position.y;
+
+    // camera feel: pull back, widen the FOV and loosen the follow at the gallop
+    g.cameraRig?.setRideFeel?.(smoothstep(0.35, 0.85, sp) * clamp(Math.abs(this.speed) / 6, 0, 1));
 
     const gait = Math.abs(this.speed) < 0.18 ? 'idle' : Math.abs(this.speed) < HORSE.gaitWalk ? 'walk' : Math.abs(this.speed) < HORSE.gaitGallop ? 'trot' : 'gallop';
     if (gait !== this.gait) {
@@ -781,8 +827,23 @@ export class MagicalHorse {
       if (this.stepT <= 0) {
         this.stepT = gait === 'gallop' ? HORSE.stepGallop : HORSE.stepTrot;
         g.events?.emit?.('player:footstep', { x: +h.x.toFixed(2), z: +h.z.toFixed(2), sprint: gait === 'gallop' });
+        const bx = h.x - Math.sin(this.yaw) * 0.72, bz = h.z - Math.cos(this.yaw) * 0.72;
+        this._dust(bx, bz, gait === 'gallop' ? 1.35 : 0.85);
         if (gait === 'gallop') {
-          this._dust(h.x - Math.sin(this.yaw) * 0.72, h.z - Math.cos(this.yaw) * 0.72, 1.15);
+          // grass / hoof gusts: glyph tufts torn up behind the hooves, and a soft radial wind on the field
+          this._gustT = (this._gustT ?? 0) - dt;
+          if (this._gustT <= 0) {
+            this._gustT = 0.09;
+            const sx = bx + rr(-0.4, 0.4), sz = bz + rr(-0.4, 0.4);
+            g.fx?.add?.spawn?.({
+              x: sx, y: rr(0.05, 0.22), z: sz,
+              vx: -Math.sin(this.yaw) * rr(1.2, 2.6) + rr(-0.8, 0.8), vy: rr(0.5, 1.6), vz: -Math.cos(this.yaw) * rr(1.2, 2.6) + rr(-0.8, 0.8),
+              life: rr(0.35, 0.7), size: rr(0.09, 0.17), sizeEnd: 0.02,
+              glyph: '~\'.,', color: [0.42, 0.55, 0.34], colorEnd: [0.3, 0.36, 0.24], alpha: 0.7, alphaEnd: 0,
+              drag: 1.2, gravity: -1.8, spin: rr(-4, 4),
+            });
+            g.world?.gust?.(bx, bz, 1.1, 4.6);
+          }
         }
       }
     }
@@ -980,7 +1041,7 @@ export class MagicalHorse {
       const cd = this.dashCd > 0 ? ` (${this.dashCd.toFixed(1)} s)` : '';
       g.hud?.prompt?.(`[@dash] Starlight Dash${cd}  ·  [@interact] Dismount`);
     } else if (this.mode === 'idle' && this.canMount()) {
-      g.hud?.prompt?.('[@interact] Mount the white horse');
+      g.hud?.prompt?.('[@interact] Mount the starlit horse');
     }
   }
 

@@ -15,6 +15,7 @@ import { ShedDigits } from './render/shedDigits.js';
 import { World } from './world/world.js';
 import { Player } from './entities/player/player.js';
 import { Spellbook } from './entities/player/spells.js';
+import { OwlCompanion } from './entities/owl.js';
 import { Teleport } from './entities/player/teleport.js';
 import { LEVELS, levelFromSearch, applyLevel, levelUrl, withStage } from './levels/index.js';
 import { HERO_LOOKS, LOOK_IDS, heroLookFromSearch, heroLookUrl } from './entities/player/gear/looks.js';
@@ -145,6 +146,8 @@ async function boot() {
   game.player = new Player(game);
   // the wizard's five spells, their cooldowns, effects and the field's test targets (spells.js)
   game.spells = new Spellbook(game, game.player);
+  // the wizard's owl companion (src/entities/owl.js): soars beside the hero, perches at rest
+  game.owl = new OwlCompanion(game);
   // the teleport's four charges and their validation (teleport.js); the HUD draws them
   game.teleport = new Teleport(game, game.player);
   pipeline.setSeenThrough(game.player.object3d); // he prints through what covers him (ADR-106)
@@ -340,6 +343,7 @@ async function boot() {
     if (!game.pilot?.active) safe('player', () => game.player.update(dt));
     safe('teleport', () => game.teleport.update(dt));
     safe('spells', () => game.spells.update(dt));
+    safe('owl', () => game.owl.update(dt));
     safe('dragon', () => game.dragon?.update?.(dt)); // no boss on a testing ground (the Grass Field)
     safe('pilot', () => game.pilot?.update(dt)); // the Lab's keys on the boss, after his own update
     safe('world', () => game.world.update(dt));

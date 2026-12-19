@@ -5,7 +5,7 @@ import { markCaster } from '../../render/pipeline.js';
 import { batchRigid } from '../../render/rigidBatch.js';
 import { TELL, RESULT, DEFENSE, GUARD, tellDefaults, facingDelta, dodgeOnly, tellOf } from '../../combat/rules.js';
 import { buildHero, setHeroGlyphScale, installLean, tintHero, LEAN, PLAYER_SCALE, BLADE_BASE, HERO_INK, DIM } from './model.js';
-import { HERO_LOOKS, DEFAULT_LOOK, LOOK_IDS, getLook } from './gear/looks.js';
+import { HERO_LOOKS, DEFAULT_LOOK, LOOK_IDS, getLook, isCasterLook } from './gear/looks.js';
 import { HeroAnimator, ROLL_SLIDE } from './anim.js';
 import { LIGHT, HEAVY, heavyAfter, SPRINT_ATK, ROLL_ATK, THRUST, CLEAVE, CHARGE, REACH, HIT_FEEL, feel, chargeStats, bandHit, SwordSweep } from './combat.js';
 import { PlayerFx, EDGE_GLINT } from './fx.js';
@@ -176,10 +176,12 @@ export class Player {
     // the outfit (gear/looks.js; main.js reads `?heroLook=`): its loadout, and its colours on this
     // rig's own materials. ?sword= (the owner's pick of the sword looks, gear/moonblade.js) swaps the
     // outfit's weapon
-    this.look = getLook(game.heroLook)?.id ?? DEFAULT_LOOK;
-    const sword = swordFromUrl(), lo = HERO_LOOKS[this.look].loadout;
+    // `?heroLook=` absent in a bare test game: the classic Shrouded wanderer loadout, not a caster
+    const L = getLook(game.heroLook);
+    this.look = L?.id ?? null;
+    const sword = swordFromUrl(), lo = L?.loadout ?? DEFAULT_LOADOUT;
     this.rig = buildHero(game.U, sword ? { ...lo, weapon: sword } : lo);
-    tintHero(this.rig.materials, HERO_LOOKS[this.look].tint);
+    tintHero(this.rig.materials, L?.tint ?? null);
     this.object3d = this.rig.root;
     this.position = this.object3d.position;
     this.radius = 0.45;
@@ -976,9 +978,16 @@ export class Player {
       // charge, the dashing cleave (ADR-115)
       if (inp.actPressed('attack')) this._buffer('light');
       if (inp.actPressed('heavy')) {
-        L.held = true;
-        L.t = 0;
-        this._buffer('heavy');
+        if (isCasterLook(this.look)) {
+          // Wizard / Witch: heavy is a free-cast surge (Arcane Wave), never a held sword charge
+          L.held = false;
+          L.t = 0;
+          this._buffer('heavy');
+        } else {
+          L.held = true;
+          L.t = 0;
+          this._buffer('heavy');
+        }
       } else if (L.held) {
         L.t += dt;
       }
@@ -1272,6 +1281,11 @@ export class Player {
     if (a === 'roll' && allowRoll) {
       this.buf.action = null;
       return this._startRoll();
+    }
+    if ((a === 'light' || a === 'heavy') && allowAttack && isCasterLook(this.look)) {
+      // Wizard / Witch: 100% wand combat. LMB is the 3-hit free-cast combo, RMB the heavy Arcane Wave.
+      this.buf.action = null;
+      return this._wandCast(a);
     }
     if (a === 'light' && allowAttack) {
       this.buf.action = null;
@@ -2932,6 +2946,30 @@ export class Player {
   }
 
   // --- cast (the wizard's spells, spells.js) ---------------------------------
+  /** Wizard / Witch free cast: LMB cycles Arcane Bolt -> Glyph Shards -> Arcane Pulse (a fresh
+   *  press within the combo window advances it, otherwise it restarts at Arcane Bolt); RMB starts
+   *  the heavy Arcane Wave. Zero cooldown: the only limit is the short cast animation, which a
+   *  roll, a step, or the next press cancels. */
+  _wandCast(kind) {
+    const now = this.time ?? 0;
+    if (kind === 'heavy') {
+      this._wandCombo = 0;
+      this._wandComboT = -Infinity;
+      const ok = this._startCast('wandWave');
+      if (!ok) this._wandCombo = 0;
+      return ok;
+    }
+    if (!(this._wandCombo >= 1 && this._wandCombo <= 3) || now - fin(this._wandComboT, -Infinity) > 0.95 || now < fin(this._wandComboT, 0)) {
+      this._wandCombo = 0;
+    }
+    this._wandCombo = (fin(this._wandCombo, 0) % 3) + 1;
+    const id = ['wandBolt', 'wandShards', 'wandPulse'][this._wandCombo - 1];
+    const ok = this._startCast(id);
+    if (ok) this._wandComboT = now;
+    else this._wandCombo = 0;
+    return ok;
+  }
+
   /** Begin `id` (spells.js SPELLS): the effect fires at the spell's `castAt`, the state ends at
    *  `castTime`. A dodge (roll) cancels it; walking keeps working at the spell's `moveScale`. */
   _startCast(id) {
@@ -2965,6 +3003,18 @@ export class Player {
     if (!this.castFired && this.stateT >= fin(def.castAt, 0.3)) {
       this.castFired = true;
       sp.fire(id);
+    }
+    const wand = typeof id === 'string' && id.startsWith('wand');
+    if (wand && this.castFired) {
+      // keep an attack pressed during the cast buffered until the cast point has passed
+      if (this.buf.action === 'light' || this.buf.action === 'heavy' || this.buf.action === 'roll') this.buf.t = this.time;
+      // wand casts cancel cleanly: a held direction steps out of the recovery at once ...
+      if (I.len > 0.2 && !this.buf.action && !this.buf.spell) {
+        this._toLoco(0.06);
+        return;
+      }
+      // ... and the next LMB / RMB chains directly into the combo or the heavy surge
+      if (this._tryAction(true, true, false)) return;
     }
     // a roll out of the cast (the buffered dodge), but no attack / flask / recast
     if (this._tryAction(true, false, false)) return;
