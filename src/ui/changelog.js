@@ -19,20 +19,6 @@ export const RELEASES = [
     entries: [
       {
         date: '2026-12-19',
-        title: 'Multiplayer: P2P realms, Wizard Duels, boss raids and the ASCII lobby',
-        notes: [
-          'A new MULTIPLAYER entry beside Solo opens a dark-arcane ASCII lobby with three paths: create a realm, join by a 4-letter room code, or drop into the public i++ realm.',
-          'Create a realm on i++, the field, cinderwood, ashfall or starless in Co-op, Wizard Duels or Boss Raid mode, with 2 to 8 players, an optional password and a one-tap invite link.',
-          'Pick Wizard, Witch, Knight or Grim in the staging room, see everyone as they connect and ready up; the host chooses the map and mode and enters the realm, and late joiners drop straight into the live world.',
-          'Other players appear as full articulated heroes of their chosen class with floating names, HP bars, smooth movement, real wands, swords, spells, wards, horses and owls synced for everyone.',
-          'Wizard Duels turn on PvP hits, flinches, duel scores and bonfire respawns; Boss Raids let the host run the boss while everyone’s attacks land through boss hits.',
-          'On i++ the day–night clock and lightning stay in sync with the host, and all maps keep the same world and weather for everyone.',
-          'A compact auto-fading chat feed and quick emotes (Bow, Raise Wand, Challenge Duel, Follow Me) sit at the bottom of the screen.',
-          'Solo mode is unchanged and never touches the network. Multiplayer uses serverless WebRTC; a strict firewall may still need a relay.',
-        ],
-      },
-      {
-        date: '2026-12-19',
         title: 'Free-cast wand spellcasting, the owl companion and the horse overhaul',
         notes: [
           'The Wizard and Witch now fight with pure wand magic: flick the light attack for a three-step combo of Arcane Bolts, twin Glyph Shards and a piercing pulse, or use the heavy two-beat Arcane Wave that bends the grass and staggers foes.',

@@ -5,49 +5,6 @@ verification, open issues / next steps. Keep entries short; link commits/PRs whe
 
 ---
 
-## 2026-12-19 — Session 88: P2P multiplayer, Wizard Duels, boss raids and the ASCII lobby
-
-**Goal.** Add a complete serverless multiplayer layer and dark-arcane ASCII lobby for co-op,
-Wizard Duels and co-op boss raids while leaving Solo untouched and preserving all house glyphs.
-
-**Done.**
-- `src/net/transport.js`: Trystero adapter loaded by dynamic `import()` on `connect`; multiplexed
-  action envelope, ephemeral per-tab identity, user/room state relay, peer callbacks, password
-  and 2–8 player configuration, host/admin metadata and an injectable importer seam for tests.
-- `src/net/protocol.js`: compact fixed-array snapshots for 18 Hz transforms, sanitized one-off
-  events (`spellCast`, `meleeSwing`, `hitConfirm`, `emote`, `chat`, `respawn`, `bossState`,
-  `bossHit`) and world sync (`levelId`, `mode`, `seed`, `dayTime`, `lightningFlash`, `started`).
-- `src/net/session.js`: 4-letter room codes without O/0/I/1, invite links and URL auto-join,
-  create/join/public flows, roster and class selection, host election and fallback, late-join
-  sync, 18 Hz snapshot relay, 1.5 Hz world sync, resume across level reloads and room settings.
-- `src/net/remotePlayers.js`: full `buildHero`/`tintHero`/`HeroAnimator` avatars per class,
-  interpolation and dead-reckoning, floating nameplates and HP bars, wand/spell/melee/ward effect
-  replays, duel PvP hit checks, respawns and scores, synced `MagicalHorse` and `OwlCompanion`
-  wrappers, mobile owl cap, particle throttle, host-boss sync and full peer disposal.
-- `src/ui/lobby.js`: three-tab lobby hub (Create Realm, Join by Code, Public Realm), staging with
-  persisted name, class badges, roster with crown and ready state, host map/mode controls,
-  invite copy, in-realm chat feed, quick emotes and ENTER REALM; `src/ui/hudStyle.js` house CSS.
-- Wiring: `TitleScreen` MULTIPLAYER button, `Hud` lobby lifecycle, `GameFlow.startMultiplayerWorld`,
-  `main` net/remote creation and updates. Solo imports no transport and opens no room.
-- Docs/ADR-142, CHANGELOG, WHAT'S NEW, ROADMAP and a focused `tests/net.mjs` suite (protocol,
-  room codes, fake Trystero hub, host/client sync, host fallback, lobby DOM and real remote rigs).
-
-**Verification.** `node tests/net.mjs` passes (56 checks: protocol, room codes, fake Trystero
-host/client sync, world sync, chat, max-player rejection, host fallback, lobby DOM, real remote
-rigs and horse); `node tests/glyphcheck.mjs .` bad=0; `node tests/changelogcheck.mjs .` matches;
-`npm run build` succeeds; `node tests/integration/integ.mjs . asciihud` passes; browser preview on
-the dev server confirmed the title MULTIPLAYER entry, lobby create/staging, actual Trystero room
-creation and ENTER REALM closing the lobby with the in-realm overlay. Full `node tests/run.mjs`
-still reports the branch's pre-existing failures in `integ` (LAB/broom/catalogue), `integ hero +
-world` and `integ timing 1/3`, and `lord` (boss cue tuning); `world`, `duel`, `glyphcheck`,
-`changelogcheck`, timing 2/3 and 3/3 pass, and `net` passes after its fixes.
-
-**Open issues / next.** Real two-window playtest still needs a human with two browsers; WebRTC on
-strict firewalls may need a TURN relay; a future WebSocket transport can replace `transport.js`
-without touching gameplay sync.
-
----
-
 ## 2026-12-19 — Session 87: free-cast wand spellcasting, the owl companion and the horse overhaul
 
 **Goal.** Make Wizard and Witch 100% pure free-cast wand casters while preserving every sword mesh,

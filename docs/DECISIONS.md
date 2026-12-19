@@ -4187,27 +4187,3 @@ there, not in `anim.js`.
   build, while Wizard/Witch tests opt into `heroLook: 'wizard'`. Sword tests on the previous
   default wizard no longer apply. New glyphs stay inside the existing atlas characters. No
   TTS/voice code is added.
-
-## ADR-142 — Serverless P2P multiplayer behind a transport adapter and an ASCII lobby (2026-12-19)
-
-- **Context.** The owner asked for co-op exploration, Wizard Duels and co-op boss raids on a
-  static GitHub Pages site with zero server setup, while keeping Solo untouched and reusing
-  AVADRA's existing hero rigs, horse, owl, spell effects and glyph rules.
-- **Decision.** `src/net/transport.js` wraps Trystero (`joinRoom`) behind `connect`, `disconnect`,
-  `sendAction`, `onAction`, user/room state and peer callbacks; Trystero is loaded with a
-  dynamic `import()` inside `connect` and can be replaced by a WebSocket/PartyServer adapter
-  later. `src/net/protocol.js` owns compact fixed-array snapshots (18 Hz), one-off events and
-  world sync with sanitizers. `src/net/session.js` owns room codes, URL auto-join, password
-  matching via room state, max-user roster enforcement, host election/fallback, late-join
-  sync via room state and resume storage across the page-reload level loader. `src/ui/lobby.js`
-  builds the hub and staging overlay with house CSS only. `src/net/remotePlayers.js` reuses
-  `buildHero`/`tintHero`/`HeroAnimator`, `MagicalHorse` and `OwlCompanion` through small
-  pilot wrappers, and replays effects through existing `fx` and `world` hooks. Multiplayer
-  state uses internal `session.on(...)` callbacks instead of adding game event names, so the
-  event catalogue and Solo paths stay unchanged. Solo never constructs a `Transport` until
-  the lobby connects.
-- **Consequences.** Rooms are host-authoritative for world clock, launch and bosses, with host
-  migration on disconnect; PvP checks are client-sent hit confirms applied by the target.
-  WebRTC may need a TURN relay on restrictive networks (Trystero's public relays cover most
-  cases). Remote visuals are unbatched rigs with mobile owl/particle caps; Solo has zero
-  network overhead. Future realtime-server swaps only replace `src/net/transport.js`.

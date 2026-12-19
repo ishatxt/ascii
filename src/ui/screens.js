@@ -53,7 +53,7 @@ export class TitleScreen {
    *  level is its own page load: picking one reloads the game into it, levels/index.js).
    *  news (optional): the WHAT'S NEW panel (ui/changelogPanel.js): a button under the picker opens
    *  it and carries its unread badge. */
-  constructor(parent, visible, stage = null, news = null, lobby = null) {
+  constructor(parent, visible, stage = null, news = null) {
     this.root = el('div', 'ab-title', null, parent);
     const inner = el('div', 'ab-title-inner', null, this.root);
     inner.style.cssText = 'display:flex;flex-direction:column;align-items:center';
@@ -71,15 +71,6 @@ export class TitleScreen {
         b.dataset.level = L.id;
         this.stageButtons.push(b);
       }
-    }
-    // MULTIPLAYER: opens the atmospheric lobby (ui/lobby.js); Solo stays one keypress away
-    this.lobbyButton = null;
-    if (lobby) {
-      const row = el('div', 'ab-stage ab-mp-row', null, inner);
-      const b = button(row, 'ab-mp-btn', () => lobby.open?.());
-      el('span', '', 'MULTIPLAYER', b);
-      el('span', 'v', '◈', b);
-      this.lobbyButton = b;
     }
     // WHAT'S NEW: walked with the stage buttons on a pad (ui/gamepad.js), never starts the game
     this.newsButton = null;
