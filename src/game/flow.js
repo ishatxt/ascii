@@ -486,14 +486,6 @@ export class GameFlow {
     }
   }
 
-  /** Multiplayer entry: hide the lobby/title, enter explore, but keep the live session/clock. */
-  startMultiplayerWorld() {
-    const g = this.game;
-    g.hud?.hideTitle?.();
-    if (PLAY.has(g.state)) return;
-    this._startGame();
-  }
-
   _startGame() {
     const g = this.game;
     // contract: unlock on title dismiss (idempotent; the earlier latch may have fired on a

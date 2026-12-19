@@ -37,7 +37,6 @@ const TASKS = [
   ['world', ['tests/integration/world.mjs', '.', 'all'], {}],
   ['glyphcheck', ['tests/glyphcheck.mjs', '.'], {}],
   ['changelogcheck', ['tests/changelogcheck.mjs', '.'], {}],
-  ['net', ['tests/net.mjs', '.'], {}],
 ];
 // what a task must not inherit from the caller's shell: these narrow what a suite runs
 const NARROWING = ['AVADRA_SKIP', 'AVADRA_TM', 'AVADRA_TM_SHARD'];

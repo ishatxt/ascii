@@ -13,7 +13,6 @@ import { ScreenProjector } from './project.js';
 import { ChangelogPanel } from './changelogPanel.js';
 import { RemapPanel } from './remap.js';
 import { HelpPanel, PauseMenu, StatsPanel, TitleScreen } from './screens.js';
-import { Lobby } from './lobby.js';
 import { TellEdges } from './tells.js';
 
 // HUD (ADR-098): an ASCII overlay drawn straight on the game, with no panels in play: the player's
@@ -67,9 +66,7 @@ export class Hud {
     const stage = Array.isArray(game.levels) ? { levels: game.levels, current: game.level?.id, pick: (id) => game.pickLevel?.(id) } : null;
     // WHAT'S NEW (ui/changelogPanel.js): opened from the title and the pause menu, both show its badge
     this.newsUi = new ChangelogPanel(game, this.root);
-    // multiplayer lobby: built with the HUD, connects only when the player opens a realm
-    this.lobbyUi = new Lobby(game, this.root, { session: game.net ?? null });
-    this.titleUi = new TitleScreen(this.root, (game.state || 'title') === 'title', stage, this.newsUi, this.lobbyUi);
+    this.titleUi = new TitleScreen(this.root, (game.state || 'title') === 'title', stage, this.newsUi);
     this.pauseUi = new PauseMenu(game, this.root, this.newsUi);
     this.remapUi = new RemapPanel(game, this.root);
     this.feed = new CombatFeed(game, this);
@@ -166,7 +163,6 @@ export class Hud {
       (dt) => this.map.update(dt),
       (dt) => this.bannerUi.update(dt),
       (dt) => this.titleUi.update(dt),
-      (dt) => this.lobbyUi.update?.(dt),
       () => this.pauseUi.refresh(),
       (dt) => this.feed.flush(dt),
     ];
