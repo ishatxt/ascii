@@ -26,6 +26,8 @@ import { AudioEngine } from './audio/audio.js';
 import { GameFlow } from './game/flow.js';
 import { Lab } from './dev/lab.js';
 import { Pilot } from './dev/pilot.js';
+import { MultiplayerSession } from './net/session.js';
+import { RemotePlayers } from './net/remotePlayers.js';
 
 // Boot + main loop. Builds the shared `game` context every module receives (see ARCHITECTURE.md).
 
@@ -154,6 +156,9 @@ async function boot() {
   // the boss slot (ARCHITECTURE.md → Levels): the wyrm or the level's own boss; game.boss is the same
   game.dragon = level.createBoss(game);
   game.boss = game.dragon;
+  // multiplayer session + remote avatars: inert in Solo (no transport import/connect until a room is chosen)
+  game.net = new MultiplayerSession(game);
+  game.remote = new RemotePlayers(game, game.net);
   game.hud = new Hud(game);
   game.gamepad = new GamepadControls(game); // inert until a pad is connected and used
   game.touch = new TouchControls(game); // inert on desktop; may pick the touch quality preset
@@ -162,6 +167,8 @@ async function boot() {
   // body and gait); built before the Lab so `?lab` opens with him already in hand
   game.pilot = new Pilot(game);
   game.lab = new Lab(game);
+  // invite links: ?room=CODE (and ?level=...) reconnect and drop into the host's realm
+  game.net.autoJoinFromUrl?.(location.search);
 
   const applyQuality = () => {
     const q = CONFIG.quality[game.settings.quality];
@@ -344,6 +351,8 @@ async function boot() {
     safe('teleport', () => game.teleport.update(dt));
     safe('spells', () => game.spells.update(dt));
     safe('owl', () => game.owl.update(dt));
+    safe('net', () => game.net.update(stepDt));
+    safe('remote', () => game.remote.update(dt));
     safe('dragon', () => game.dragon?.update?.(dt)); // no boss on a testing ground (the Grass Field)
     safe('pilot', () => game.pilot?.update(dt)); // the Lab's keys on the boss, after his own update
     safe('world', () => game.world.update(dt));

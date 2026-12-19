@@ -3186,6 +3186,24 @@ blink, the ignition. The intro: seated at
 `CONFIG.world.dragonSleep` with the root raised to the seat (`TUNING.intro`), he rises, the blade
 ignites and he leaps to the seal; a skipped intro puts him where the leap lands.
 
+## Multiplayer (P2P, ADR-142)
+
+Multiplayer is an additive layer under `src/net/`; Solo never imports the transport and opens no
+socket. `src/net/transport.js` wraps Trystero (`joinRoom`) behind `connect`, `disconnect`,
+`sendAction`, `onAction`, `setUserState`, `onUserState`, `setRoomState`, `onRoomState`,
+`getPeers`, `onPeerJoin`, `onPeerLeave` and `onError`. A future WebSocket/PartyServer stack only
+replaces this adapter. `src/net/protocol.js` defines fixed-array snapshots (18 Hz), sanitized
+events (`spellCast`, `meleeSwing`, `hitConfirm`, `emote`, `chat`, `respawn`, `bossState`,
+`bossHit`) and world sync (`levelId`, `mode`, `seed`, `dayTime`, `lightningFlash`, `started`).
+`src/net/session.js` owns room codes, invite URLs (`?room=K7M2&level=i++`), password/max-user
+checks, host election/fallback, late-join room state, resume across level reloads and the lobby
+feed. `src/net/remotePlayers.js` reuses `buildHero`, `tintHero`, `HeroAnimator`, `MagicalHorse`
+and `OwlCompanion` for remote players and applies effects through existing `fx`/`world` hooks.
+Multiplayer traffic uses internal `session.on(...)` callbacks, not `game.events`, so the event
+catalogue below is unchanged. `src/ui/lobby.js` renders the MULTIPLAYER hub, staging overlay,
+chat feed and quick emotes; `main.js` creates `game.net` and `game.remote` and steps both only
+when present. Hosts broadcast world sync and boss state; clients send `bossHit` and `hitConfirm`.
+
 ## Event catalogue (exact names — producers → consumers)
 Player → hud/audio/fx/flow:
 - `player:attack {kind:'light'|'heavy'|'slam'|'cleave'|'thrust', combo, charge, name}` (swing starts; combo 1–5 = the chain hit, slam = hit 5, the sprint slash and the roll cut report 1; heavy = a heavy branch, combo 0–4 = the light it followed (ADR-115; the Earthbreaker after the fourth is kind slam); cleave = the charge's release, thrust = the execution against a duelist; name = the attack's data name, combat.js),
