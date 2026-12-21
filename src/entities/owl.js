@@ -437,7 +437,38 @@ export class OwlCompanion {
     this._hasPerch = false;
     this._perchCollider = null;
     this._startleClimb = 0;
+    this._delivery = null;
+    this.setCarryingLetter(false);
     if (this.enabled) this._resetPose();
+  }
+
+  /**
+   * Dispatch the owl to carry a wax-sealed scroll to a live target position.
+   * Flies across the world, flares + sheds 2 feathers on arrival, hovers 2.5 s,
+   * drops the scroll, and flies back to the sender.
+   */
+  startDelivery({ targetFn, returnFn = null, message = '', onArrive = null, onReturned = null, speed = 22 } = {}) {
+    if (!this.enabled || typeof targetFn !== 'function') return false;
+    this._hasPerch = false;
+    this._perchCollider = null;
+    this.stopped = 0;
+    this.deliverMessage(message);
+    this.setCarryingLetter(true);
+    this._delivery = {
+      targetFn,
+      returnFn,
+      onArrive,
+      onReturned,
+      speed: Number.isFinite(speed) && speed > 4 ? speed : 22,
+      arrived: false,
+      hoverT: 0,
+      maxFlight: 20, // safety cap so an owl never flies forever if target disconnects
+    };
+    this.state = 'deliver';
+    this.stateT = 0;
+    this._shedFeathers(2);
+    this.game.events?.emit?.('owl:deliverStart', { x: this.position.x, z: this.position.z });
+    return true;
   }
 
   // ------------------------------------------------------------------ future letter hooks
@@ -516,12 +547,44 @@ export class OwlCompanion {
       }
     } else if (this.state === 'startle') {
       if (this.stateT >= OWL.startleTime) { this.state = 'follow'; this.stateT = 0; this._hasPerch = false; this.stopped = 0; }
+    } else if (this.state === 'deliver') {
+      const D = this._delivery;
+      if (!D || this.stateT > D.maxFlight) {
+        this.setCarryingLetter(false);
+        this.state = 'return';
+        this.stateT = 0;
+      }
+    } else if (this.state === 'return') {
+      if (!this._delivery || this.stateT > 20) {
+        const cb = this._delivery?.onReturned;
+        this._delivery = null;
+        this.state = 'follow';
+        this.stateT = 0;
+        this.stopped = 0;
+        if (cb) cb();
+      }
     }
 
     // ---- target position
     let targetX, targetY, targetZ;
     const orbit = t * 0.55;
-    if (this.state === 'perch' && this._hasPerch) {
+    if (this.state === 'deliver' && this._delivery) {
+      const D = this._delivery;
+      const dest = D.targetFn?.() ?? pp;
+      const hoverSide = Math.sin(t * 2.2) * 0.45;
+      targetX = dest.x + 1.0 + hoverSide;
+      targetZ = dest.z - 0.8 + Math.cos(t * 1.9) * 0.4;
+      const distXZ = Math.hypot(dest.x - this.position.x, dest.z - this.position.z);
+      targetY = D.arrived
+        ? 2.25 + Math.sin(t * 4.2) * 0.14
+        : clamp(OWL.followAlt + Math.min(2.6, distXZ * 0.06), 2.8, 6.0);
+    } else if (this.state === 'return' && this._delivery) {
+      const home = this._delivery.returnFn?.() ?? pp;
+      targetX = home.x + 1.4;
+      targetZ = home.z - 1.1;
+      const distXZ = Math.hypot(home.x - this.position.x, home.z - this.position.z);
+      targetY = clamp(OWL.followAlt + Math.min(2.2, distXZ * 0.05), OWL.followAlt, 5.6);
+    } else if (this.state === 'perch' && this._hasPerch) {
       targetX = this._perch.x; targetY = this._perch.y; targetZ = this._perch.z;
     } else if (this.state === 'shoulder') {
       const a = (pl?.yaw ?? 0) + 0.9;
@@ -549,6 +612,46 @@ export class OwlCompanion {
       this.position.y = damp(this.position.y, targetY, 9, dt);
       this.position.z = damp(this.position.z, targetZ, 9, dt);
       this._speed = damp(this._speed, 0, 8, dt);
+    } else if ((this.state === 'deliver' || this.state === 'return') && this._delivery) {
+      const D = this._delivery;
+      const dx = targetX - this.position.x;
+      const dy = targetY - this.position.y;
+      const dz = targetZ - this.position.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (this.state === 'deliver' && D.arrived) {
+        this.position.x = damp(this.position.x, targetX, 5.5, dt);
+        this.position.y = damp(this.position.y, targetY, 5.5, dt);
+        this.position.z = damp(this.position.z, targetZ, 5.5, dt);
+        this._speed = damp(this._speed, 0.8, 5, dt);
+        D.hoverT += dt;
+        if (D.hoverT >= 2.5) {
+          this.setCarryingLetter(false);
+          this.state = 'return';
+          this.stateT = 0;
+        }
+      } else {
+        const step = Math.min(dist, D.speed * dt);
+        if (dist > 0.001) {
+          this.position.x += (dx / dist) * step;
+          this.position.y += (dy / dist) * step;
+          this.position.z += (dz / dist) * step;
+        }
+        this._speed = damp(this._speed, step / dt, 8, dt);
+        if (this.state === 'deliver' && dist < 1.8) {
+          D.arrived = true;
+          D.hoverT = 0;
+          this._shedFeathers(2);
+          this.game.events?.emit?.('owl:deliverArrive', { x: this.position.x, z: this.position.z });
+          if (typeof D.onArrive === 'function') D.onArrive();
+        } else if (this.state === 'return' && dist < 2.2) {
+          const cb = D.onReturned;
+          this._delivery = null;
+          this.state = 'follow';
+          this.stateT = 0;
+          this.stopped = 0;
+          if (typeof cb === 'function') cb();
+        }
+      }
     } else {
       const lam = this.state === 'swoop' ? 3.2 : this.state === 'startle' ? 5.5 : 1.75 + Math.min(1.4, pSpd * 0.12);
       this.position.x = damp(this.position.x, targetX, lam, dt);
@@ -605,6 +708,8 @@ export class OwlCompanion {
       this._power = true; this._flapDur = 0.22;
     } else if (this.state === 'shoulder') {
       this._power = true; this._flapDur = 0.44;
+    } else if (this.state === 'deliver' || this.state === 'return') {
+      this._power = true; this._flapDur = this._delivery?.arrived ? 0.30 : 0.26;
     } else {
       if (this._flapT > this._flapDur) {
         this._flapT = 0;
@@ -623,7 +728,7 @@ export class OwlCompanion {
       outerZ = 0.18;
       outerY = 0.34;
       bodyBob = Math.sin(t * 1.8) * 0.005;
-    } else if (this.state === 'swoop') {
+    } else if (this.state === 'swoop' || (this.state === 'deliver' && this._delivery?.arrived)) {
       const flare = smoothstep(0.25, 1, f);
       wingZ = lerp(0.22, -0.32, flare) + Math.sin(f * Math.PI) * 0.44;
       wingY = lerp(0.14, -0.10, flare);

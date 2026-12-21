@@ -5,7 +5,7 @@ import path from 'node:path';
 import url from 'node:url';
 
 const root = path.resolve(path.dirname(url.fileURLToPath(import.meta.url)), '..');
-const port = Number(process.env.PORT) || 5173;
+const port = Number(process.env.PORT) || 3000;
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -23,7 +23,7 @@ http
     let p = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     if (p.endsWith('/')) p += 'index.html';
     const file = path.normalize(path.join(root, p));
-    if (!file.startsWith(root)) {
+    if (file !== root && !file.startsWith(root + path.sep)) {
       res.writeHead(403);
       return res.end();
     }
@@ -39,4 +39,4 @@ http
       res.end(data);
     });
   })
-  .listen(port, () => console.log(`AVADRA dev server: http://localhost:${port}`));
+  .listen(port, '0.0.0.0', () => console.log(`AVADRA dev server: http://0.0.0.0:${port}`));

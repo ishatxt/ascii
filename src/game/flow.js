@@ -455,6 +455,7 @@ export class GameFlow {
   _title() {
     this._titleShot();
     if (this.game.hud?.newsUi?.on) return; // reading WHAT'S NEW: a key or click must not start the game
+    if (this.game.hud?.lobbyUi?.on || this.game.hud?.lobbyUi?.chatOpen) return;
     if (this.stateTime > TUNE.title.minTime && this._dismissPressed()) this._startGame();
   }
 
@@ -515,12 +516,22 @@ export class GameFlow {
     }
   }
 
+  /** Enter a live multiplayer realm straight from the Lobby without triggering Solo title guards. */
+  startMultiplayer() {
+    if (this.game.state === 'title') this._startGame();
+    if (this.game.input) {
+      this.game.input.enabled = true;
+      this.swallowInput = false;
+    }
+  }
+
   _explore(rdt) {
     const g = this.game;
     const p = g.player;
     const d = g.dragon;
     this.stats.totalTime += rdt;
     if (this._playerDead()) {
+      if (g.mp?.isPvp) return; // PvP respawn is server-driven (3s countdown overlay)
       this._enterDead();
       return;
     }

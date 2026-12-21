@@ -26,6 +26,7 @@ import { AudioEngine } from './audio/audio.js';
 import { GameFlow } from './game/flow.js';
 import { Lab } from './dev/lab.js';
 import { Pilot } from './dev/pilot.js';
+import { Multiplayer } from './net/multiplayer.js';
 
 // Boot + main loop. Builds the shared `game` context every module receives (see ARCHITECTURE.md).
 
@@ -154,10 +155,20 @@ async function boot() {
   // the boss slot (ARCHITECTURE.md → Levels): the wyrm or the level's own boss; game.boss is the same
   game.dragon = level.createBoss(game);
   game.boss = game.dragon;
+  game.mp = new Multiplayer(game); // inert in Solo mode: zero sockets until lobby opened
   game.hud = new Hud(game);
   game.gamepad = new GamepadControls(game); // inert until a pad is connected and used
   game.touch = new TouchControls(game); // inert on desktop; may pick the touch quality preset
   game.flow = new GameFlow(game);
+  // Invite link support: ?room=XXXX opens Join flow automatically (never runs in Solo).
+  try {
+    const q = new URLSearchParams(location.search);
+    const roomCode = (q.get('room') ?? '').trim().toUpperCase();
+    if (roomCode.length === 4) {
+      game.mp._pendingJoinCode = roomCode;
+      game.hud.lobbyUi.openLobby('join', roomCode);
+    }
+  } catch { /* ignore */ }
   // F1 (the Lab) hands the level's duelist over to the keys (dev/pilot.js: the Ash Disciple's own
   // body and gait); built before the Lab so `?lab` opens with him already in hand
   game.pilot = new Pilot(game);
@@ -344,6 +355,7 @@ async function boot() {
     safe('teleport', () => game.teleport.update(dt));
     safe('spells', () => game.spells.update(dt));
     safe('owl', () => game.owl.update(dt));
+    safe('mp', () => game.mp?.update(dt));
     safe('dragon', () => game.dragon?.update?.(dt)); // no boss on a testing ground (the Grass Field)
     safe('pilot', () => game.pilot?.update(dt)); // the Lab's keys on the boss, after his own update
     safe('world', () => game.world.update(dt));

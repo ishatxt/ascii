@@ -346,6 +346,17 @@ export class Spellbook {
       const fall = 1 - 0.45 * clamp(B.d / def.radius, 0, 1);
       if (this._damageBoss(boss, B.h, def.damage * fall, x, z, 'destruct') > 0) hit++;
     }
+    if (this.game.mp?.isPvp) {
+      for (const P of this.game.mp.getPvpTargets()) {
+        if (P.shield) continue;
+        const d = Math.hypot(P.x - x, P.z - z);
+        if (d > def.radius + P.r) continue;
+        const fall = 1 - 0.45 * clamp(d / def.radius, 0, 1);
+        this.game.mp.reportPvpHit(P.id, def.damage * fall, 'destruct', { x: P.x, y: 1.1, z: P.z });
+        hit++;
+      }
+    }
+    this.game.mp?.onLocalSpellCast?.('destruct', { ox: p.x, oy: 1.2, oz: p.z, tx: x, tz: z, yaw: this.player.yaw });
     // the world answers: grass catches, wood breaks, the floor cracks
     this.game.world?.impact?.(x, z, def.radius, 1.5, { kind: BLOW.BLAST, by: 'player', fire: 0.8 });
     this.game.world?.ignite?.(x, z, def.radius * 0.8, 0.8);
@@ -374,6 +385,7 @@ export class Spellbook {
       x: t.x + dx * 0.25, y: Math.max(0.9, t.y), z: t.z + dz * 0.25,
       vx: dx * def.speed, vz: dz * def.speed, life: def.range / def.speed, dist: 0, trail: 0,
     });
+    this.game.mp?.onLocalSpellCast?.('bolt', { ox: t.x, oy: Math.max(0.9, t.y), oz: t.z, dx, dz, yaw: this.player.yaw });
     this._spark(t.x, t.y, t.z, 6, [1.2, 1.5, 2.6]);
     this._light(t.x, t.y, t.z, [0.6, 0.7, 1.5], 1.6, 5, 0.25);
   }
@@ -420,6 +432,7 @@ export class Spellbook {
     if (def.id === 'wandBolt') {
       for (let i = 0; i < 3; i++) this._mote(t.x + dx * rr(0.1, 0.6), t.y + rr(-0.1, 0.2), t.z + dz * rr(0.1, 0.6), [0.8, 1.8, 2.6]);
     }
+    this.game.mp?.onLocalSpellCast?.(id, { ox: t.x, oy: Math.max(0.95, t.y), oz: t.z, dx, dz, yaw: this.player.yaw });
     this._emit('player:wand', { cast: id, name: def.name, combo: def.wandCombo ?? 0 });
   }
 
@@ -445,6 +458,18 @@ export class Spellbook {
       const B = this._bossAlong(boss, p.x, p.z, p.x + dx * def.range, p.z + dz * def.range, 1.2, def.radius);
       if (B && this._damageBoss(boss, B.h, def.damage, B.x, B.z, 'wandWave') > 0) hits++;
     }
+    if (this.game.mp?.isPvp) {
+      for (const P of this.game.mp.getPvpTargets()) {
+        if (P.shield) continue;
+        const ddx = P.x - p.x, ddz = P.z - p.z, d = Math.hypot(ddx, ddz);
+        if (d > def.range + P.r || d < 0.2) continue;
+        const ang = Math.abs(Math.atan2(Math.sin(Math.atan2(ddx, ddz) - yaw), Math.cos(Math.atan2(ddx, ddz) - yaw)));
+        if (ang > def.cone + 0.14) continue;
+        this.game.mp.reportPvpHit(P.id, def.damage, 'wandWave', { x: P.x, y: 1.1, z: P.z });
+        hits++;
+      }
+    }
+    this.game.mp?.onLocalSpellCast?.('wandWave', { ox: p.x, oy: 1.2, oz: p.z, dx, dz, yaw });
     // visible energy arc: dense bright heat blobs sweeping forward in a fan
     const F = this.game.fx?.fire;
     if (F?.spawn) {
@@ -612,6 +637,15 @@ export class Spellbook {
     const B = boss ? this._bossSphere?.(boss, p.x, 1.1, p.z, grim.reach) : null;
     if (B) {
       if (this._damageBoss?.(boss, B.h, def.damage, p.x, p.z, 'grim') > 0) hit++;
+    }
+    if (this.game.mp?.isPvp) {
+      for (const P of this.game.mp.getPvpTargets()) {
+        if (P.shield) continue;
+        if (Math.hypot(P.x - p.x, P.z - p.z) <= grim.reach + P.r) {
+          this.game.mp.reportPvpHit(P.id, def.damage, 'grim', { x: P.x, y: 1.1, z: P.z });
+          hit++;
+        }
+      }
     }
     if (hit) {
       // the world answers the scythe sweep too (a cut through grass / a breakable)
@@ -850,6 +884,16 @@ export class Spellbook {
       if (h && this._damageBoss(b.hitBoss, h, def.damage, x, z, 'avada') > 0) hit++;
       this._spark(x, y, z, 18, AVADA_SPARK);
     }
+    if (this.game.mp?.isPvp) {
+      for (const P of this.game.mp.getPvpTargets()) {
+        if (P.shield) continue;
+        if (Math.hypot(P.x - x, P.z - z) <= def.impactRadius + P.r) {
+          this.game.mp.reportPvpHit(P.id, def.damage, 'avada', { x: P.x, y: 1.1, z: P.z });
+          hit++;
+        }
+      }
+    }
+    this.game.mp?.onLocalSpellCast?.('avada', { ox: b.ox, oy: b.oy, oz: b.oz, dx: b.dx, dz: b.dz, tx: x, tz: z, yaw: this.player.yaw });
     // the world answers the lightning: a blast knocks pieces loose and scorches a patch
     this.game.world?.impact?.(x, z, def.impactRadius, 1.8, { kind: 'blast', by: 'player', fire: 0.7 });
     this.game.world?.ignite?.(x, z, def.impactRadius * 0.65, 0.8);
@@ -1180,6 +1224,24 @@ export class Spellbook {
           }
         }
       }
+      if (!hit && !b.remote && this.game.mp?.isPvp) {
+        for (const P of this.game.mp.getPvpTargets()) {
+          if (P.shield || b.hitT?.has(P.id)) continue;
+          if (Math.hypot(P.x - b.x, P.z - b.z) <= def.radius + P.r) {
+            this.game.mp.reportPvpHit(P.id, def.damage, id, { x: P.x, y: b.y, z: P.z });
+            this._spark(b.x, b.y, b.z, arc ? 9 : 12, sparkCol);
+            this._light(b.x, b.y, b.z, [0.8, 1.6, 2.5], 2.0, 4.5, 0.2);
+            if (b.pierce > 0) {
+              b.pierce--;
+              b.hitT?.add(P.id);
+              b.def = { ...def, damage: def.damage * 0.72 };
+            } else {
+              hit = P;
+            }
+            break;
+          }
+        }
+      }
       if (hit || b.life <= 0 || b.dist > def.range) {
         if (!hit) this._spark(b.x, b.y, b.z, 7, sparkCol);
         this.projectiles.splice(i, 1);
@@ -1405,6 +1467,7 @@ Spellbook.prototype._ward = function () {
   this.ringT = 0;
   this._emit('player:ward', { on: true, duration: def.duration });
   this._wardShell(p.x, p.z, true);
+  this.game.mp?.onLocalSpellCast?.('ward', { ox: p.x, oy: 1.0, oz: p.z, yaw: this.player.yaw });
   this.game.shake?.(0.28);
 };
 
@@ -1518,8 +1581,93 @@ Spellbook.prototype.update = function (dt) {
       const boss = this._boss?.();
       const B = boss ? this._bossSphere?.(boss, p.x, 1.1, p.z, R + 0.65) : null;
       if (B) this._damageBoss?.(boss, B.h, 13, p.x, p.z, 'ward');
+      if (this.game.mp?.isPvp) {
+        for (const P of this.game.mp.getPvpTargets()) {
+          if (P.shield) continue;
+          if (Math.hypot(P.x - p.x, P.z - p.z) <= R + 0.7) {
+            this.game.mp.reportPvpHit(P.id, 11, 'ward', { x: P.x, y: 1.0, z: P.z });
+          }
+        }
+      }
     }
   }
 
   return res;
+};
+
+/** Multiplayer: replay another player's spell visuals, scorch & grass gusts with zero self-damage. */
+Spellbook.prototype.playRemoteSpell = function (ev) {
+  if (!ev || !ev.spellId) return;
+  const id = ev.spellId;
+  const ox = Number.isFinite(ev.ox) ? ev.ox : 0;
+  const oy = Number.isFinite(ev.oy) ? ev.oy : 1.1;
+  const oz = Number.isFinite(ev.oz) ? ev.oz : 0;
+  const dx = Number.isFinite(ev.dx) ? ev.dx : Math.sin(ev.yaw ?? 0);
+  const dz = Number.isFinite(ev.dz) ? ev.dz : Math.cos(ev.yaw ?? 0);
+  const tx = Number.isFinite(ev.tx) ? ev.tx : ox;
+  const tz = Number.isFinite(ev.tz) ? ev.tz : oz;
+  const def = this.def(id);
+  if (!def) return;
+
+  if (id === 'wandBolt' || id === 'wandShards' || id === 'wandPulse' || id === 'bolt') {
+    const n = def.count ?? 1;
+    const spread = def.spread ?? 0;
+    const arc = id !== 'bolt';
+    for (let k = 0; k < n; k++) {
+      const off = n > 1 ? (k - (n - 1) / 2) * spread : 0;
+      const c = Math.cos(off), s = Math.sin(off);
+      const ux = dx * c - dz * s, uz = dx * s + dz * c;
+      this.projectiles.push({
+        x: ox + ux * 0.25, y: Math.max(0.95, oy), z: oz + uz * 0.25,
+        vx: ux * def.speed, vz: uz * def.speed, life: def.range / def.speed, dist: 0, trail: 0,
+        def, spell: id, kind: arc ? 'arcane' : 'bolt', pierce: 0, remote: true, hitT: new Set(), hitBoss: new Set(),
+      });
+    }
+    this._spark(ox, oy, oz, id === 'wandPulse' ? 10 : 6, arc ? [1.1, 2.1, 2.7] : [1.2, 1.5, 2.6]);
+    this._light(ox, oy, oz, arc ? [0.55, 1.35, 2.2] : [0.6, 0.7, 1.5], 1.8, 5, 0.22);
+    return;
+  }
+
+  if (id === 'wandWave') {
+    const yaw = Math.atan2(dx, dz);
+    const F = this.game.fx?.fire;
+    if (F?.spawn) {
+      for (let i = 0; i < 36; i++) {
+        const a = yaw + rr(-(def.cone ?? 0.6), def.cone ?? 0.6) * 0.92;
+        const r = rr(0.7, (def.range ?? 8) * 0.85);
+        F.spawn({
+          x: ox + Math.sin(a) * r, y: rr(0.25, 1.8), z: oz + Math.cos(a) * r,
+          vx: Math.sin(a) * rr(1.4, 4.8), vy: rr(0.2, 1.8), vz: Math.cos(a) * rr(1.4, 4.8),
+          life: rr(0.28, 0.56), size: rr(0.45, 0.95), sizeEnd: 0.14, heat: rr(1.2, 1.9), heatEnd: 0.12,
+          kind: i % 3 === 0 ? 'void' : 'steel', drag: 2.0, gravity: 0.5,
+        });
+      }
+    }
+    this._ring(ox + dx * 1.4, oz + dz * 1.4, 1.1, 'void', 1.2, 18);
+    this._spark(ox + dx * 1.4, 1.25, oz + dz * 1.4, 20, [1.15, 2.15, 2.8]);
+    this.game.world?.gust?.(ox + dx * 3.0, oz + dz * 3.0, 1.1, 6.5);
+    return;
+  }
+
+  if (id === 'ward') {
+    this._ring(ox, oz, 3.1, 'void', 1.25, 30);
+    this._spark(ox, 1.1, oz, 14, [0.7, 1.4, 2.8]);
+    this._light(ox, 0.9, oz, [0.35, 0.9, 2.1], 3.2, 9, 0.7);
+    this.game.world?.scorch?.ground?.(ox, oz, 2.2);
+    return;
+  }
+
+  if (id === 'destruct') {
+    this._blast(tx, tz, def.radius ?? 4);
+    this._light(tx, 1.4, tz, [1.6, 0.55, 0.12], 5.0, 11, 0.75);
+    this.game.world?.scorch?.ground?.(tx, tz, 2.0);
+    this.game.world?.gust?.(tx, tz, 1.4, 8.0);
+    return;
+  }
+
+  if (id === 'avada') {
+    this._avadaBlast(tx, oy, tz);
+    this.game.world?.scorch?.ground?.(tx, tz, 2.4);
+    this.game.world?.gust?.(tx, tz, 1.5, 9.0);
+  }
 };

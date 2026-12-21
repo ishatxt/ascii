@@ -39,6 +39,8 @@ export class NameTags {
     this.player = new Tag(this.layer, 'ab-tag', String(game.player?.name || 'Wanderer'));
     this.dragon = new Tag(this.layer, 'ab-tag foe', bossNames(game.dragon?.name).short);
     this.reticle = new Tag(this.layer, 'ab-tag ab-reticle', '◇');
+    this.remoteTags = new Map(); // id -> { tag, hpFill, speech }
+    this.localSpeechEl = el('div', 'ab-tag-speech', '', this.player.node);
     this.v = new THREE.Vector3();
     this.pv = new THREE.Vector3();
     this.lock = new THREE.Vector3();
@@ -63,6 +65,50 @@ export class NameTags {
     tag.show(true);
   }
 
+  _updateRemotes(visible) {
+    const mp = this.game.mp;
+    if (!visible || !mp?.active || !mp.remotes) {
+      if (this.remoteTags.size > 0) {
+        for (const rt of this.remoteTags.values()) rt.tag.node.remove();
+        this.remoteTags.clear();
+      }
+      return;
+    }
+    const seen = new Set();
+    for (const rp of mp.remotes.values()) {
+      seen.add(rp.id);
+      let rt = this.remoteTags.get(rp.id);
+      if (!rt) {
+        const tag = new Tag(this.layer, 'ab-tag ab-tag-remote', rp.name);
+        const bar = el('div', 'ab-tag-hp', null, tag.node);
+        const fill = el('div', 'fill', null, bar);
+        const speech = el('div', 'ab-tag-speech', '', tag.node);
+        rt = { tag, bar, fill, speech, name: rp.name };
+        this.remoteTags.set(rp.id, rt);
+      }
+      if (rt.name !== rp.name) {
+        rt.name = rp.name;
+        rt.tag.label.textContent = rp.name;
+      }
+      const pct = Math.max(0, Math.min(1, (rp.hp ?? 100) / Math.max(1, rp.maxHp ?? 100)));
+      rt.fill.style.width = `${Math.round(pct * 100)}%`;
+      rt.tag.node.classList.toggle('dead', !rp.alive);
+      if (rp.speechText && rp.speechT > 0) {
+        rt.speech.textContent = rp.speechText;
+        rt.speech.classList.add('on');
+      } else {
+        rt.speech.classList.remove('on');
+      }
+      this._place(rt.tag, num(rp.x), num(rp.y) + (rp.mounted ? 3.55 : 2.25), num(rp.z));
+    }
+    for (const [id, rt] of this.remoteTags) {
+      if (!seen.has(id)) {
+        rt.tag.node.remove();
+        this.remoteTags.delete(id);
+      }
+    }
+  }
+
   update(dt) {
     const g = this.game;
     const st = g.state;
@@ -73,8 +119,17 @@ export class NameTags {
       // above the drawn head: the hero leans away from the camera (player.leanPoint)
       const v = this.pv.set(num(p.position.x), num(p.position.y) + 2.2, num(p.position.z)); // 0.35 m over the head
       if (typeof p.leanPoint === 'function') p.leanPoint(v);
+      const localSp = g.hud?.lobbyUi?.localSpeech ?? '';
+      if (localSp) {
+        this.localSpeechEl.textContent = localSp;
+        this.localSpeechEl.classList.add('on');
+      } else {
+        this.localSpeechEl.classList.remove('on');
+      }
       this._place(this.player, v.x, v.y, v.z);
     } else this.player.show(false);
+
+    this._updateRemotes(visible);
 
     const d = g.dragon;
     const awake = !!(d?.state && !AWAKE_HIDDEN.has(d.state));

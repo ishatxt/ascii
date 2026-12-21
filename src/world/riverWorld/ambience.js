@@ -233,6 +233,16 @@ export function createPilgrimageAmbience(opts = {}) {
       const w = ((p % 1) + 1) % 1;
       t = ((w - DAY_NIGHT.start + 1) % 1) * DAY_NIGHT.seconds;
     },
+    /** Multiplayer sync: trigger a storm lightning strike at world XZ coordinates. */
+    triggerLightning(bx, bz, game) {
+      if (!Number.isFinite(bx) || !Number.isFinite(bz)) return;
+      flash = 1.0;
+      doubleStrike = true;
+      lightningTimer = 6.0;
+      if (boltLight) { boltLight.x = bx; boltLight.z = bz; }
+      life.burstAt(bx, bz, 1);
+      game?.world?.gust?.(bx, bz, 1.1, 26);
+    },
     /** Phase weights and sky sample for a 0..1 time of day (tests / tuning). */
     sample(p) {
       const w = ((p % 1) + 1) % 1;

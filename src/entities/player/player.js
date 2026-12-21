@@ -430,6 +430,7 @@ export class Player {
     if (!this.alive) return RESULT.IGNORED;
     const g = this.game;
     if (g.state === 'victory' || g.state === 'title') return RESULT.IGNORED;
+    if (g.mp?.isPvp && g.mp.localShieldT > 0) return RESULT.IGNORED; // brief respawn shield
     if (this.state === 'plunge' || this.state === 'flurry') return RESULT.IGNORED; // in the air / on the head / between two blinks: out of reach
     if (this.state === 'lock') return RESULT.IGNORED; // blades locked: the push decides it
     // a blow takes him off the broom (the flight's own guard, before the reaction sets its state)
@@ -2727,6 +2728,7 @@ export class Player {
   /** A swing really starts (a held light only once it is released): announce it, glint the gem. */
   _swingStarted(def, charge) {
     this._emit('player:attack', { kind: def.kind, combo: def.combo, charge, name: def.name ?? null });
+    this.game.mp?.onLocalMeleeSwing?.(def.kind, def.combo ?? 1, this.yaw, charge);
     if (def.kind !== 'light') this.anim.kickCoat(def.dash ? 0.5 + 0.5 * charge : 0.45);
     this.rig.gem.getWorldPosition(this._gem);
     const gv = this.gemVel;
@@ -3480,6 +3482,31 @@ export class Player {
     if (a.exec) {
       this._executeHit(a);
       return;
+    }
+    // Multiplayer PvP: check remote player hitboxes when in a PvP duel.
+    const mp = this.game.mp;
+    if (mp?.isPvp) {
+      const peers = mp.getPvpTargets();
+      if (peers.length > 0) {
+        const sw = this.sweep;
+        const spheres = peers.map((t) => ({ x: t.x, y: (t.y ?? 0) + 1.0, z: t.z, r: t.r ?? 0.78, part: 'body', _mpTarget: t }));
+        const h = this._hit;
+        if (sw.test(spheres, h, fin(a.def.up, REACH.up))) {
+          const tgt = h.sphere._mpTarget;
+          if (tgt && !tgt.shield) {
+            a.hit = true;
+            a.hitAt = a.t;
+            const d = a.def;
+            const dmg = Math.round(fin(a.damage, 28));
+            const pt = { x: h.x, y: h.y, z: h.z };
+            mp.reportPvpHit(tgt.id, dmg, d.kind === 'heavy' ? 'heavy' : d.kind === 'cleave' ? 'cleave' : 'light', pt);
+            this.bladeFlare = Math.max(this.bladeFlare, d.heavy ? TUNE.bladeFlare.hit[1] : TUNE.bladeFlare.hit[0]);
+            this.game.shake?.(d.heavy ? 0.22 : 0.1);
+            this.fx.contact(pt, d.contact ?? 'light', null, false, fin(a.charge, 0));
+            return;
+          }
+        }
+      }
     }
     const dr = this.game.dragon;
     if (!dr || typeof dr.takeHit !== 'function') return;

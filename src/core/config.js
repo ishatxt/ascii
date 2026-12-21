@@ -163,4 +163,12 @@ export const CONFIG = {
   ],
   defaultQuality: 2,
   defaultQualityTouch: 0, // touch devices start on LOW (phones with DPR 3 + 260k blades crawl)
+
+  // Self-hosted WebSocket multiplayer defaults (Solo mode never opens a socket).
+  // Override via URL (?server=wss://...) or the Lobby server input (saved in localStorage).
+  multiplayer: {
+    serverUrl: 'ws://localhost:8080',
+    owlChatDistance: 28,
+    sendHz: 20,
+  },
 };
