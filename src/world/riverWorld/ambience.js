@@ -4,6 +4,7 @@ import { TAU } from '../../core/math.js';
 import { mulberry32 } from '../../core/rng.js';
 import { RIVER_LAYOUT, smooth01 } from './layout.js';
 import { createPilgrimageLife } from './life.js';
+import { SkeletonPatrol } from '../../entities/enemies/skeletonPatrol.js';
 
 // i++ continuous day-night clock, sky, weather and light controller.
 //
@@ -110,6 +111,7 @@ const LANTERN_COLOR = {
 
 export function createPilgrimageAmbience(opts = {}) {
   const life = createPilgrimageLife({ treeSpots: opts.treeSpots ?? [], poolStones: opts.poolStones ?? [] });
+  const skeletons = new SkeletonPatrol(RIVER_LAYOUT.dragonRoost, 12);
   const last = {
     phase: DAY_NIGHT.start, phaseName: phaseName(DAY_NIGHT.start),
     morningK: 0, afternoonK: 0, eveningK: 0, nightK: 0, ruinK: 1, pondK: 0, dPond: 0,
@@ -142,6 +144,12 @@ export function createPilgrimageAmbience(opts = {}) {
     { x: MP.x, y: 3.2, z: MP.z, color: [1.22, 0.95, 0.58], intensity: 3.2, radius: 28 },
     { x: PV.x, y: 3.0, z: PV.z, color: [1.10, 0.78, 0.34], intensity: 1.9, radius: 14 },
     { x: L.sanctuaryObelisk.x, y: 2.6, z: L.sanctuaryObelisk.z, color: [1.05, 0.80, 0.42], intensity: 1.4, radius: 11 },
+    // Duskmere Vale 6-zone lighting
+    { x: L.moonwell.x, y: 1.4, z: L.moonwell.z, color: [0.68, 0.80, 1.05], intensity: 2.2, radius: 22 },
+    { x: L.cryptIsle.x, y: 2.0, z: L.cryptIsle.z, color: [0.35, 0.56, 0.68], intensity: 1.6, radius: 18 },
+    { x: L.watchtower.x + L.watchtower.towerR + 2.6, y: 1.6, z: L.watchtower.z, color: [1.45, 0.76, 0.24], intensity: 3.6, radius: 20 },
+    { x: L.floodedSanctum.x, y: 1.8, z: L.floodedSanctum.z, color: [0.18, 0.88, 0.96], intensity: 3.2, radius: 28 },
+    { x: L.dragonRoost.x, y: 3.2, z: L.dragonRoost.z, color: [1.32, 0.62, 0.18], intensity: 2.6, radius: 26 },
   ];
   for (const [lx, lz, tone] of L.lanterns) {
     sources.push({ x: lx, y: 2.3, z: lz, color: LANTERN_COLOR[tone] ?? LANTERN_COLOR.storm, intensity: 1.0, radius: 8.5 });
@@ -210,11 +218,26 @@ export function createPilgrimageAmbience(opts = {}) {
     const U = game.U;
     if (!U) return;
     const amb = sky.ambient, moon = sky.moonColor, fog = sky.fogColor;
-    U.uAmbient?.value?.setRGB(amb[0] + bolt * 0.28, amb[1] + bolt * 0.36, amb[2] + bolt * 0.56);
-    U.uMoonColor?.value?.setRGB(moon[0] + bolt * 0.95, moon[1] + bolt * 1.15, moon[2] + bolt * 1.65);
-    U.uFogColor?.value?.setRGB(fog[0] + bolt * 0.036, fog[1] + bolt * 0.050, fog[2] + bolt * 0.085);
-    if (U.uFogNear) U.uFogNear.value = sky.fogNear;
-    if (U.uFogFar) U.uFogFar.value = sky.fogFar;
+    const dense = game.settings?.renderPreset === 'dense';
+    const aMul = dense ? 0.32 : 1;
+    const mMul = dense ? 1.24 : 1;
+    const fMul = dense ? 0.06 : 1;
+    const fogR = fog[0] * fMul + (dense ? 0.002 : 0) + bolt * 0.036;
+    const fogG = fog[1] * fMul + (dense ? 0.005 : 0) + bolt * 0.050;
+    const fogB = fog[2] * fMul + (dense ? 0.008 : 0) + bolt * 0.085;
+    U.uAmbient?.value?.setRGB(
+      amb[0] * aMul * (dense ? 0.65 : 1) + bolt * 0.28,
+      amb[1] * aMul * (dense ? 1.38 : 1) + bolt * 0.36,
+      amb[2] * aMul * (dense ? 1.22 : 1) + bolt * 0.56,
+    );
+    U.uMoonColor?.value?.setRGB(
+      moon[0] * mMul * (dense ? 0.64 : 1) + bolt * 0.95,
+      moon[1] * mMul * (dense ? 1.02 : 1) + bolt * 1.15,
+      moon[2] * mMul * (dense ? 1.20 : 1) + bolt * 1.65,
+    );
+    U.uFogColor?.value?.setRGB(fogR, fogG, fogB);
+    if (U.uFogNear) U.uFogNear.value = dense ? Math.max(22, sky.fogNear * 0.85) : sky.fogNear;
+    if (U.uFogFar) U.uFogFar.value = dense ? Math.max(58, sky.fogFar * 0.68) : sky.fogFar;
     if (U.uMoonDir?.value?.set) U.uMoonDir.value.set(sky.moonDir[0], sky.moonDir[1], sky.moonDir[2]).normalize();
     if (U.uBiomeTint) U.uBiomeTint.value = Math.max(0, Math.min(1, sky.tint));
     if (game.scene?.background?.isColor && U.uFogColor?.value) {
@@ -224,6 +247,7 @@ export function createPilgrimageAmbience(opts = {}) {
 
   return {
     life,
+    skeletons,
     last,
     get phase() { return currentPhase(); },
     get timeOfDay() { return currentPhase(); },
@@ -256,6 +280,7 @@ export function createPilgrimageAmbience(opts = {}) {
 
     setup(game) {
       life.setup(game);
+      skeletons.setup(game);
       const addLight = (o) => game.lights?.add?.(o);
       // the sky colour is the fog colour: make sure the scene background is a real Color from frame one
       if (game.scene && game.U?.uFogColor?.value) {
@@ -600,7 +625,95 @@ export function createPilgrimageAmbience(opts = {}) {
         }
       }
 
+      // ---------- Duskmere Vale: Watchtower Hearth Brazier fire + "Warmth of the Undying Fire" buff ----------
+      const wt = L.watchtower;
+      const brX = wt.x + wt.towerR + 2.6, brZ = wt.z;
+      const dBrazier = Math.hypot(focus.x - brX, focus.z - brZ);
+      if (dBrazier < 56) {
+        if (rnd() < edt * 18) {
+          fxA.spawn({
+            x: brX + (rnd() - 0.5) * 0.85,
+            y: 0.95 + rnd() * 0.35,
+            z: brZ + (rnd() - 0.5) * 0.85,
+            vx: (rnd() - 0.5) * 0.35,
+            vy: 1.4 + rnd() * 1.4,
+            vz: (rnd() - 0.5) * 0.35,
+            life: 0.75 + rnd() * 0.45,
+            size: 0.22 + rnd() * 0.14,
+            sizeEnd: 0.06,
+            glyph: '^#*',
+            color: [1.55, 0.82, 0.18],
+            colorEnd: [0.95, 0.28, 0.05],
+            alpha: 0.92,
+            alphaEnd: 0,
+            flicker: 0.35,
+          });
+        }
+      }
+      if (game.player) {
+        const dPlayerB = Math.hypot((game.player.position?.x ?? 0) - brX, (game.player.position?.z ?? 0) - brZ);
+        if (dPlayerB < 12.5) {
+          game.player._brazierWarmth = 18.0; // lingers 18s after stepping away
+        } else if (game.player._brazierWarmth > 0) {
+          game.player._brazierWarmth = Math.max(0, game.player._brazierWarmth - dt);
+        }
+        if (game.player._brazierWarmth > 0 && game.player.alive !== false) {
+          const maxHp = game.player.maxHp ?? 100;
+          if (typeof game.player.hp === 'number' && game.player.hp < maxHp) {
+            game.player.hp = Math.min(maxHp, game.player.hp + 4.0 * dt);
+          }
+          game.activeBuff = 'Warmth of the Undying Fire  HP +4';
+        } else if (game.activeBuff === 'Warmth of the Undying Fire  HP +4') {
+          game.activeBuff = null;
+        }
+      }
+
+      // ---------- Duskmere Vale: Flooded Cyan Subterranean Mist ----------
+      const fs = L.floodedSanctum;
+      if (Math.hypot(focus.x - fs.x, focus.z - fs.z) < fs.r + 36 && rnd() < edt * 8.0) {
+        const a = rnd() * TAU, rr = rnd() * fs.r * 0.85;
+        fxB.spawn({
+          x: fs.x + Math.cos(a) * rr,
+          y: 0.3 + rnd() * 0.9,
+          z: fs.z + Math.sin(a) * rr,
+          vx: (rnd() - 0.5) * 0.3,
+          vy: 0.14 + rnd() * 0.12,
+          vz: (rnd() - 0.5) * 0.3,
+          life: 4.5 + rnd() * 2.5,
+          size: 2.2 + rnd() * 1.8,
+          sizeEnd: 3.8,
+          glyph: '~-',
+          color: [0.18, 0.72, 0.84],
+          alpha: 0.085,
+          alphaEnd: 0,
+        });
+      }
+
+      // ---------- Duskmere Vale: Subtle luminous fiery golden crown wisps on the hero ----------
+      if (game.player?.position && game.settings?.renderPreset !== 'classic' && rnd() < edt * 22) {
+        const pp = game.player.position;
+        const a = rnd() * TAU;
+        const crownY = (game.player.mounted ? 3.25 : 2.15) + (rnd() - 0.5) * 0.14;
+        fxA.spawn({
+          x: pp.x + Math.cos(a) * 0.28,
+          y: crownY,
+          z: pp.z + Math.sin(a) * 0.28,
+          vx: (rnd() - 0.5) * 0.12,
+          vy: 0.28 + rnd() * 0.25,
+          vz: (rnd() - 0.5) * 0.12,
+          life: 0.24 + rnd() * 0.16,
+          size: 0.11 + rnd() * 0.06,
+          sizeEnd: 0.04,
+          glyph: '*^+',
+          color: [1.55, 0.94, 0.24],
+          colorEnd: [1.15, 0.42, 0.06],
+          alpha: 0.82,
+          alphaEnd: 0,
+        });
+      }
+
       life.update(dt, game, last);
+      skeletons.update(dt, game);
     },
   };
 }

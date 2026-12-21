@@ -33,17 +33,32 @@ const WATER_FRAG = /* glsl */ `
   uniform vec4 uBankG;
   uniform vec4 uStones[10]; // x, z, height, active (standing stones round the Arcane Pool)
   uniform float uDenseMode;
+  uniform float uExtraMode; // 0 original 4 bodies, 1 moonwell, 2 crypt moat, 3 watchtower moat, 4 flooded cyan
+  uniform float uInnerR;    // dry island inner radius (moats)
   varying vec3 vW;
 
   float g3(vec3 a, float i) { return i < 0.5 ? a.x : (i < 1.5 ? a.y : a.z); }
   float g4(vec4 a, float i) { return i < 0.5 ? a.x : (i < 1.5 ? a.y : (i < 2.5 ? a.z : a.w)); }
 
+  float vnoise(vec2 p) {
+    vec2 i = floor(p);
+    vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    float a = hash12(i);
+    float b = hash12(i + vec2(1.0, 0.0));
+    float c = hash12(i + vec2(0.0, 1.0));
+    float d = hash12(i + vec2(1.0, 1.0));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+
   void main() {
     vec2 rel = vW.xz - uPool.xy;
     float d = length(rel);
     float R = uPool.z;
+    if (uInnerR > 0.5 && d < uInnerR - 0.3) discard;
     float ang = atan(rel.y, rel.x);
     float wobble = sin(ang * 3.0 + 0.7) * (R * 0.065) + cos(ang * 5.0 - 1.1) * (R * 0.035);
+    if (uExtraMode > 0.5) wobble *= 0.45;
     float edgeR = R + wobble;
     float bank = edgeR - d;
 
@@ -103,7 +118,8 @@ const WATER_FRAG = /* glsl */ `
     vec2 drift = vec2(t * 0.22, -t * 0.15);
     drift *= 1.0 - isBog * 0.75;                 // the bog barely moves
     drift += vec2(t * 0.58, -t * 0.34) * isBrook; // the brook runs east / south-east
-    vec2 fp = (vec2(vW.x, -vW.z) + drift) / mix(vec2(0.31, 0.41), vec2(0.19, 0.26), uDenseMode);
+    vec2 cellSz = uExtraMode > 0.5 ? vec2(0.16, 0.22) : mix(vec2(0.31, 0.41), vec2(0.19, 0.26), uDenseMode);
+    vec2 fp = (vec2(vW.x, -vW.z) + drift * (uExtraMode > 0.5 && uExtraMode < 1.5 ? 0.12 : 1.0)) / cellSz;
     fp.x += step(1.0, mod(floor(fp.y), 2.0)) * 0.5;
     vec2 cell = floor(fp);
     vec2 f = fract(fp);
@@ -156,7 +172,56 @@ const WATER_FRAG = /* glsl */ `
     float m = glyphGrad(idx, f, dFdx(fp), dFdy(fp));
     vec3 col;
 
-    if (uStyle < 0.12) {
+    if (uExtraMode > 0.5 && uExtraMode < 1.5) {
+      // Zone 2 — Mirror Moonwell: pitch-black glassy water reflecting hero crown/weapon AND a huge micro-ASCII Full Moon + drifting clouds!
+      col = vec3(0.004, 0.006, 0.011);
+      vec2 moonP = rel - vec2(1.6, 2.2);
+      float md = length(moonP);
+      float moonR = R * 0.36;
+      float disc = 1.0 - smoothstep(moonR * 0.86, moonR * 1.02, md);
+      float crater = 0.72 + 0.28 * vnoise(moonP * 0.85 + vec2(3.1, 1.7));
+      float cloud1 = vnoise(vec2(rel.x * 0.18 + t * 0.045, rel.y * 0.26 - t * 0.015));
+      float cloud2 = vnoise(vec2(rel.x * 0.34 - t * 0.032, rel.y * 0.42 + t * 0.012));
+      float cloud = smoothstep(0.46, 0.82, cloud1 * 0.65 + cloud2 * 0.35);
+      float halo = exp(-md * md / (moonR * moonR * 2.4)) * 0.26;
+      vec3 moonCol = vec3(0.84, 0.90, 0.96) * crater * disc * (0.28 + 0.92 * m);
+      vec3 cloudCol = vec3(0.32, 0.38, 0.46) * cloud * smoothstep(R * 0.95, R * 0.15, d) * (0.22 + 0.78 * m);
+      // Hero + fiery golden crown ring reflected cleanly upside-down near shore
+      vec2 hDiff = (vW.xz - uFocus.xz);
+      float haloRing = exp(-abs(length(vec2(hDiff.x, hDiff.y - 3.6)) - 0.82) * 5.2);
+      float bladeRefl = exp(-(pow(hDiff.x + 0.75, 2.0) / 0.12 + pow(hDiff.y - 1.9, 2.0) / 0.95));
+      vec3 heroMirror = (vec3(1.0, 0.70, 0.28) * (haloRing * 0.95 + bladeRefl * 0.65) + vec3(0.48, 0.62, 0.78) * playerK * 0.45) * (0.35 + 0.75 * m);
+      col += vec3(0.40, 0.48, 0.60) * halo + moonCol * (1.0 - cloud * 0.48) + cloudCol * 0.75 + heroMirror + lightRefl * 0.55 * m;
+    } else if (uExtraMode >= 1.5 && uExtraMode < 2.5) {
+      // Zone 3 — Overgrown Crypt Isle Moat: pitch-black water with broken organic ASCII shimmer arcs
+      col = vec3(0.003, 0.005, 0.009);
+      float ringD = max(0.0, d - uInnerR);
+      float nBreak = vnoise(rel * 0.38 + vec2(t * 0.05, -t * 0.03));
+      float nArc = vnoise(vec2(ang * 4.5, ringD * 0.65 - t * 0.14));
+      float ringArc = smoothstep(0.72, 0.95, sin(ringD * 2.6 - t * 0.55 + nBreak * 2.2)) * smoothstep(0.28, 0.78, nArc);
+      float rimGlow = exp(-ringD * 0.85) * (0.28 + 0.72 * m);
+      vec3 ink = mix(vec3(0.04, 0.075, 0.095), vec3(0.18, 0.28, 0.34), ringArc);
+      col += ink * (0.14 + 0.86 * m) * (ringArc * 0.62 + rimGlow * 0.32) * (1.0 - smoothstep(0.0, 1.0, depth) * 0.55);
+      col += vec3(0.85, 0.68, 0.36) * playerK * 0.45 * (0.35 + 0.75 * m) + lightRefl * 0.42 * m;
+    } else if (uExtraMode >= 2.5 && uExtraMode < 3.5) {
+      // Zone 4 — Watchtower Abyssal Moat: deep obsidian swirling water around jagged boulders
+      col = vec3(0.003, 0.005, 0.009);
+      float swirl = smoothstep(0.72, 0.96, sin(d * 2.8 + ang * 2.0 - t * 0.9 + vnoise(rel * 0.4) * 1.8));
+      col += mix(vec3(0.04, 0.075, 0.095), vec3(0.15, 0.25, 0.29), swirl) * m * 0.82;
+      col += (vec3(1.0, 0.58, 0.20) * lightRefl * 0.90 + vec3(0.78, 0.56, 0.28) * playerK * 0.38) * (0.32 + 0.78 * m);
+    } else if (uExtraMode >= 3.5) {
+      // Zone 5 — Flooded Subterranean Sanctum: abyssal black cavern edges glowing luminous teal-cyan near pillars, bridge & hero
+      float vig = 1.0 - smoothstep(R * 0.28, R * 0.98, d);
+      float bridgeK = max(exp(-abs(rel.x) * 0.24), exp(-abs(rel.y) * 0.24)) * 0.75;
+      float glowZone = clamp(vig * 0.65 + bridgeK * 0.52 + playerK * 0.85, 0.0, 1.0);
+      vec3 shallowC = vec3(0.008, 0.095, 0.125) * glowZone;
+      vec3 deepC    = vec3(0.002, 0.012, 0.022);
+      float pulse = 0.78 + 0.22 * sin(t * 1.0 + d * 0.35);
+      vec3 ink = mix(vec3(0.02, 0.16, 0.21), vec3(0.24, 0.76, 0.84), smoothstep(0.32, 0.92, bright));
+      col = mix(deepC, shallowC, glowZone) * pulse + ink * m * glowZone * (0.55 + 0.65 * bright);
+      col += vec3(0.05, 0.26, 0.32) * playerK * 0.55 * m;
+      col += (vec3(1.0, 0.72, 0.30) * playerK * 0.78 + lightRefl * 0.72) * (0.35 + 0.75 * m);
+    } else if (uStyle < 0.12) {
       // Cursed Arcane Mirror Pool: abyssal indigo with pulsing cyan-violet mystic runes
       vec3 base = mix(vec3(0.012, 0.016, 0.038), vec3(0.005, 0.006, 0.022), depth);
       float runePulse = 0.5 + 0.5 * sin(t * 1.7 - d * 1.2);
@@ -233,7 +298,7 @@ const WATER_FRAG = /* glsl */ `
       }
     }
 
-    if (uDenseMode > 0.01) {
+    if (uDenseMode > 0.01 && uExtraMode < 0.5) {
       float edgeFresnel = (1.0 - smoothstep(0.0, 0.52, bank)) * (0.45 + 0.55 * glint);
       col *= mix(1.0, 0.36 + 0.24 * (1.0 - depth), uDenseMode);
       col += (stoneRefl * 0.55 + lightRefl * 0.42 + vec3(0.86, 0.72, 0.42) * playerK * 0.24 + vec3(0.24, 0.48, 0.62) * edgeFresnel * 0.22)
@@ -246,7 +311,7 @@ const WATER_FRAG = /* glsl */ `
 `;
 
 /** One water body: a disc mesh with the shared glyph-field water material. */
-export function createWaterMesh(U, { x, z, r }, style, name, stones = []) {
+export function createWaterMesh(U, { x, z, r }, style, name, stones = [], opts = {}) {
   const stoneVecs = [];
   for (let i = 0; i < 10; i++) {
     const s = stones[i];
@@ -254,7 +319,7 @@ export function createWaterMesh(U, { x, z, r }, style, name, stones = []) {
   }
   const geo = new THREE.CircleGeometry(r + 2.2, 72);
   geo.rotateX(-Math.PI / 2);
-  geo.translate(x, 0.045, z);
+  geo.translate(x, opts.y ?? 0.045, z);
 
   const deep = gis(".:'");
   const ripple = gis('~-_·');
@@ -276,6 +341,8 @@ export function createWaterMesh(U, { x, z, r }, style, name, stones = []) {
       uBankG: { value: new THREE.Vector4(bank[0], bank[1], bank[2], bank[3]) },
       uStones: { value: stoneVecs },
       uDenseMode: U.uDenseMode ?? { value: 1.0 },
+      uExtraMode: { value: opts.extraMode ?? 0.0 },
+      uInnerR: { value: opts.innerR ?? 0.0 },
     },
     vertexShader: WATER_VERT,
     fragmentShader: WATER_FRAG,
@@ -288,8 +355,9 @@ export function createWaterMesh(U, { x, z, r }, style, name, stones = []) {
 }
 
 /**
- * Builds all four i++ water bodies in one group. The returned object is the set's `water`:
- * world.js keeps it in the set group (hidden with the world) and calls update / setQuality.
+ * Builds the four original i++ water bodies (`bodies`, tested by world.mjs) plus the four new
+ * Duskmere Vale showcase water bodies (`extraBodies`: Mirror Moonwell, Crypt Ripple Moat,
+ * Watchtower Abyssal Moat, Flooded Cyan Sanctum).
  */
 export function createWater(U, LAYOUT, opts = {}) {
   const group = new THREE.Group();
@@ -306,9 +374,23 @@ export function createWater(U, LAYOUT, opts = {}) {
     group.add(mesh);
     return { ...body, style, mesh, material: mesh.material };
   });
+
+  const extraBodies = [];
+  const addExtra = (spec, style, name, extraOpts) => {
+    if (!spec) return;
+    const mesh = createWaterMesh(U, spec, style, name, [], extraOpts);
+    group.add(mesh);
+    extraBodies.push({ ...spec, style, mesh, material: mesh.material });
+  };
+  addExtra(LAYOUT.moonwell, WATER_STYLE.arcane, 'mirrorMoonwell', { extraMode: 1.0 });
+  addExtra(LAYOUT.cryptIsle, WATER_STYLE.arcane, 'cryptRippleMoat', { extraMode: 2.0, innerR: LAYOUT.cryptIsle?.isleR ?? 11.2 });
+  addExtra(LAYOUT.watchtower, WATER_STYLE.arcane, 'watchtowerMoat', { extraMode: 3.0, innerR: (LAYOUT.watchtower?.towerR ?? 6.2) + 1.2 });
+  addExtra(LAYOUT.floodedSanctum, WATER_STYLE.brook, 'floodedCyanPool', { extraMode: 4.0, y: 0.04 });
+
   return {
     group,
     bodies,
+    extraBodies,
     // bank factor for the grass density: 1 everywhere (i++ owns its grass density function)
     grassFactor: () => 1,
     grassHeight: () => 1,

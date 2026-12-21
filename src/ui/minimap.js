@@ -17,7 +17,7 @@ export class Minimap {
     this.game = game;
     this.root = el('div', 'ab-map ab-play', null, parent);
     this.headEl = el('div', 'ab-map-head', null, this.root);
-    el('div', 'ab-map-zone', String(game.level?.name ?? 'Cinderwood Hollow'), this.headEl);
+    this.zoneEl = el('div', 'ab-map-zone', String(game.level?.name ?? 'Cinderwood Hollow'), this.headEl);
     el('span', 'ab-map-n', 'N', this.headEl);
     this.canvas = el('canvas', '', null, this.root);
     this.dpr = Math.min(2, Math.max(1, num(window.devicePixelRatio, 1)));
@@ -29,6 +29,7 @@ export class Minimap {
     this.fpsEl = el('div', 'ab-map-line fps', '', this.root);
     this.scale = (SIZE / 2 - 5) / RANGE; // px per meter
     this._mode = null;
+    this._zoneName = '';
     this.layer = null;
     this.layerTried = false;
     this.t = 0;
@@ -59,7 +60,6 @@ export class Minimap {
     this.drawAcc += dt;
     if (this.drawAcc >= 1 / DRAW_HZ && this.ctx) {
       this.drawAcc = 0;
-      // what stands has changed (a tree felled, a pillar down, the fight's reset: ADR-107): bake again
       const ver = this.game.world?.colliders?.version;
       if (ver !== undefined && ver !== this._ver) {
         if (this._ver !== undefined) {
@@ -84,13 +84,29 @@ export class Minimap {
     const g = this.game;
     const p = g.player?.position;
     if (p) {
+      const px = num(p.x), pz = num(p.z);
       const dense = this.game.settings?.renderPreset !== 'classic';
       const s = dense
-        ? `X: ${Math.round(num(p.x))} Y: ${Math.round(num(p.z))}`
-        : `X ${num(p.x).toFixed(1)}  ·  Z ${num(p.z).toFixed(1)}`;
+        ? `X: ${Math.round(px)} Y: ${Math.round(pz)}`
+        : `X ${px.toFixed(1)}  ·  Z ${pz.toFixed(1)}`;
       if (s !== this._coord) {
         this._coord = s;
         this.coordEl.textContent = s;
+      }
+      // Dynamic sub-zone name when exploring Duskmere Vale (i++)
+      let zName = String(g.level?.name ?? 'Cinderwood Hollow');
+      const zones = g.world?.forest?.zones;
+      if (Array.isArray(zones)) {
+        let best = null, bestD = Infinity;
+        for (const zn of zones) {
+          const d = Math.hypot(px - zn.x, pz - zn.z);
+          if (d <= zn.r + 18 && d < bestD) { best = zn; bestD = d; }
+        }
+        if (best) zName = best.name;
+      }
+      if (zName !== this._zoneName) {
+        this._zoneName = zName;
+        this.zoneEl.textContent = zName;
       }
     }
     const cnt = g.mp?.active ? (g.mp.players?.size || 1) : 1;
@@ -130,20 +146,20 @@ export class Minimap {
       c.arc(C, C, R, 0, TAU);
       c.clip();
     }
-    // forest floor + clearing
     c.fillStyle = dense ? '#030508' : '#060b0c';
     c.fillRect(0, 0, SIZE, SIZE);
-    const grd = c.createRadialGradient(C, C, 0, C, C, arena * s);
-    grd.addColorStop(0, 'rgba(36, 54, 50, 0.95)');
-    grd.addColorStop(1, 'rgba(22, 35, 33, 0.95)');
-    c.fillStyle = grd;
-    c.beginPath();
-    c.arc(C, C, (arena + 0.8) * s, 0, TAU);
-    c.fill();
-    // southern path out of the clearing
-    c.fillStyle = 'rgba(22, 35, 33, 0.95)';
-    c.fillRect(C - 4.2 * s, C + (arena - 3) * s, 8.4 * s, 20 * s);
-    // faint 10 m grid
+    if (!g.world?.forest?.zones) {
+      const grd = c.createRadialGradient(C, C, 0, C, C, arena * s);
+      grd.addColorStop(0, 'rgba(36, 54, 50, 0.95)');
+      grd.addColorStop(1, 'rgba(22, 35, 33, 0.95)');
+      c.fillStyle = grd;
+      c.beginPath();
+      c.arc(C, C, (arena + 0.8) * s, 0, TAU);
+      c.fill();
+      c.fillStyle = 'rgba(22, 35, 33, 0.95)';
+      c.fillRect(C - 4.2 * s, C + (arena - 3) * s, 8.4 * s, 20 * s);
+    }
+    // faint grid
     c.strokeStyle = 'rgba(207, 214, 230, 0.045)';
     c.lineWidth = 1;
     for (let m = -RANGE; m <= RANGE; m += 10) {
@@ -155,42 +171,61 @@ export class Minimap {
       c.lineTo(SIZE, v);
       c.stroke();
     }
-    // canopies (overlapping translucent blobs read as a forest mass)
-    const spots = g.world?.forest?.treeSpots;
-    const circles = g.world?.colliders?.circles ?? [];
-    if (Array.isArray(spots) && spots.length) {
-      c.fillStyle = 'rgba(46, 78, 64, 0.42)';
-      for (const t of spots) {
-        if (Math.hypot(t.x, t.z) > RANGE + 6) continue;
+    const zones = g.world?.forest?.zones;
+    if (Array.isArray(zones)) {
+      // Open-world mini-overview of all 6 Duskmere Vale landmarks (scaled to 320m radius)
+      const ws = (SIZE / 2 - 8) / 320;
+      c.strokeStyle = 'rgba(130, 155, 165, 0.25)';
+      c.beginPath();
+      c.arc(C, C, 315 * ws, 0, TAU);
+      c.stroke();
+      for (const zn of zones) {
+        const zx = C + zn.x * ws, zy = C + zn.z * ws;
+        c.fillStyle = zn.id === 'dragonRoost'
+          ? 'rgba(255, 108, 48, 0.42)'
+          : zn.id === 'floodedSanctum'
+            ? 'rgba(48, 215, 235, 0.36)'
+            : zn.id === 'moonwell'
+              ? 'rgba(190, 215, 240, 0.34)'
+              : 'rgba(110, 160, 130, 0.34)';
         c.beginPath();
-        c.arc(C + t.x * s, C + t.z * s, Math.max(2, num(t.r, 2.5) * s * 0.8), 0, TAU);
+        c.arc(zx, zy, Math.max(4, zn.r * ws * 0.42), 0, TAU);
         c.fill();
       }
-    }
-    // arena edge
-    c.setLineDash([2, 3]);
-    c.strokeStyle = 'rgba(207, 214, 230, 0.22)';
-    c.beginPath();
-    c.arc(C, C, arena * s, 0, TAU);
-    c.stroke();
-    c.setLineDash([]);
-    // trunks, stones, boulders
-    for (const k of circles) {
-      const x = C + k.x * s, y = C + k.z * s;
-      if (k.tag === 'trunk') {
-        c.fillStyle = 'rgba(96, 128, 108, 0.75)';
-        c.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
-      } else if (k.tag === 'stone') {
-        c.fillStyle = '#b4bccb';
-        c.fillRect(x - 1.6, y - 1.6, 3.2, 3.2);
-      } else if (k.tag === 'boulder') {
-        c.fillStyle = 'rgba(132, 142, 158, 0.85)';
-        c.beginPath();
-        c.arc(x, y, Math.max(1.2, num(k.r, 1) * s * 0.75), 0, TAU);
-        c.fill();
+    } else {
+      const spots = g.world?.forest?.treeSpots;
+      const circles = g.world?.colliders?.circles ?? [];
+      if (Array.isArray(spots) && spots.length) {
+        c.fillStyle = 'rgba(46, 78, 64, 0.42)';
+        for (const t of spots) {
+          if (Math.hypot(t.x, t.z) > RANGE + 6) continue;
+          c.beginPath();
+          c.arc(C + t.x * s, C + t.z * s, Math.max(2, num(t.r, 2.5) * s * 0.8), 0, TAU);
+          c.fill();
+        }
+      }
+      c.setLineDash([2, 3]);
+      c.strokeStyle = 'rgba(207, 214, 230, 0.22)';
+      c.beginPath();
+      c.arc(C, C, arena * s, 0, TAU);
+      c.stroke();
+      c.setLineDash([]);
+      for (const k of circles) {
+        const x = C + k.x * s, y = C + k.z * s;
+        if (k.tag === 'trunk') {
+          c.fillStyle = 'rgba(96, 128, 108, 0.75)';
+          c.fillRect(x - 0.8, y - 0.8, 1.6, 1.6);
+        } else if (k.tag === 'stone') {
+          c.fillStyle = '#b4bccb';
+          c.fillRect(x - 1.6, y - 1.6, 3.2, 3.2);
+        } else if (k.tag === 'boulder') {
+          c.fillStyle = 'rgba(132, 142, 158, 0.85)';
+          c.beginPath();
+          c.arc(x, y, Math.max(1.2, num(k.r, 1) * s * 0.75), 0, TAU);
+          c.fill();
+        }
       }
     }
-    // the nest (bones)
     const nest = g.world?.nest;
     if (nest) {
       c.fillStyle = 'rgba(214, 200, 176, 0.6)';
@@ -201,7 +236,6 @@ export class Minimap {
     }
     c.restore();
 
-    // rim + north marker (Classic circular disc only; Dense JS uses the hairline header)
     if (!dense) {
       c.strokeStyle = 'rgba(207, 214, 230, 0.38)';
       c.lineWidth = 1;
@@ -223,72 +257,103 @@ export class Minimap {
   }
 
   _draw() {
-    const g = this.game, c = this.ctx, s = this.scale, C = SIZE / 2;
-    const maxR = RANGE - 1.5;
+    const g = this.game, c = this.ctx, C = SIZE / 2;
+    const isOpenWorld = Array.isArray(g.world?.forest?.zones);
+    const s = isOpenWorld ? (SIZE / 2 - 8) / 320 : this.scale;
+    const maxR = isOpenWorld ? 315 : RANGE - 1.5;
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     c.clearRect(0, 0, SIZE, SIZE);
     if (this.layer) c.drawImage(this.layer, 0, 0, SIZE, SIZE);
     c.textAlign = 'center';
     c.textBaseline = 'middle';
 
-    // bonfire
+    // bonfire / watchtower hearth brazier
     const bf = g.world?.bonfire;
     if (bf) {
       c.globalAlpha = 0.72 + 0.28 * Math.sin(this.t * 9.1) * Math.sin(this.t * 5.3);
       c.fillStyle = '#ff8a3d';
-      c.font = '700 9px "JetBrains Mono", monospace';
+      c.font = '700 8px "JetBrains Mono", monospace';
       c.fillText('▲', C + bf.x * s, C + bf.z * s);
       c.globalAlpha = 1;
     }
+    const br = g.world?.forest?.watchtowerBrazier;
+    if (br) {
+      c.fillStyle = '#ffaa44';
+      c.fillRect(C + br.x * s - 1.5, C + br.z * s - 1.5, 3, 3);
+    }
 
-    // dragon (only once awake)
+    // skeletal patrol enemy dots
+    if (Array.isArray(g.enemies)) {
+      c.fillStyle = 'rgba(218, 224, 232, 0.85)';
+      for (const e of g.enemies) {
+        if (e.dead) continue;
+        c.fillRect(C + e.x * s - 1, C + e.z * s - 1, 2, 2);
+      }
+    }
+
+    // remote multiplayer dots
+    if (g.mp?.active && g.mp.players) {
+      c.fillStyle = '#7ff6ff';
+      for (const [id, rp] of g.mp.players) {
+        if (id === g.mp.localId || !rp?.position) continue;
+        c.beginPath();
+        c.arc(C + num(rp.position.x) * s, C + num(rp.position.z) * s, 2.2, 0, TAU);
+        c.fill();
+      }
+    }
+
+    // dragon boss dot
     const d = g.dragon;
     if (d?.position && d.state && !SLEEPY.has(d.state)) {
       let x = num(d.position.x), z = num(d.position.z);
       const r = Math.hypot(x, z);
-      if (r > maxR) {
-        x *= maxR / r;
-        z *= maxR / r;
-      }
+      if (r > maxR) { x *= maxR / r; z *= maxR / r; }
       const mx = C + x * s, my = C + z * s;
       const pulse = (this.t * 1.3) % 1;
       c.globalAlpha = 1 - pulse;
       c.strokeStyle = '#ff4a2e';
       c.lineWidth = 1.2;
       c.beginPath();
-      c.arc(mx, my, 3.5 + pulse * 8, 0, TAU);
+      c.arc(mx, my, 3 + pulse * 7, 0, TAU);
       c.stroke();
       c.globalAlpha = 1;
       c.fillStyle = d.phase >= 3 ? '#ffd08a' : d.phase === 2 ? '#ff8a3d' : '#ff4a2e';
       c.beginPath();
-      c.arc(mx, my, 3.4, 0, TAU);
+      c.arc(mx, my, 3.0, 0, TAU);
       c.fill();
     }
 
-    // player arrow, pointing along yaw (facing = (sin yaw, cos yaw) in x/z = right/down on the map)
+    // player dot / arrow (bright gold-yellow in Dense JS open-world mode matching screenshots)
     const p = g.player;
     if (p?.position) {
       let x = num(p.position.x), z = num(p.position.z);
       const r = Math.hypot(x, z);
-      if (r > maxR) {
-        x *= maxR / r;
-        z *= maxR / r;
-      }
-      const yaw = num(p.yaw, Math.PI);
-      const dx = Math.sin(yaw), dy = Math.cos(yaw);
-      const px = -dy, py = dx;
+      if (r > maxR) { x *= maxR / r; z *= maxR / r; }
       const mx = C + x * s, my = C + z * s;
-      c.beginPath();
-      c.moveTo(mx + dx * 6.5, my + dy * 6.5);
-      c.lineTo(mx - dx * 3.5 + px * 3.8, my - dy * 3.5 + py * 3.8);
-      c.lineTo(mx - dx * 1.6, my - dy * 1.6);
-      c.lineTo(mx - dx * 3.5 - px * 3.8, my - dy * 3.5 - py * 3.8);
-      c.closePath();
-      c.fillStyle = '#f2f5fb';
-      c.strokeStyle = 'rgba(0, 0, 0, 0.7)';
-      c.lineWidth = 1;
-      c.fill();
-      c.stroke();
+      if (this.game.settings?.renderPreset !== 'classic') {
+        c.fillStyle = '#facc15';
+        c.strokeStyle = '#050607';
+        c.lineWidth = 1;
+        c.beginPath();
+        c.arc(mx, my, 3.2, 0, TAU);
+        c.fill();
+        c.stroke();
+      } else {
+        const yaw = num(p.yaw, Math.PI);
+        const dx = Math.sin(yaw), dy = Math.cos(yaw);
+        const px = -dy, py = dx;
+        c.beginPath();
+        c.moveTo(mx + dx * 6.5, my + dy * 6.5);
+        c.lineTo(mx - dx * 3.5 + px * 3.8, my - dy * 3.5 + py * 3.8);
+        c.lineTo(mx - dx * 1.6, my - dy * 1.6);
+        c.lineTo(mx - dx * 3.5 - px * 3.8, my - dy * 3.5 - py * 3.8);
+        c.closePath();
+        c.fillStyle = '#f2f5fb';
+        c.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+        c.lineWidth = 1;
+        c.fill();
+        c.stroke();
+      }
     }
   }
 }

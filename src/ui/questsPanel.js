@@ -54,21 +54,31 @@ export class QuestsPanel {
       ];
     }
 
-    if (id === 'iplusplus') {
+    if (id === 'i++' || id === 'iplusplus') {
+      const px = num(p?.position?.x), pz = num(p?.position?.z);
+      const seen = (this._visited ??= new Set());
+      const zones = g.world?.forest?.zones ?? [];
+      for (const zn of zones) {
+        if (Math.hypot(px - zn.x, pz - zn.z) < zn.r + 6) seen.add(zn.id);
+      }
+      const skelKills = num(g.world?.forest?.ambience?.skeletons?.killed, 0);
       return [
         {
-          title: 'The Mirror Pools',
+          title: 'Bones of the Brave',
           items: [
-            [moved, 'Reach the Arcane Mirror Pool'],
-            [dodged || parried, 'Walk the dawn brook banks'],
-            [hitOnce || bossDead, 'Face the hollow keeper'],
+            [seen.has('cypressRidge'), 'Ascend Cypress Ridge'],
+            [seen.has('cryptIsle'), 'Reach Overgrown Crypt Isle'],
+            [seen.has('watchtower') || !!g.activeBuff, 'Light Watchtower Hearth Brazier'],
+            [skelKills >= 3 || bossDead, `Purge skeletal patrol (${skelKills}/3)`],
           ],
         },
         {
           title: 'The Moon in the Fog',
           items: [
-            [awake || bossDead, 'Wake the sleeping watcher'],
-            [bossDead, 'Calm the drowning mist'],
+            [seen.has('moonwell'), 'Find the Mirror Moonwell'],
+            [seen.has('floodedSanctum'), 'Cross the Flooded Sanctum'],
+            [awake || bossDead, 'Rouse Ashvael, The False Dawn'],
+            [bossDead, 'Vanquish Ashvael'],
           ],
         },
       ];

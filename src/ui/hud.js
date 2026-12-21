@@ -222,13 +222,19 @@ export class Hud {
     // The player's rows (ADR-098): no panel, no name plate; every meter is a row of characters
     // (ui/glyphBar.js) drawn straight on the game.
     const pf = el('div', 'ab-pf ab-play', null, this.root);
-    this.pfHead = el('div', 'ab-pf-head', null, pf);
+    const pfWrap = el('div', 'ab-pf-wrap', null, pf);
+    this.pfArt = el('pre', 'ab-pf-art', ' ∩ \n/║\\\n/ \\', pfWrap);
+    const pfMain = el('div', 'ab-pf-main', null, pfWrap);
+    this.pfHead = el('div', 'ab-pf-head', null, pfMain);
     this.pfName = el('span', 'nm', String(this.game.mp?.playerName || this.game.player?.name || 'Wanderer'), this.pfHead);
     this.pfCls = el('span', 'cl', String(this.game.heroLook || 'wizard').toUpperCase(), this.pfHead);
-    const hpRow = el('div', 'ab-row', null, pf);
+    const hpRow = el('div', 'ab-row', null, pfMain);
     el('span', 'lbl', 'HP', hpRow);
-    this.hpBar = new GlyphBar(hpRow, 'hp', { cells: 24, hold: 0.6, drain: 2.4, rise: 6 });
+    this.hpBar = new GlyphBar(hpRow, 'hp', { cells: 18, hold: 0.6, drain: 2.4, rise: 6 });
     this.hpVal = el('span', 'val', '', hpRow);
+    this.pfMeta = el('div', 'ab-pf-meta', 'LV 15 · 687g', pfMain);
+    this.buffEl = el('div', 'ab-buff-pill', '', pf);
+    this._buffTxt = '';
 
     // the guard meter (GUARD, ADR-095): steel '=' under the HP row; no number, it only has to be glanced at
     const gdRow = el('div', 'ab-row ab-guard', null, pf);
@@ -470,6 +476,12 @@ export class Hud {
       if (low !== this._low) {
         this._low = low;
         this.hpBar.root.classList.toggle('low', low);
+      }
+      const buff = String(this.game.activeBuff || '');
+      if (buff !== this._buffTxt) {
+        this._buffTxt = buff;
+        this.buffEl.textContent = buff;
+        this.buffEl.classList.toggle('on', buff.length > 0);
       }
 
       // the guard meter

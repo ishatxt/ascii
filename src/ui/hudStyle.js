@@ -1408,6 +1408,9 @@ html.avadra-pad .kb-only, html.avadra-pad .tp-only { display: none !important; }
   border-bottom: none;
 }
 .ab-root[data-render='dense'] .ab-lines { padding: 4px 7px 5px; font-size: 9.5px; }
+.ab-root[data-render='dense'] .ab-ln { animation: none; opacity: 1; color: #cfd6e6; }
+.ab-root[data-render='dense'] .ab-ln.ch-system { color: #b8c2d4; }
+.ab-root[data-render='dense'] .ab-ln .ts { color: #6f7a8c; }
 
 /* Dense JS boss bar polish */
 .ab-root[data-render='dense'] .ab-boss { top: 10px; }
@@ -1645,6 +1648,53 @@ html.avadra-pad .kb-only, html.avadra-pad .tp-only { display: none !important; }
   .ab-insp-ench { width: 100%; border-left: none; border-top: 1px solid rgba(207, 214, 230, 0.18); }
 }
 .ab-touch .ab-quests, .ab-touch .ab-chips { display: none; }
+
+/* ---------- Duskmere Vale monochrome hairline portrait, buff pill & collapsible log ---------- */
+.ab-root[data-render='dense'] .ab-pf {
+  background: rgba(5, 6, 7, 0.88);
+  border: 1px solid #3a4042;
+  padding: 6px 8px;
+}
+.ab-pf-wrap { display: flex; align-items: center; gap: 8px; }
+.ab-pf-art {
+  margin: 0;
+  padding: 3px 5px;
+  font-family: var(--ab-mono);
+  font-size: 9px;
+  line-height: 1.05;
+  color: #dbe3ec;
+  background: #030406;
+  border: 1px solid #2b3033;
+  display: none;
+}
+.ab-root[data-render='dense'] .ab-pf-art { display: block; }
+.ab-pf-main { display: flex; flex-direction: column; gap: 1px; }
+.ab-pf-meta { display: none; font-size: 9.5px; color: #8c96a8; letter-spacing: 0.04em; }
+.ab-root[data-render='dense'] .ab-pf-meta { display: block; }
+.ab-buff-pill {
+  display: none;
+  margin-top: 5px;
+  padding: 2px 6px;
+  font-size: 9.5px;
+  color: #f4d38c;
+  background: rgba(24, 18, 8, 0.9);
+  border: 1px solid rgba(224, 168, 72, 0.52);
+  letter-spacing: 0.02em;
+}
+.ab-buff-pill.on { display: block; }
+.ab-tab-min {
+  margin-left: auto;
+  border: none;
+  border-left: 1px solid #2f3437;
+  background: transparent;
+  color: #9aa4b6;
+  font-family: var(--ab-mono);
+  font-size: 11px;
+  padding: 0 7px;
+  cursor: pointer;
+}
+.ab-tab-min:hover { color: #fff; }
+.ab-log.collapsed .ab-lines { display: none; }
 `;
 
 export function injectHudStyle() {

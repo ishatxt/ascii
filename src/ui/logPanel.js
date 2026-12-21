@@ -3,11 +3,12 @@ import { el, fillNumberText, fmtClock, num } from './dom.js';
 // MMO-style chat/log panel (bottom-left) with [General][Combat][System] tabs.
 // Lines fade with a CSS animation (no per-frame work); identical consecutive lines stack as "×N".
 
-const CHANNELS = new Set(['system', 'combat', 'warn', 'lore']);
+const CHANNELS = new Set(['system', 'combat', 'warn', 'lore', 'party', 'trade']);
 const TABS = [
   ['general', 'General', null],
-  ['combat', 'Combat', new Set(['combat', 'warn'])],
-  ['system', 'System', new Set(['system'])],
+  ['party', 'Party', new Set(['party', 'combat'])],
+  ['trade', 'Trade', new Set(['trade', 'warn'])],
+  ['system', 'System', new Set(['system', 'lore'])],
 ];
 const MAX_VISIBLE = 7;
 const MAX_KEEP = 60;
@@ -25,6 +26,13 @@ export class LogPanel {
       t.addEventListener('click', () => this.setFilter(id));
       this.tabs.set(id, { node: t, filter });
     }
+    const tog = el('button', 'ab-tab-min', '−', tabs);
+    tog.type = 'button';
+    tog.title = 'Collapse chat';
+    tog.addEventListener('click', () => {
+      const off = this.root.classList.toggle('collapsed');
+      tog.textContent = off ? '+' : '−';
+    });
     this.lines = el('div', 'ab-lines', null, this.root);
     this.entries = [];
     this.filter = 'general';

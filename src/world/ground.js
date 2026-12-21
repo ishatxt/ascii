@@ -58,14 +58,15 @@ export function createGround(U) {
         vec3 moonL = uMoonColor * uMoonDir.y * sh * mix(0.85, 1.08, uDenseMode);
         vec3 ptL = pointLights(vW + vec3(0.0, 0.05, 0.0), vec3(0.0, 1.0, 0.0), 0.0) * mix(1.0, 1.38, uDenseMode);
         vec3 L = ambL + moonL + ptL;
-        // opt-in morning/biome tint (uBiomeTint = 0 on every existing map)
+        // opt-in morning/biome tint (uBiomeTint = 0 on every existing map; Dense JS keeps dark emerald-slate)
+        float warmBiome = uBiomeTint * (1.0 - uDenseMode);
         vec3 classicSoil = vec3(0.010, 0.013, 0.012);
-        vec3 denseSoil = vec3(0.003, 0.006, 0.008);
-        vec3 soil = mix(mix(classicSoil, denseSoil, uDenseMode), vec3(0.046, 0.036, 0.020), uBiomeTint);
+        vec3 denseSoil = vec3(0.004, 0.013, 0.009);
+        vec3 soil = mix(mix(classicSoil, denseSoil, uDenseMode), vec3(0.046, 0.036, 0.020), warmBiome);
         vec3 classicInk = vec3(0.045, 0.06, 0.05);
-        vec3 denseInk = vec3(0.036, 0.066, 0.082);
-        vec3 ink = mix(mix(mix(classicInk, denseInk, uDenseMode), vec3(0.145, 0.112, 0.052), uBiomeTint), vec3(0.07, 0.065, 0.06), burn);
-        vec3 col = soil * L + ink * L * m * mix(1.6, 1.95, uDenseMode);
+        vec3 denseInk = vec3(0.052, 0.155, 0.098);
+        vec3 ink = mix(mix(mix(classicInk, denseInk, uDenseMode), vec3(0.145, 0.112, 0.052), warmBiome), vec3(0.07, 0.065, 0.06), burn);
+        vec3 col = soil * L + ink * L * m * mix(1.6, 2.35, uDenseMode);
         col = mix(col, col * vec3(0.5, 0.45, 0.42), burn * 0.6);
         // embers glowing in the ash
         float flick = 0.65 + 0.35 * sin(uTime * 9.0 + h * 40.0);

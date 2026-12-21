@@ -228,9 +228,22 @@ export class MagicalHorse {
     ]);
     this.bodyGroup.add(new THREE.Mesh(body, coat));
 
-    // ---- clean, realistic riding saddle, girth strap & stirrup leathers (no bulky barding)
+    // ---- clean, realistic riding saddle, crimson saddle blanket, girth strap & stirrup leathers
+    const CRIMSON_PAD = {
+      color: [0.54, 0.085, 0.075],
+      cell: [0.06, 0.085],
+      levels: ["'^", "A^", "AA", "8A", "88"],
+      glowMask: 1,
+      seed: 12.1,
+    };
+    const crimson = createSurfaceGlyphMaterial(U, { ...CRIMSON_PAD, wyrm: CRIMSON_PAD, flag: FLAG.ART, glowMask: 1, seed: 12.1 });
+    this._mats.push(crimson);
+    const padGeo = mergeGeometries([
+      ell(0.425, 0.34, 0.44, 24, 16).translate(0, 1.48, -0.02),           // rich crimson saddle blanket
+    ]);
+    this.bodyGroup.add(new THREE.Mesh(padGeo, crimson));
+
     const saddle = mergeGeometries([
-      ell(0.41, 0.34, 0.38, 24, 16).translate(0, 1.49, 0.0),             // slim saddle pad & flaps
       ell(0.28, 0.08, 0.36, 22, 12).translate(0, 1.80, -0.02),           // contoured leather seat
       ell(0.21, 0.09, 0.09, 18, 10).translate(0, 1.86, -0.27),           // subtle curved cantle
       ell(0.18, 0.08, 0.08, 18, 10).translate(0, 1.86, 0.24),            // subtle pommel

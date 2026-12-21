@@ -258,3 +258,79 @@ export function buildFallenLog(rng, x, z, len = 3.4, yaw = 0) {
   });
   return log;
 }
+
+export const CYPRESS_EMERALD = [
+  [0.032, 0.135, 0.088],
+  [0.028, 0.118, 0.082],
+  [0.042, 0.155, 0.098],
+];
+
+/** Tall slender Mediterranean/gothic cypress tree (Zone 1 Cypress Ridge) casting sharp diagonal shadows. */
+export function buildCypressTree(rng, x, z, s = 1.0, palette = CYPRESS_EMERALD) {
+  const parts = [];
+  const trunkH = 1.9 * s;
+  const trunk = prep(new THREE.CylinderGeometry(0.11 * s, 0.23 * s, trunkH + 1.2 * s, 6, 2));
+  trunk.translate(0, (trunkH + 1.2 * s) / 2, 0);
+  paint(trunk, { col: mul(BARK, 0.62), flag: FLAG.STONE, sway: 0.03, ao: 0.48 });
+  parts.push(trunk);
+
+  const col = palette[Math.floor(rng() * palette.length)];
+  const seed = rng() * 70;
+  const tiers = 6;
+  const top = trunkH + tiers * 1.45 * s + 1.8 * s;
+  for (let t = 0; t < tiers; t++) {
+    const f = t / (tiers - 1);
+    // Tapered columnar flame silhouette (thickest just above the base, needle tip on top)
+    const r = (0.98 * (1 - f * 0.66) + Math.sin(f * Math.PI) * 0.22) * s;
+    const h = (2.6 - f * 0.5) * s;
+    const cone = prep(new THREE.ConeGeometry(r, h, 8, 2, true));
+    cone.rotateY(rng() * TAU);
+    const y0 = trunkH + t * 1.38 * s;
+    cone.translate(0, y0 + h * 0.5, 0);
+    lumpy(cone, r * 0.24, 2.1 / s, seed + t * 1.3, new THREE.Vector3(0, y0 + h * 0.5, 0));
+    paint(cone, {
+      col: (px, py, pz) => mul(col, 0.52 + 0.66 * fbm2(px * 1.6 + seed, pz * 1.6 + py * 0.8, 2)),
+      flag: FLAG.LEAF,
+      sway: (px, py) => 0.18 + 0.68 * Math.pow(py / top, 1.3),
+      ao: (px, py, pz, nx, ny) => (0.38 + 0.62 * Math.max(0, ny * 0.5 + 0.5)) * (0.48 + 0.52 * ((py - y0) / h)),
+    });
+    parts.push(cone);
+  }
+  for (const g of parts) g.translate(x, 0, z);
+  return parts;
+}
+
+/** Towering stark vertical bark trunk with sparse dead boughs (Zone 6 Haunted Timberline). */
+export function buildHauntedTrunk(rng, x, z, s = 1.0) {
+  const parts = [];
+  const h = (11.5 + rng() * 4.5) * s;
+  const r0 = (0.28 + rng() * 0.14) * s;
+  const trunk = prep(new THREE.CylinderGeometry(r0 * 0.52, r0 * 1.18, h, 7, 5));
+  trunk.translate(0, h * 0.5, 0);
+  lumpy(trunk, 0.10 * s, 1.15, rng() * 99, new THREE.Vector3(0, h * 0.5, 0));
+  paint(trunk, {
+    col: (px, py, pz) => {
+      const n = 0.45 + 0.55 * fbm2(px * 2.1, py * 0.7 + pz * 2.1, 2);
+      return [0.16 * n, 0.17 * n, 0.19 * n];
+    },
+    flag: FLAG.STONE,
+    sway: (px, py) => 0.04 * (py / h),
+    ao: (px, py) => 0.42 + 0.58 * Math.min(1, py / 4.0),
+  });
+  parts.push(trunk);
+
+  // 2–3 stark high snapped limbs
+  const nLimbs = 2 + Math.floor(rng() * 2);
+  for (let i = 0; i < nLimbs; i++) {
+    const lh = (1.6 + rng() * 2.2) * s;
+    const ly = h * (0.36 + rng() * 0.42);
+    const limb = prep(new THREE.CylinderGeometry(0.03 * s, 0.10 * s, lh, 5, 1));
+    limb.rotateZ(range(rng, 0.7, 1.25) * (i % 2 === 0 ? 1 : -1));
+    limb.rotateY(rng() * TAU);
+    limb.translate(0, ly, 0);
+    paint(limb, { col: [0.11, 0.12, 0.14], flag: FLAG.STONE, sway: 0.05, ao: 0.6 });
+    parts.push(limb);
+  }
+  for (const g of parts) g.translate(x, 0, z);
+  return parts;
+}

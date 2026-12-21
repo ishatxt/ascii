@@ -1,30 +1,36 @@
 import { createRiverWorld, RIVER_WORLD } from '../world/riverWorld.js';
+import { Dragon } from '../entities/dragon/dragon.js';
 
-// `i++`: The Long Pilgrimage — a ~500 m open-world pilgrimage (245 m radius, 540 m ground).
-// Four acts, in one continuous walk:
-//   I    The Howling Hollow & Sunken Arcane Basin (SW)   storm bonfire, arcane mirror pool
-//   II   Ruined Cloister, Weeping Monolith & Lantern Graveyard (mid-south + secret west/east spurs)
-//   III  The Twin Shadow Gates & Living Gorge (centre)   stepping stones over the Dawn Brook
-//   IV   Whispering Amber Woods & Sunlit Autumn Sanctuary (NE)  autumn oaks, Great Morning Pond
-// One continuous day-night cycle (Morning -> Afternoon -> Evening -> Night) transforms all four acts.
+// `i++` — Duskmere Vale: ~640 m seamlessly interconnected dark-fantasy open world (315 m radius, 680 m ground).
+// Features the original 4-act pilgrimage plus 6 handcrafted Duskmere Vale zones:
+//   1. Cypress Ridge & Winding Stone Ascent (W/NW)
+//   2. Mirror Moonwell & Starlit Shore (Central/S-Central) — reflects Full Moon + hero
+//   3. Overgrown Crypt Isle & Ripple Moat (SW)
+//   4. Mossy Crenellated Watchtower & Hearth Brazier (E) — Warmth of the Undying Fire HP+4 buff
+//   5. Flooded Subterranean Stairs & Classical Pillars (N) — luminous teal-cyan depths
+//   6. Haunted Timberline, Skeletal Horde & Dragon's Roost (NE) — Boss: Ashvael, The False Dawn
 export const IPLUSPLUS = Object.freeze({
   id: 'i++',
-  aliases: ['i', 'iplusplus', 'river', 'waterfall'],
-  name: 'i++',
+  aliases: ['i', 'iplusplus', 'river', 'waterfall', 'duskmere'],
+  name: 'Duskmere Vale',
   sub: 'the long pilgrimage',
   world: RIVER_WORLD,
   buildSet: createRiverWorld,
-  createBoss: () => null,
+  createBoss: (game) => {
+    const boss = new Dragon(game);
+    boss.name = 'Ashvael, The False Dawn';
+    return boss;
+  },
   text: Object.freeze({
     arrive: [
-      'Dawn mist lifts off the Howling Hollow. Follow the lanterns north-east along the old pilgrim stones.',
-      'Past the Twin Shadow Gates the road runs through afternoon gold and amber dusk to a starlit night by the Great Morning Pond, and morning always returns.',
+      'Mist parts over Duskmere Vale. Ride the cobbled switchbacks to the Mirror Moonwell, Crypt Isle, Watchtower Brazier, and Flooded Sanctum.',
+      'Beyond the Haunted Timberline in the north-east waits Ashvael, The False Dawn.',
     ],
-    stir: 'The storm stirs…',
-    phase2: 'PHASE TWO',
-    phase3: 'PHASE THREE',
-    victory: 'DAWN BREAKS OVER THE POND',
-    fallen: 'The storm endures.',
+    stir: 'Ashvael uncoils beneath the ash…',
+    phase2: 'FALSE DAWN IGNITES',
+    phase3: 'EMBERS OF THE VALE',
+    victory: 'ASHVAEL VANQUISHED',
+    fallen: 'The ash endures.',
     restReset: 'The mist settles.',
     again: 'The long road waits.',
     rise: 'You wake beside the storm-fire.',

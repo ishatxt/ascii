@@ -44,6 +44,34 @@ const EAST_SPUR = [
   [164, -90], [152, -110], [146, -122],
 ];
 
+// Zone 1 — Cypress Ridge cobbled switchback ascent (W/NW, wide enough for galloping).
+const CYPRESS_TRAIL = [
+  [-189, 42], [-196, 18], [-182, -8], [-204, -36], [-192, -68], [-210, -96], [-185, -112],
+  [-150, -128], [-110, -142], [-66, -158], [-28, -162],
+];
+
+// Zone 2 — Mirror Moonwell & Starlit Shore spur (central south).
+const MOONWELL_TRAIL = [
+  [0, 64], [-8, 86], [-16, 102], [-20, 110],
+];
+
+// Zone 3 — Overgrown Crypt Isle causeway spur (SW).
+const CRYPT_TRAIL = [
+  [-118, 108], [-132, 96], [-144, 86], [-152, 82],
+];
+
+// Zone 4 — Watchtower & Hearth Brazier spur (East).
+const TOWER_TRAIL = [
+  [196, 2], [184, 12], [176, 16],
+];
+
+// Zone 5 & 6 — Northern Flooded Sanctum descent -> Haunted Timberline -> Dragon's Roost (NE).
+const NORTH_TRAIL = [
+  [-14, -62], [-10, -92], [-6, -122], [-2, -148],
+  [0, -175],
+  [44, -176], [92, -172], [134, -168], [162, -166],
+];
+
 // A lantern stands `d` metres to the side of a trail vertex (perp to the local trail direction).
 // `d` > 0 is the left-hand side walking the list; a negative `d` the right. 3.0 - 3.2 m keeps the
 // 4.5 m walkable corridor of every trail completely free of colliders.
@@ -79,6 +107,8 @@ const LANTERNS = [
   off(EAST_SPUR, 2, 3.1, 'storm'), off(EAST_SPUR, 5, 3.1, 'storm'), off(EAST_SPUR, 8, -3.1, 'twilight'),
   off(EAST_SPUR, 11, 3.1, 'twilight'), off(EAST_SPUR, 14, -3.1, 'twilight'), off(EAST_SPUR, 16, 3.1, 'twilight'),
   off(EAST_SPUR, 18, -3.1, 'morning'),
+  off(CYPRESS_TRAIL, 2, 3.2, 'twilight'), off(CYPRESS_TRAIL, 6, -3.2, 'twilight'), off(CYPRESS_TRAIL, 9, 3.2, 'storm'),
+  off(NORTH_TRAIL, 2, -3.2, 'storm'), off(NORTH_TRAIL, 6, 3.2, 'morning'), off(NORTH_TRAIL, 8, -3.2, 'morning'),
 ];
 
 // Key indices into MAIN_PATH (so builders and audits never repeat magic numbers).
@@ -108,12 +138,21 @@ export const PATH_INDEX = Object.freeze({
   pondShore: 54,
 });
 
+export const RIVER_ZONES = Object.freeze([
+  { id: 'cypressRidge', name: 'Cypress Ridge', x: -185, z: -112, r: 62 },
+  { id: 'moonwell', name: 'Mirror Moonwell', x: -20, z: 128, r: 34 },
+  { id: 'cryptIsle', name: 'Overgrown Crypt Isle', x: -172, z: 68, r: 32 },
+  { id: 'watchtower', name: 'Mossy Watchtower', x: 175, z: 18, r: 30 },
+  { id: 'floodedSanctum', name: 'Flooded Sanctum', x: 0, z: -175, r: 38 },
+  { id: 'dragonRoost', name: "Dragon's Roost", x: 185, z: -165, r: 58 },
+]);
+
 export const RIVER_LAYOUT = Object.freeze({
-  // world size: a ~500 m playable diameter (245 m radius), 540 m grass/ground square
-  extent: 540,
-  bound: 245,
-  arenaRadius: 250,
-  worldRadius: 240, // outermost object / tree placement radius
+  // world size: a ~640 m playable diameter (315 m radius), 680 m grass/ground square
+  extent: 680,
+  bound: 315,
+  arenaRadius: 320,
+  worldRadius: 305, // outermost object / tree placement radius
 
   // Act I — The Howling Hollow & Sunken Arcane Basin (south-west)
   bonfire: { x: -168, z: 158 },
@@ -139,9 +178,23 @@ export const RIVER_LAYOUT = Object.freeze({
   pavilion: { x: 159, z: -163, ring: 5.8 },
   sanctuaryObelisk: { x: 164, z: -153 },
 
+  // ---------- Duskmere Vale: 6 handcrafted zones ----------
+  cypressRidge: { x: -185, z: -112, r: 52 },
+  moonwell: { x: -20, z: 128, r: 20 },
+  cryptIsle: { x: -172, z: 68, moatR: 20.5, isleR: 11.2, r: 20.5 },
+  watchtower: { x: 175, z: 18, moatR: 17.5, towerR: 6.2, h: 13.2, r: 17.5, brazier: { x: 175, z: 18 } },
+  floodedSanctum: { x: 0, z: -175, r: 24 },
+  dragonRoost: { x: 185, z: -165, r: 36, spawn: { x: 192, z: -174, yaw: -0.95 } },
+
+  zones: RIVER_ZONES,
   mainPath: MAIN_PATH,
   westSpur: WEST_SPUR,
   eastSpur: EAST_SPUR,
+  cypressTrail: CYPRESS_TRAIL,
+  moonwellTrail: MOONWELL_TRAIL,
+  cryptTrail: CRYPT_TRAIL,
+  towerTrail: TOWER_TRAIL,
+  northTrail: NORTH_TRAIL,
   lanterns: LANTERNS,
   bogLanterns: BOG_LANTERNS,
 });
@@ -153,9 +206,9 @@ export const RIVER_WORLD = Object.freeze({
   bonfire: { x: RIVER_LAYOUT.bonfire.x, z: RIVER_LAYOUT.bonfire.z },
   horseSpawn: { x: RIVER_LAYOUT.horse.x, z: RIVER_LAYOUT.horse.z },
   playerSpawn: { x: RIVER_LAYOUT.spawn.x, z: RIVER_LAYOUT.spawn.z },
-  dragonSleep: { x: -104, z: 112, yaw: 0 },
+  dragonSleep: { x: RIVER_LAYOUT.dragonRoost.spawn.x, z: RIVER_LAYOUT.dragonRoost.spawn.z, yaw: RIVER_LAYOUT.dragonRoost.spawn.yaw },
   bossTriggerZ: -1000,
-  wakeRadius: 0,
+  wakeRadius: 50,
 });
 
 // 3-stage sky ramp (section start values): Midnight Storm -> Silver-Violet Twilight Mist -> Crisp Golden Morning.
@@ -236,12 +289,17 @@ export function distToPolyline(x, z, pts) {
   return Math.sqrt(best);
 }
 
-/** Distance from (x, z) to the nearest of the three pilgrimage trails. */
+/** Distance from (x, z) to the nearest of the pilgrimage trails. */
 export function distToAnyPath(x, z) {
   return Math.min(
     distToPolyline(x, z, MAIN_PATH),
     distToPolyline(x, z, WEST_SPUR),
     distToPolyline(x, z, EAST_SPUR),
+    distToPolyline(x, z, CYPRESS_TRAIL),
+    distToPolyline(x, z, MOONWELL_TRAIL),
+    distToPolyline(x, z, CRYPT_TRAIL),
+    distToPolyline(x, z, TOWER_TRAIL),
+    distToPolyline(x, z, NORTH_TRAIL),
   );
 }
 
@@ -263,13 +321,44 @@ export function yawAcrossPath(path, i) {
   return Math.atan2(-dx, -dz);
 }
 
-/** True when (x, z) is inside any of the four water bodies (with `pad` extra metres). */
+/** Returns the nearest named Duskmere Vale zone around (x, z), or null if on open trail. */
+export function zoneAt(x, z) {
+  let best = null, bestD = Infinity;
+  for (const zn of RIVER_ZONES) {
+    const d = Math.hypot(x - zn.x, z - zn.z);
+    if (d <= zn.r + 18 && d < bestD) { best = zn; bestD = d; }
+  }
+  return best;
+}
+
+/** True when (x, z) is inside any of the open-world water bodies (excluding dry isle/bridge pads). */
 export function inWater(x, z, pad = 0) {
   const L = RIVER_LAYOUT;
-  return (
+  const inOrig =
     Math.hypot(x - L.cursedPool.x, z - L.cursedPool.z) < L.cursedPool.r + pad ||
     Math.hypot(x - L.graveyardBog.x, z - L.graveyardBog.z) < L.graveyardBog.r + pad ||
     Math.hypot(x - L.dawnBrook.x, z - L.dawnBrook.z) < L.dawnBrook.r + pad ||
-    Math.hypot(x - L.morningPond.x, z - L.morningPond.z) < L.morningPond.r + pad
-  );
+    Math.hypot(x - L.morningPond.x, z - L.morningPond.z) < L.morningPond.r + pad;
+  if (inOrig) return true;
+  if (Math.hypot(x - L.moonwell.x, z - L.moonwell.z) < L.moonwell.r + pad) return true;
+  // Crypt Isle moat ring (center island stays walkable dry grass)
+  const dCrypt = Math.hypot(x - L.cryptIsle.x, z - L.cryptIsle.z);
+  if (dCrypt > L.cryptIsle.isleR - pad * 0.4 && dCrypt < L.cryptIsle.moatR + pad) {
+    // Allow dry shallow ford causeway approaching from SE
+    if (x > L.cryptIsle.x + 2 && Math.abs(z - (L.cryptIsle.z + 8)) < 3.6) return false;
+    return true;
+  }
+  // Watchtower moat ring (center tower plinth + east causeway stay dry)
+  const dTower = Math.hypot(x - L.watchtower.x, z - L.watchtower.z);
+  if (dTower > L.watchtower.towerR + 1.8 && dTower < L.watchtower.moatR + pad) {
+    if (x > L.watchtower.x && Math.abs(z - L.watchtower.z) < 3.4) return false;
+    return true;
+  }
+  // Flooded Subterranean Sanctum (walkway stairs down the center stay dry)
+  const dSanct = Math.hypot(x - L.floodedSanctum.x, z - L.floodedSanctum.z);
+  if (dSanct < L.floodedSanctum.r + pad) {
+    if (Math.abs(x - L.floodedSanctum.x) < 3.8 || Math.abs(z - L.floodedSanctum.z) < 3.8) return false;
+    return true;
+  }
+  return false;
 }
