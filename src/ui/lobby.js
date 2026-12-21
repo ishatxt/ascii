@@ -1,6 +1,8 @@
 // Native AVADRA Multiplayer Lobby, Staging Room, Chat Bar, Owl Post Letter Popup & PvP Scoreboard.
 // Uses safe DOM builders (el/textContent) exclusively — zero innerHTML with user-supplied text.
 import { button, el } from './dom.js';
+import { CLASS_TAG, NAME_MAX, PROFILE_CLASSES } from '../net/profile.js';
+import { getDefaultServerUrl } from '../net/client.js';
 
 const REALMS = [
   { id: 'i++', name: 'I++' },
@@ -10,14 +12,7 @@ const REALMS = [
   { id: 'starless', name: 'Starless' },
 ];
 
-const CLASSES = [
-  { id: 'wizard', name: 'Wizard', tag: 'WND' },
-  { id: 'witch', name: 'Witch', tag: 'STF' },
-  { id: 'knight', name: 'Knight', tag: 'SWD' },
-  { id: 'grim', name: 'Grim', tag: 'SCY' },
-];
-
-const CLASS_TAG = Object.fromEntries(CLASSES.map((c) => [c.id, c.tag]));
+const CLASSES = PROFILE_CLASSES;
 
 export class LobbyUi {
   constructor(game, parent) {
@@ -42,10 +37,14 @@ export class LobbyUi {
     };
     this._joinState = { code: '', password: '' };
     this._chatFadeT = 0;
+    this._pendingNameInput = null;
 
     this._buildModal();
     this._buildInGameHud();
     this._bindKeys();
+    this.mp?.onProfileChange?.(() => {
+      if (this.on && document.activeElement !== this._pendingNameInput) this.render();
+    });
   }
 
   get mp() {
@@ -190,7 +189,14 @@ export class LobbyUi {
     const titleWrap = el('div', 'ab-mp-title-wrap', null, top);
     el('span', 'ab-mp-title', 'MULTIPLAYER', titleWrap);
     this.statusEl = el('span', 'ab-mp-status', 'OFFLINE', titleWrap);
+    const acctBtn = button(titleWrap, 'ab-mp-acct-chip', () => {
+      this._flushNameInput();
+      this.game.hud?.accountUi?.open?.();
+    });
+    acctBtn.type = 'button';
+    acctBtn.textContent = 'ACCOUNT';
     const closeBtn = button(top, 'ab-mp-close', () => this.closeLobby());
+    closeBtn.setAttribute('aria-label', 'Close multiplayer lobby');
     closeBtn.textContent = '×';
 
     this.tabsEl = el('div', 'ab-mp-tabs', null, this.panel);
@@ -206,12 +212,18 @@ export class LobbyUi {
     this.serverRow = el('div', 'ab-mp-srv-row', null, foot);
     this.serverInput = el('input', 'ab-mp-input', null, this.serverRow);
     this.serverInput.type = 'text';
-    this.serverInput.placeholder = 'ws://localhost:8080';
+    this.serverInput.placeholder = getDefaultServerUrl();
     this.serverInput.spellcheck = false;
     button(this.serverRow, 'ab-mp-btn', () => {
+      this.mp?.client?.resetServerUrl?.();
+      this.serverInput.value = this.mp?.client?.url || getDefaultServerUrl();
+      this._setError('');
+      this.mp?.connect?.();
+    }).textContent = 'DEFAULT';
+    button(this.serverRow, 'ab-mp-btn accent', () => {
       const ok = this.mp?.client?.setServerUrl(this.serverInput.value);
       if (!ok) {
-        this._setError('Use a valid ws:// or wss:// URL.');
+        this._setError(this.mp?.client?.error || 'Use a valid ws:// or wss:// URL.');
       } else {
         this._setError('');
         this.mp?.connect?.();
@@ -226,7 +238,7 @@ export class LobbyUi {
     const strip = el('div', 'ab-mp-strip', null, this.inGame);
     this.stripCode = el('span', 'ab-mp-code-chip', '', strip);
     button(strip, 'ab-mp-chip-btn', () => this.toggleScoreboard()).textContent = 'TAB · SCORE';
-    button(strip, 'ab-mp-chip-btn', () => this.openChat()).textContent = 'QUILL · CHAT';
+    button(strip, 'ab-mp-chip-btn', () => this.openChat()).textContent = 'ENTER · CHAT';
     button(strip, 'ab-mp-chip-btn warn', () => this.mp?.leaveRoom?.()).textContent = 'LEAVE';
 
     // Respawn countdown banner.
@@ -336,22 +348,36 @@ export class LobbyUi {
     }
   }
 
+  _flushNameInput() {
+    if (!this._pendingNameInput) return;
+    const raw = this._pendingNameInput.value;
+    if (raw.trim()) this.mp?.setPlayerName(raw);
+  }
+
   _renderIdentityRow(parent) {
     const row = el('div', 'ab-mp-id-row', null, parent);
     const nameWrap = el('label', 'ab-mp-field', null, row);
-    el('span', 'lbl', 'NAME', nameWrap);
+    el('span', 'lbl', 'USERNAME', nameWrap);
     const input = el('input', 'ab-mp-input', null, nameWrap);
     input.type = 'text';
-    input.maxLength = 18;
+    input.maxLength = NAME_MAX;
     input.value = this.mp?.playerName ?? 'Wanderer';
+    this._pendingNameInput = input;
     input.addEventListener('change', () => this.mp?.setPlayerName(input.value));
-    input.addEventListener('keydown', (e) => e.stopPropagation());
+    input.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        this.mp?.setPlayerName(input.value);
+        input.blur();
+      }
+    });
 
     const clsWrap = el('div', 'ab-mp-field', null, row);
     el('span', 'lbl', 'CLASS', clsWrap);
     const pick = el('div', 'ab-mp-picks', null, clsWrap);
     for (const c of CLASSES) {
       const b = button(pick, this.mp?.charClass === c.id ? 'on' : '', () => {
+        this._flushNameInput();
         this.mp?.setClass(c.id);
         this.render();
       });
@@ -416,6 +442,7 @@ export class LobbyUi {
 
     const act = el('div', 'ab-mp-actions', null, this.bodyEl);
     button(act, 'ab-mp-btn accent lg', () => {
+      this._flushNameInput();
       this.mp?.createRoom({ ...S });
     }).textContent = 'CREATE REALM';
   }
@@ -424,6 +451,15 @@ export class LobbyUi {
     this._renderIdentityRow(this.bodyEl);
     const S = this._joinState;
     const grid = el('div', 'ab-mp-grid2', null, this.bodyEl);
+
+    const submitJoin = () => {
+      this._flushNameInput();
+      if (S.code.length < 4) {
+        this._setError('Enter a 4-character room code.');
+        return;
+      }
+      this.mp?.joinRoom(S.code, S.password);
+    };
 
     const codeF = el('label', 'ab-mp-field', null, grid);
     el('span', 'lbl', 'ROOM CODE', codeF);
@@ -436,7 +472,10 @@ export class LobbyUi {
       S.code = code.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
       code.value = S.code;
     });
-    code.addEventListener('keydown', (e) => e.stopPropagation());
+    code.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') submitJoin();
+    });
 
     const pwF = el('label', 'ab-mp-field', null, grid);
     el('span', 'lbl', 'PASSWORD (IF LOCKED)', pwF);
@@ -446,16 +485,13 @@ export class LobbyUi {
     pw.placeholder = 'Optional';
     pw.value = S.password;
     pw.addEventListener('input', () => { S.password = pw.value; });
-    pw.addEventListener('keydown', (e) => e.stopPropagation());
+    pw.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') submitJoin();
+    });
 
     const act = el('div', 'ab-mp-actions', null, this.bodyEl);
-    button(act, 'ab-mp-btn accent lg', () => {
-      if (S.code.length < 4) {
-        this._setError('Enter a 4-character room code.');
-        return;
-      }
-      this.mp?.joinRoom(S.code, S.password);
-    }).textContent = 'JOIN REALM';
+    button(act, 'ab-mp-btn accent lg', submitJoin).textContent = 'JOIN REALM';
   }
 
   _renderPublic() {
@@ -589,7 +625,7 @@ export class LobbyUi {
   }
 
   _syncInputLock() {
-    const blocked = this.on || this.chatOpen;
+    const blocked = this.on || this.chatOpen || Boolean(this.game.hud?.accountUi?.on);
     if (this.game.input) {
       this.game.input.enabled = !blocked;
     }
@@ -597,6 +633,7 @@ export class LobbyUi {
 
   _bindKeys() {
     addEventListener('keydown', (e) => {
+      if (this.game.hud?.accountUi?.on) return;
       if (!this.inMatch) {
         if (this.on && e.key === 'Escape') this.closeLobby();
         return;
@@ -606,7 +643,7 @@ export class LobbyUi {
       if (e.key === 'Tab') {
         e.preventDefault();
         this.toggleScoreboard();
-      } else if ((e.key === 't' || e.key === 'T' || e.key === 'Enter') && !this.on && !this.chatOpen) {
+      } else if (e.key === 'Enter' && !this.on && !this.chatOpen) {
         e.preventDefault();
         this.openChat();
       } else if (e.key === 'Escape' && this.chatOpen) {

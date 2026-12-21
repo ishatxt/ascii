@@ -1,30 +1,18 @@
 // High-level Multiplayer coordinator for AVADRA.
 // Completely inert in Solo mode: ZERO sockets opened, ZERO timers running.
 import { CONFIG } from '../core/config.js';
-import { MpClient } from './client.js';
+import { MpClient, getDefaultServerUrl } from './client.js';
 import { RemotePlayers } from './remotePlayers.js';
 import { OwlChat } from './owlChat.js';
 import { levelUrl } from '../levels/index.js';
-
-const STORAGE_NAME_KEY = 'avadra_mp_name';
-const STORAGE_CLASS_KEY = 'avadra_mp_class';
-const VALID_CLASSES = new Set(['wizard', 'witch', 'knight', 'grim']);
-
-function loadSavedName() {
-  try {
-    const v = (localStorage.getItem(STORAGE_NAME_KEY) ?? '').trim().slice(0, 18);
-    if (v) return v;
-  } catch { /* ignore */ }
-  return 'Wanderer';
-}
-
-function loadSavedClass(fallback = 'wizard') {
-  try {
-    const v = (localStorage.getItem(STORAGE_CLASS_KEY) ?? '').trim().toLowerCase();
-    if (VALID_CLASSES.has(v)) return v;
-  } catch { /* ignore */ }
-  return VALID_CLASSES.has(fallback) ? fallback : 'wizard';
-}
+import {
+  VALID_CLASSES,
+  loadSavedClass,
+  loadSavedName,
+  sanitizeProfileName,
+  saveProfileClass,
+  saveProfileName,
+} from './profile.js';
 
 export class Multiplayer {
   constructor(game) {
@@ -39,6 +27,7 @@ export class Multiplayer {
     this.lastError = null;
     this.playerName = loadSavedName();
     this.charClass = loadSavedClass(game.heroLook);
+    if (game.player) game.player.name = this.playerName;
     this.players = new Map(); // id -> full roster member (includes self)
     this.localHp = 100;
     this.localMaxHp = 100;
@@ -48,7 +37,22 @@ export class Multiplayer {
     this._stateAcc = 0;
     this._clockAcc = 0;
     this._pendingLightning = null;
+    this._sessionRoomPassword = '';
+    this._profileListeners = new Set();
     this._bindEvents();
+  }
+
+  onProfileChange(fn) {
+    if (typeof fn !== 'function') return () => {};
+    this._profileListeners.add(fn);
+    return () => this._profileListeners.delete(fn);
+  }
+
+  _emitProfile() {
+    const snap = { name: this.playerName, charClass: this.charClass };
+    for (const fn of this._profileListeners) {
+      try { fn(snap); } catch { /* ignore */ }
+    }
   }
 
   get inRoom() {
@@ -73,27 +77,32 @@ export class Multiplayer {
     return this.remotes.getPvpTargets();
   }
 
-  setPlayerName(name) {
-    const cleaned = String(name ?? '').replace(/[<>]/g, '').trim().slice(0, 18) || 'Wanderer';
+  setPlayerName(name, { syncServer = true } = {}) {
+    const cleaned = sanitizeProfileName(name, this.playerName || 'Wanderer');
     this.playerName = cleaned;
-    try { localStorage.setItem(STORAGE_NAME_KEY, cleaned); } catch { /* ignore */ }
+    saveProfileName(cleaned);
+    if (this.game.player) this.game.player.name = cleaned;
     const self = this.players.get(this.youId);
     if (self) self.name = cleaned;
-    if (this.client.connected) this.client.send({ type: 'set_name', name: cleaned });
+    if (syncServer && this.client.connected) this.client.send({ type: 'set_name', name: cleaned });
+    this._emitProfile();
+    return cleaned;
   }
 
-  setClass(cls) {
+  setClass(cls, { syncServer = true } = {}) {
     const k = String(cls ?? '').toLowerCase();
-    if (!VALID_CLASSES.has(k)) return;
+    if (!VALID_CLASSES.has(k)) return null;
     this.charClass = k;
-    try { localStorage.setItem(STORAGE_CLASS_KEY, k); } catch { /* ignore */ }
+    saveProfileClass(k);
     const self = this.players.get(this.youId);
     if (self) self.charClass = k;
     // Live-swap local hero look if supported.
     if (typeof this.game.pickHeroLook === 'function' && this.game.heroLook !== k) {
       try { this.game.pickHeroLook(k); } catch { /* ignore */ }
     }
-    if (this.client.connected) this.client.send({ type: 'set_class', charClass: k });
+    if (syncServer && this.client.connected) this.client.send({ type: 'set_class', charClass: k });
+    this._emitProfile();
+    return k;
   }
 
   connect() {
@@ -110,6 +119,7 @@ export class Multiplayer {
 
   createRoom({ level = 'i++', mode = 'pvp', maxPlayers = 6, isPublic = true, password = '' } = {}) {
     this.lastError = null;
+    this._sessionRoomPassword = String(password ?? '');
     if (!this.client.connected) this.client.connect();
     return this.client.send({
       type: 'create_room',
@@ -119,23 +129,27 @@ export class Multiplayer {
       mode,
       maxPlayers,
       isPublic,
-      password,
+      password: this._sessionRoomPassword,
     });
   }
 
   joinRoom(code, password = '') {
     this.lastError = null;
+    const cleanCode = String(code ?? '').trim().toUpperCase();
+    if (!cleanCode) return false;
+    this._sessionRoomPassword = String(password ?? '');
     if (!this.client.connected) this.client.connect();
     return this.client.send({
       type: 'join_room',
-      code: String(code ?? '').trim().toUpperCase(),
-      password: String(password ?? ''),
+      code: cleanCode,
+      password: this._sessionRoomPassword,
       name: this.playerName,
       charClass: this.charClass,
     });
   }
 
   leaveRoom() {
+    this._sessionRoomPassword = '';
     this.client.send({ type: 'leave_room' });
     this._clearSession();
   }
@@ -154,8 +168,11 @@ export class Multiplayer {
     const u = new URL(location.href);
     u.searchParams.set('room', this.room.code);
     u.searchParams.set('level', this.room.level);
-    if (this.client.url && this.client.url !== CONFIG.multiplayer?.serverUrl) {
+    const defUrl = getDefaultServerUrl();
+    if (this.client.url && this.client.url !== defUrl) {
       u.searchParams.set('server', this.client.url);
+    } else {
+      u.searchParams.delete('server');
     }
     return u.toString();
   }
@@ -255,8 +272,11 @@ export class Multiplayer {
       const next = new URL(levelUrl(targetLevel, location.href));
       next.searchParams.set('room', this.room.code);
       next.searchParams.set('autostart', '1');
-      if (this.client.url && this.client.url !== CONFIG.multiplayer?.serverUrl) {
+      const defUrl = getDefaultServerUrl();
+      if (this.client.url && this.client.url !== defUrl) {
         next.searchParams.set('server', this.client.url);
+      } else {
+        next.searchParams.delete('server');
       }
       location.assign(next.toString());
       return;
@@ -308,11 +328,19 @@ export class Multiplayer {
       c.send({ type: 'set_name', name: this.playerName });
       c.send({ type: 'set_class', charClass: this.charClass });
       c.send({ type: 'list_rooms' });
-      // Auto-rejoin room if URL has ?room=XXXX.
+      // Auto-join room from invite URL (?room=XXXX) or rejoin current room after reconnect.
       const pending = this._pendingJoinCode;
       if (pending) {
         this._pendingJoinCode = null;
-        this.joinRoom(pending);
+        this.joinRoom(pending, this._sessionRoomPassword);
+      } else if (this.room?.code) {
+        c.send({
+          type: 'join_room',
+          code: this.room.code,
+          password: this._sessionRoomPassword,
+          name: this.playerName,
+          charClass: this.charClass,
+        });
       }
       this.game.hud?.lobbyUi?.render?.();
     });

@@ -1,0 +1,6 @@
+{
+  "name": "AVADRA — Ember Wyrm Demo",
+  "description": "ASCII action RPG demo: a black-coat swordsman, a moonlit forest clearing, and a wyvern boss fight rendered entirely in characters.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

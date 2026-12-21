@@ -15,6 +15,7 @@ import { RemapPanel } from './remap.js';
 import { HelpPanel, PauseMenu, StatsPanel, TitleScreen } from './screens.js';
 import { TellEdges } from './tells.js';
 import { LobbyUi } from './lobby.js';
+import { AccountPanel } from './accountPanel.js';
 
 // HUD (ADR-098): an ASCII overlay drawn straight on the game, with no panels in play: the player's
 // rows (HP, guard, crit, streak, flasks) and the boss's name and bars are text meters
@@ -68,7 +69,14 @@ export class Hud {
     // WHAT'S NEW (ui/changelogPanel.js): opened from the title and the pause menu, both show its badge
     this.newsUi = new ChangelogPanel(game, this.root);
     this.lobbyUi = new LobbyUi(game, this.root);
-    this.titleUi = new TitleScreen(this.root, (game.state || 'title') === 'title', stage, this.newsUi, () => this.lobbyUi.openLobby('create'));
+    this.accountUi = new AccountPanel(game, this.root);
+    const account = {
+      open: () => this.accountUi.open(),
+      getName: () => game.mp?.playerName || game.player?.name || 'Wanderer',
+      getClass: () => game.mp?.charClass || game.heroLook || 'wizard',
+      onChange: (fn) => game.mp?.onProfileChange?.(fn),
+    };
+    this.titleUi = new TitleScreen(this.root, (game.state || 'title') === 'title', stage, this.newsUi, () => this.lobbyUi.openLobby('create'), account);
     this.pauseUi = new PauseMenu(game, this.root, this.newsUi);
     this.remapUi = new RemapPanel(game, this.root);
     this.feed = new CombatFeed(game, this);

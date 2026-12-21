@@ -1,4 +1,5 @@
 import { CONFIG } from '../core/config.js';
+import { CLASS_TAG } from '../net/profile.js';
 import { GAME_VERSION } from './changelog.js';
 import { button, controlsGrid, el, fillKeyText, tellLegend, touchGrid } from './dom.js';
 
@@ -53,7 +54,7 @@ export class TitleScreen {
    *  level is its own page load: picking one reloads the game into it, levels/index.js).
    *  news (optional): the WHAT'S NEW panel (ui/changelogPanel.js): a button under the picker opens
    *  it and carries its unread badge. */
-  constructor(parent, visible, stage = null, news = null, onMultiplayer = null) {
+  constructor(parent, visible, stage = null, news = null, onMultiplayer = null, account = null) {
     this.root = el('div', 'ab-title', null, parent);
     const inner = el('div', 'ab-title-inner', null, this.root);
     inner.style.cssText = 'display:flex;flex-direction:column;align-items:center';
@@ -78,6 +79,24 @@ export class TitleScreen {
       const b = button(mpRow, 'ab-mp-entry-btn', () => onMultiplayer());
       b.textContent = 'MULTIPLAYER';
       this.mpButton = b;
+    }
+    // ACCOUNT: top-left corner chip mirroring WHAT'S NEW on the top-right; never starts the game
+    this.accountButton = null;
+    if (account) {
+      const row = el('div', 'ab-stage ab-account-row', null, this.root);
+      const b = button(row, 'ab-account-btn', () => account.open());
+      b.setAttribute('aria-label', 'Account and username settings');
+      this.accountTag = el('span', 'ab-account-tag', '', b);
+      this.accountName = el('span', 'ab-account-name', '', b);
+      this.accountButton = b;
+      const syncAcct = () => {
+        const tag = CLASS_TAG[account.getClass?.()] ?? 'WND';
+        const nm = account.getName?.() || 'Wanderer';
+        this.accountTag.textContent = tag;
+        this.accountName.textContent = nm;
+      };
+      account.onChange?.(syncAcct);
+      syncAcct();
     }
     // WHAT'S NEW: walked with the stage buttons on a pad (ui/gamepad.js), never starts the game
     this.newsButton = null;
@@ -199,6 +218,10 @@ export class PauseMenu {
     this.btnPadSize = button(panel, 'tp-only', () => game.touch?.cyclePad?.('size'));
     el('span', '', 'PAD SIZE', this.btnPadSize);
     this.padSizeVal = el('span', 'v', '', this.btnPadSize);
+    // ACCOUNT / USERNAME (ui/accountPanel.js)
+    this.btnAccount = button(panel, '', () => game.hud?.accountUi?.open?.());
+    el('span', '', 'ACCOUNT', this.btnAccount);
+    this.accountVal = el('span', 'v', '', this.btnAccount);
     // WHAT'S NEW (ui/changelogPanel.js): every version and what changed; the value counts the unread
     this.btnNews = null;
     if (news) {
@@ -219,7 +242,7 @@ export class PauseMenu {
     this.quitVal = el('span', 'v', '›', this.btnQuit);
     this.quitArmed = 0;
     // the buttons in order, for the gamepad's menu focus (ui/gamepad.js)
-    this.buttons = [resume, this.btnQuality, this.btnMute, this.btnControls, this.btnFull, this.btnPadPos, this.btnPadSize, this.btnNews, this.btnQuit].filter(Boolean);
+    this.buttons = [resume, this.btnQuality, this.btnMute, this.btnControls, this.btnFull, this.btnPadPos, this.btnPadSize, this.btnAccount, this.btnNews, this.btnQuit].filter(Boolean);
     el('div', 'ab-sep', null, panel);
     controlsGrid(panel, 'kb').classList.add('kb-only');
     touchGrid(panel).classList.add('tp-only');
@@ -228,6 +251,7 @@ export class PauseMenu {
     this.on = false;
     this._q = null;
     this._m = null;
+    this._acct = null;
   }
 
   /** QUIT TO TITLE: the first press arms it ("SURE? PRESS AGAIN"), a second within QUIT_CONFIRM s leaves. */
@@ -278,6 +302,11 @@ export class PauseMenu {
     if (ps !== this._ps) {
       this._ps = ps;
       this.padSizeVal.textContent = { s: 'SMALL', m: 'MEDIUM', l: 'LARGE' }[ps] ?? '';
+    }
+    const acct = String(this.game.mp?.playerName || this.game.player?.name || 'Wanderer');
+    if (acct !== this._acct) {
+      this._acct = acct;
+      this.accountVal.textContent = `${acct} ›`;
     }
     if (this.fullVal) {
       const f = !!globalThis.document?.fullscreenElement;

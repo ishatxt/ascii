@@ -2,6 +2,8 @@
 // Usage: node server/index.js   (PORT=8080 by default, HOST=0.0.0.0)
 import http from 'node:http';
 import crypto from 'node:crypto';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   RoomManager,
@@ -411,112 +413,133 @@ function leaveCurrentRoom(playerId) {
   });
 }
 
-const server = http.createServer((req, res) => {
-  if (req.url === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, rooms: rooms.rooms.size, clients: sockets.size }));
-    return;
-  }
-  res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
-  res.end('AVADRA Multiplayer Server\n');
-});
-
-const wss = new WebSocketServer({
-  server,
-  maxPayload: MAX_PAYLOAD,
-  verifyClient: ALLOWED_ORIGINS
-    ? ({ origin }) => !origin || ALLOWED_ORIGINS.has(origin)
-    : undefined,
-});
-
-wss.on('connection', (ws) => {
-  const id = crypto.randomBytes(6).toString('hex');
-  const session = {
-    id,
-    ws,
-    name: `Wanderer-${id.slice(0, 3).toUpperCase()}`,
-    charClass: 'wizard',
-    alive: true,
-    allow: createRateLimiter(),
-  };
-  sockets.set(id, ws);
-  send(ws, { type: 'welcome', id, owlChatDistance: OWL_CHAT_DISTANCE });
-
-  ws.on('pong', () => {
-    session.alive = true;
-    ws._avadraPongPending = false;
-  });
-
-  ws.on('message', (data, isBinary) => {
-    if (isBinary) return;
-    let parsed;
-    try {
-      parsed = JSON.parse(data.toString('utf8'));
-    } catch {
-      return;
-    }
-    handleMessage(session, parsed);
-  });
-
-  ws.on('close', () => {
-    sockets.delete(id);
-    leaveCurrentRoom(id);
-  });
-
-  ws.on('error', () => {
-    sockets.delete(id);
-    leaveCurrentRoom(id);
-  });
-});
-
-// Heartbeat ping/pong to prune dead sockets.
-const heartbeat = setInterval(() => {
-  for (const [id, ws] of sockets) {
-    if (ws.readyState !== WebSocket.OPEN) {
-      sockets.delete(id);
-      leaveCurrentRoom(id);
-      continue;
-    }
-    if (ws._avadraPongPending) {
-      ws.terminate();
-      sockets.delete(id);
-      leaveCurrentRoom(id);
-      continue;
-    }
-    ws._avadraPongPending = true;
-    ws.ping();
-  }
-}, HEARTBEAT_MS);
-
-// Authoritative respawn ticker (10 Hz).
-const respawnTimer = setInterval(() => {
-  const list = rooms.collectRespawns(Date.now());
-  for (const { room, member, shieldMs } of list) {
-    broadcast(room, {
-      type: 'pvp_respawn',
-      id: member.id,
-      hp: member.hp,
-      maxHp: member.maxHp,
-      shieldMs,
-    });
-  }
-}, 100);
-
-function shutdown() {
-  clearInterval(heartbeat);
-  clearInterval(respawnTimer);
-  for (const ws of sockets.values()) {
-    try { ws.close(1001, 'Server shutting down'); } catch { /* ignore */ }
-  }
-  wss.close(() => {
-    server.close(() => process.exit(0));
-  });
-  setTimeout(() => process.exit(0), 1500).unref();
+export function getMultiplayerStats() {
+  return { rooms: rooms.rooms.size, clients: sockets.size };
 }
 
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+export function attachMultiplayerServer(server, { path: wsPath = undefined } = {}) {
+  const wss = new WebSocketServer({
+    server,
+    path: wsPath,
+    maxPayload: MAX_PAYLOAD,
+    verifyClient: ALLOWED_ORIGINS
+      ? ({ origin }) => !origin || ALLOWED_ORIGINS.has(origin)
+      : undefined,
+  });
 
-server.listen(PORT, HOST, () => {
-  console.log(`[avadra-mp] WebSocket server listening on ws://${HOST}:${PORT} (owl threshold: ${OWL_CHAT_DISTANCE}m)`);
-});
+  wss.on('connection', (ws) => {
+    const id = crypto.randomBytes(6).toString('hex');
+    const session = {
+      id,
+      ws,
+      name: `Wanderer-${id.slice(0, 3).toUpperCase()}`,
+      charClass: 'wizard',
+      alive: true,
+      allow: createRateLimiter(),
+    };
+    sockets.set(id, ws);
+    send(ws, { type: 'welcome', id, owlChatDistance: OWL_CHAT_DISTANCE });
+
+    ws.on('pong', () => {
+      session.alive = true;
+      ws._avadraPongPending = false;
+    });
+
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) return;
+      let parsed;
+      try {
+        parsed = JSON.parse(data.toString('utf8'));
+      } catch {
+        return;
+      }
+      handleMessage(session, parsed);
+    });
+
+    ws.on('close', () => {
+      sockets.delete(id);
+      leaveCurrentRoom(id);
+    });
+
+    ws.on('error', () => {
+      sockets.delete(id);
+      leaveCurrentRoom(id);
+    });
+  });
+
+  // Heartbeat ping/pong to prune dead sockets.
+  const heartbeat = setInterval(() => {
+    for (const [id, ws] of sockets) {
+      if (ws.readyState !== WebSocket.OPEN) {
+        sockets.delete(id);
+        leaveCurrentRoom(id);
+        continue;
+      }
+      if (ws._avadraPongPending) {
+        ws.terminate();
+        sockets.delete(id);
+        leaveCurrentRoom(id);
+        continue;
+      }
+      ws._avadraPongPending = true;
+      ws.ping();
+    }
+  }, HEARTBEAT_MS);
+
+  // Authoritative respawn ticker (10 Hz).
+  const respawnTimer = setInterval(() => {
+    const list = rooms.collectRespawns(Date.now());
+    for (const { room, member, shieldMs } of list) {
+      broadcast(room, {
+        type: 'pvp_respawn',
+        id: member.id,
+        hp: member.hp,
+        maxHp: member.maxHp,
+        shieldMs,
+      });
+    }
+  }, 100);
+
+  function close(cb) {
+    clearInterval(heartbeat);
+    clearInterval(respawnTimer);
+    for (const ws of sockets.values()) {
+      try { ws.close(1001, 'Server shutting down'); } catch { /* ignore */ }
+    }
+    wss.close(cb);
+  }
+
+  return { wss, close };
+}
+
+const isMain = process.argv[1]
+  ? import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
+  : false;
+
+if (isMain) {
+  const server = http.createServer((req, res) => {
+    if (req.url === '/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true, ...getMultiplayerStats() }));
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('AVADRA Multiplayer Server\n');
+  });
+
+  const mp = attachMultiplayerServer(server);
+
+  function shutdown() {
+    mp.close(() => {
+      server.close(() => process.exit(0));
+    });
+    setTimeout(() => process.exit(0), 1500).unref();
+  }
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+
+  server.listen(PORT, HOST, () => {
+    console.log(`[avadra-mp] WebSocket server listening on ws://${HOST}:${PORT} (owl threshold: ${OWL_CHAT_DISTANCE}m)`);
+  });
+}

@@ -116,17 +116,22 @@ export class NameTags {
 
     const p = g.player;
     if (visible && p?.position) {
+      const liveName = String(g.mp?.playerName || p.name || 'Wanderer');
+      const showTag = g.settings?.showNameTag !== false;
+      const localSp = g.hud?.lobbyUi?.localSpeech ?? '';
+      if (this.player.label.textContent !== liveName) this.player.label.textContent = liveName;
+      this.player.label.style.display = showTag ? '' : 'none';
       // above the drawn head: the hero leans away from the camera (player.leanPoint)
       const v = this.pv.set(num(p.position.x), num(p.position.y) + 2.2, num(p.position.z)); // 0.35 m over the head
       if (typeof p.leanPoint === 'function') p.leanPoint(v);
-      const localSp = g.hud?.lobbyUi?.localSpeech ?? '';
       if (localSp) {
         this.localSpeechEl.textContent = localSp;
         this.localSpeechEl.classList.add('on');
       } else {
         this.localSpeechEl.classList.remove('on');
       }
-      this._place(this.player, v.x, v.y, v.z);
+      if (showTag || localSp) this._place(this.player, v.x, v.y, v.z);
+      else this.player.show(false);
     } else this.player.show(false);
 
     this._updateRemotes(visible);

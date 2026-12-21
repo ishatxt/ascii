@@ -3,6 +3,7 @@
 import { CONFIG } from '../core/config.js';
 
 const STORAGE_SERVER_KEY = 'avadra_mp_server';
+const QUEUEABLE_TYPES = new Set(['list_rooms', 'create_room', 'join_room', 'set_name', 'set_class']);
 
 /** Validate that a server URL uses ws:// or wss:// only. */
 export function normalizeServerUrl(raw) {
@@ -18,27 +19,55 @@ export function normalizeServerUrl(raw) {
   }
 }
 
-/** Resolve server URL: ?server= param > saved localStorage > CONFIG.multiplayer.serverUrl. */
-export function resolveServerUrl() {
+/** True if url is insecure ws:// while the page itself is served over https:. */
+export function isMixedContentWs(url, loc = globalThis.location) {
+  if (!url || !loc || loc.protocol !== 'https:') return false;
   try {
-    const params = new URLSearchParams(location.search);
-    const qp = normalizeServerUrl(params.get('server') ?? '');
-    if (qp) return qp;
-  } catch { /* ignore */ }
+    const parsed = new URL(url);
+    return parsed.protocol === 'ws:';
+  } catch {
+    return false;
+  }
+}
+
+/** Default WebSocket endpoint: same-origin /ws over HTTP/HTTPS, else CONFIG fallback. */
+export function getDefaultServerUrl(loc = globalThis.location) {
   try {
-    const saved = normalizeServerUrl(localStorage.getItem(STORAGE_SERVER_KEY) ?? '');
-    if (saved) return saved;
+    if (loc && (loc.protocol === 'http:' || loc.protocol === 'https:') && loc.host) {
+      const wsProto = loc.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${wsProto}//${loc.host}/ws`;
+    }
   } catch { /* ignore */ }
   return normalizeServerUrl(CONFIG.multiplayer?.serverUrl) ?? 'ws://localhost:8080';
 }
 
-export function saveServerUrl(raw) {
+/** Resolve server URL: ?server= param > safe saved localStorage > same-origin /ws > CONFIG fallback. */
+export function resolveServerUrl(loc = globalThis.location, storage = globalThis.localStorage) {
+  try {
+    const params = new URLSearchParams(loc?.search ?? '');
+    const qp = normalizeServerUrl(params.get('server') ?? '');
+    if (qp && !isMixedContentWs(qp, loc)) return qp;
+  } catch { /* ignore */ }
+  try {
+    const saved = normalizeServerUrl(storage?.getItem(STORAGE_SERVER_KEY) ?? '');
+    if (saved && !isMixedContentWs(saved, loc)) return saved;
+  } catch { /* ignore */ }
+  return getDefaultServerUrl(loc);
+}
+
+export function saveServerUrl(raw, storage = globalThis.localStorage) {
   const valid = normalizeServerUrl(raw);
   if (!valid) return null;
   try {
-    localStorage.setItem(STORAGE_SERVER_KEY, valid);
+    storage?.setItem(STORAGE_SERVER_KEY, valid);
   } catch { /* ignore */ }
   return valid;
+}
+
+export function clearSavedServerUrl(storage = globalThis.localStorage) {
+  try {
+    storage?.removeItem(STORAGE_SERVER_KEY);
+  } catch { /* ignore */ }
 }
 
 export class MpClient {
@@ -56,6 +85,7 @@ export class MpClient {
     this._reconnectTimer = null;
     this._reconnectAttempt = 0;
     this._pingTimer = null;
+    this._pendingQueue = [];
   }
 
   on(type, fn) {
@@ -84,8 +114,14 @@ export class MpClient {
   }
 
   setServerUrl(raw) {
-    const valid = saveServerUrl(raw);
+    const valid = normalizeServerUrl(raw);
     if (!valid) return false;
+    if (isMixedContentWs(valid)) {
+      this.error = 'Use wss:// on HTTPS pages.';
+      this._emit('status', { status: this.status, error: this.error });
+      return false;
+    }
+    saveServerUrl(valid);
     this.url = valid;
     if (this._wantOpen) {
       this.disconnect();
@@ -94,11 +130,31 @@ export class MpClient {
     return true;
   }
 
+  resetServerUrl() {
+    clearSavedServerUrl();
+    const def = getDefaultServerUrl();
+    this.url = def;
+    this.error = null;
+    if (this._wantOpen) {
+      this.disconnect();
+      this.connect(def);
+    } else {
+      this._emit('status', { status: this.status, url: this.url });
+    }
+    return def;
+  }
+
   connect(overrideUrl = null) {
     const target = overrideUrl ? normalizeServerUrl(overrideUrl) : this.url;
     if (!target) {
       this.status = 'error';
       this.error = 'Use ws:// or wss:// server URL.';
+      this._emit('status', { status: this.status, error: this.error });
+      return false;
+    }
+    if (isMixedContentWs(target)) {
+      this.status = 'error';
+      this.error = 'Use wss:// on HTTPS pages.';
       this._emit('status', { status: this.status, error: this.error });
       return false;
     }
@@ -135,6 +191,7 @@ export class MpClient {
       this._startPing();
       this._emit('status', { status: 'open', url: this.url });
       this._emit('open', { url: this.url });
+      this._flushQueue();
     });
 
     ws.addEventListener('message', (ev) => {
@@ -185,6 +242,7 @@ export class MpClient {
 
   disconnect() {
     this._wantOpen = false;
+    this._pendingQueue.length = 0;
     clearTimeout(this._reconnectTimer);
     this._reconnectTimer = null;
     this._stopPing();
@@ -200,12 +258,39 @@ export class MpClient {
   }
 
   send(msg) {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    if (!msg || typeof msg.type !== 'string') return false;
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      if (this._wantOpen && QUEUEABLE_TYPES.has(msg.type)) {
+        // Deduplicate queued room actions/meta updates so only the latest intent fires on open.
+        if (msg.type === 'create_room' || msg.type === 'join_room') {
+          this._pendingQueue = this._pendingQueue.filter(
+            (m) => m.type !== 'create_room' && m.type !== 'join_room',
+          );
+        } else {
+          this._pendingQueue = this._pendingQueue.filter((m) => m.type !== msg.type);
+        }
+        this._pendingQueue.push(msg);
+        return true;
+      }
+      return false;
+    }
     try {
       this.ws.send(JSON.stringify(msg));
       return true;
     } catch {
       return false;
+    }
+  }
+
+  _flushQueue() {
+    if (!this._pendingQueue.length || !this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    const queued = this._pendingQueue.splice(0);
+    for (const msg of queued) {
+      try {
+        this.ws.send(JSON.stringify(msg));
+      } catch {
+        break;
+      }
     }
   }
 
