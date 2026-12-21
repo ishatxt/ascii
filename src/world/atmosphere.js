@@ -45,6 +45,11 @@ export class Atmosphere {
       x: this.bonfire.x, y: 1.1, z: this.bonfire.z,
       color: [1.0, 0.46, 0.14], intensity: 2.4, radius: 9.5, flicker: 0.55,
     });
+    // subtle warm amber rim light following the hero in Dense JS mode (0 intensity in Classic)
+    this.heroRim = game.lights.add({
+      x: 0, y: 1.6, z: 0,
+      color: [1.0, 0.52, 0.14], intensity: 0, radius: 6.2, flicker: 0.18,
+    });
     this.fireflies = Array.from({ length: 70 }, (_, i) => {
       const a = Math.random() * TAU;
       const r = range(Math.random, 22, 46);
@@ -91,6 +96,19 @@ export class Atmosphere {
     const fxA = this.game.fx.add;
     const fxB = this.game.fx.alpha;
     const bf = this.bonfire;
+    const dense = (this.game.U?.uDenseMode?.value ?? 0) > 0.5;
+    // keep the warm amber hero accent light tracking the player in Dense JS mode
+    if (this.heroRim) {
+      const pp = this.game.player?.position;
+      if (dense && pp && this.game.state !== 'title') {
+        this.heroRim.x = pp.x;
+        this.heroRim.y = (pp.y ?? 0) + 1.55;
+        this.heroRim.z = pp.z;
+        this.heroRim.intensity = 1.15;
+      } else {
+        this.heroRim.intensity = 0;
+      }
+    }
 
     if (this.bonfireLit) {
       // the flames: heat in the fire field (render/fireField.js). Small cool blobs born over the
@@ -140,7 +158,7 @@ export class Atmosphere {
       return;
     }
 
-    // fireflies: re-emitted each frame at their wandering positions (life = 1 frame-ish)
+    // fireflies / cool spore motes: re-emitted each frame at their wandering positions
     for (const f of this.fireflies) {
       const t = this.t * f.s + f.p;
       f.x += Math.sin(t * 0.7) * dt * 0.6;
@@ -149,25 +167,26 @@ export class Atmosphere {
       const blink = Math.max(0, Math.sin(t * 1.9)) ** 3;
       if (blink < 0.05) continue;
       fxA.spawn({
-        x: f.x, y: f.y, z: f.z, life: dt * 1.5 + 0.001, size: 0.2, glyph: '·',
-        color: [1.6 * blink, 2.4 * blink, 0.6 * blink], alpha: 1, alphaEnd: 1,
+        x: f.x, y: f.y, z: f.z, life: dt * 1.5 + 0.001, size: dense ? 0.16 : 0.2, glyph: dense ? '·.' : '·',
+        color: dense ? [0.55 * blink, 1.55 * blink, 2.35 * blink] : [1.6 * blink, 2.4 * blink, 0.6 * blink],
+        alpha: 1, alphaEnd: 1,
       });
     }
 
-    // low mist: faint, wide tilde strokes drifting along the forest edge
+    // low mist: faint, wide tilde / stippled glyph banks drifting along the forest edge
     const focus = this.game.U.uFocus.value;
-    this.mistAcc = (this.mistAcc ?? 0) + dt * 3.2;
+    this.mistAcc = (this.mistAcc ?? 0) + dt * (dense ? 5.2 : 3.2);
     while (this.mistAcc >= 1) {
       this.mistAcc -= 1;
-      const a = Math.random() * TAU, r = range(Math.random, 24, 44);
-      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const a = Math.random() * TAU, r = range(Math.random, dense ? 14 : 24, 44);
+      const x = focus.x + Math.cos(a) * r * (dense ? 0.75 : 1), z = focus.z + Math.sin(a) * r * (dense ? 0.75 : 1);
       if (Math.abs(x - focus.x) > 34 || Math.abs(z - focus.z) > 26) continue;
       // low alpha so overlapping strokes build soft banks
       fxB.spawn({
-        x, y: range(Math.random, 0.3, 1.2), z,
+        x, y: range(Math.random, 0.25, 1.15), z,
         vx: 0.35 + Math.random() * 0.25, vy: 0, vz: (Math.random() - 0.5) * 0.15,
-        life: 9 + Math.random() * 5, size: range(Math.random, 2.2, 4.2), sizeEnd: 4.8,
-        glyph: '~-', color: [0.2, 0.24, 0.3], alpha: 0.07, alphaEnd: 0,
+        life: 9 + Math.random() * 5, size: range(Math.random, 2.2, 4.4), sizeEnd: 5.0,
+        glyph: dense ? '~-:.' : '~-', color: dense ? [0.16, 0.28, 0.36] : [0.2, 0.24, 0.3], alpha: dense ? 0.085 : 0.07, alphaEnd: 0,
         rot: (Math.random() - 0.5) * 0.15,
       });
     }

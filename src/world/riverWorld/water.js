@@ -32,6 +32,7 @@ const WATER_FRAG = /* glsl */ `
   uniform vec4 uCrestG;
   uniform vec4 uBankG;
   uniform vec4 uStones[10]; // x, z, height, active (standing stones round the Arcane Pool)
+  uniform float uDenseMode;
   varying vec3 vW;
 
   float g3(vec3 a, float i) { return i < 0.5 ? a.x : (i < 1.5 ? a.y : a.z); }
@@ -102,7 +103,7 @@ const WATER_FRAG = /* glsl */ `
     vec2 drift = vec2(t * 0.22, -t * 0.15);
     drift *= 1.0 - isBog * 0.75;                 // the bog barely moves
     drift += vec2(t * 0.58, -t * 0.34) * isBrook; // the brook runs east / south-east
-    vec2 fp = (vec2(vW.x, -vW.z) + drift) / vec2(0.31, 0.41);
+    vec2 fp = (vec2(vW.x, -vW.z) + drift) / mix(vec2(0.31, 0.41), vec2(0.19, 0.26), uDenseMode);
     fp.x += step(1.0, mod(floor(fp.y), 2.0)) * 0.5;
     vec2 cell = floor(fp);
     vec2 f = fract(fp);
@@ -117,9 +118,11 @@ const WATER_FRAG = /* glsl */ `
     // ---- mirrored reflections of the current sky, lanterns, standing stones and player glow ----
     float shimmer = smoothstep(0.22, 0.88, 0.5 + 0.5 * sin(t * 2.2 + d * 2.4 + sin(vW.x * 1.3 + vW.z * 1.1)));
     vec3 skyRefl = clamp(uFogColor * 2.4 + uMoonColor * 0.32 + uAmbient * 0.8, 0.0, 1.5);
-    vec2 rp = vW.xz + vec2(sin(t * 1.5 + vW.z * 0.8), cos(t * 1.8 + vW.x * 0.7)) * (0.48 + 0.36 * wave);
+    vec2 rp = vW.xz + vec2(sin(t * 1.5 + vW.z * 0.8), cos(t * 1.8 + vW.x * 0.7)) * mix(0.48 + 0.36 * wave, 0.16 + 0.12 * wave, uDenseMode);
     vec2 pDiff = rp - uFocus.xz;
-    float playerK = exp(-dot(pDiff, pDiff) / 7.5);
+    // Dense JS: elongated vertical inverted mirror silhouette beneath the rider/hero
+    vec2 pVert = vec2(pDiff.x * 1.35, (rp.y - (uFocus.z + 1.35)) * 0.48);
+    float playerK = mix(exp(-dot(pDiff, pDiff) / 7.5), max(exp(-dot(pDiff, pDiff) / 6.0), exp(-dot(pVert, pVert) / 1.45) * 1.35), uDenseMode);
     vec3 lightRefl = vec3(0.0);
     for (int i = 0; i < MAX_PL; i++) {
       if (uPLRad[i] <= 0.0) continue;
@@ -230,6 +233,13 @@ const WATER_FRAG = /* glsl */ `
       }
     }
 
+    if (uDenseMode > 0.01) {
+      float edgeFresnel = (1.0 - smoothstep(0.0, 0.52, bank)) * (0.45 + 0.55 * glint);
+      col *= mix(1.0, 0.36 + 0.24 * (1.0 - depth), uDenseMode);
+      col += (stoneRefl * 0.55 + lightRefl * 0.42 + vec3(0.86, 0.72, 0.42) * playerK * 0.24 + vec3(0.24, 0.48, 0.62) * edgeFresnel * 0.22)
+           * (0.30 + 0.85 * m) * uDenseMode;
+    }
+
     col = applyFog(col, vW);
     gl_FragColor = vec4(col, 0.0);
   }
@@ -265,6 +275,7 @@ export function createWaterMesh(U, { x, z, r }, style, name, stones = []) {
       uCrestG: { value: new THREE.Vector4(crest[0], crest[1], crest[2], crest[3]) },
       uBankG: { value: new THREE.Vector4(bank[0], bank[1], bank[2], bank[3]) },
       uStones: { value: stoneVecs },
+      uDenseMode: U.uDenseMode ?? { value: 1.0 },
     },
     vertexShader: WATER_VERT,
     fragmentShader: WATER_FRAG,

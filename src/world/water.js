@@ -120,6 +120,7 @@ const SURFACE_FRAG = /* glsl */ `
   uniform vec4 uRocks[6]; // x, z, radius, (unused)
   uniform vec3 uFall;     // x, z, landing radius
   uniform float uFlowRate;
+  uniform float uDenseMode;
   varying vec3 vW;
   varying vec4 vFlow;
 
@@ -203,7 +204,7 @@ const SURFACE_FRAG = /* glsl */ `
     float foam = clamp(rockFoam + fallFoam * 1.15 + bankFoam, 0.0, 1.0);
 
     // flow-aligned glyph lattice: cells travel downstream with the water and hold their letter
-    vec2 csz = vec2(0.30, 0.39);
+    vec2 csz = mix(vec2(0.30, 0.39), vec2(0.19, 0.26), uDenseMode);
     vec2 fp = vec2(ph, v) / csz;
     fp.x += step(1.0, mod(floor(fp.y), 2.0)) * 0.5;
     vec2 cell = floor(fp);
@@ -228,13 +229,15 @@ const SURFACE_FRAG = /* glsl */ `
     vec3 L = ambientAt(vec3(0.0, 1.0, 0.0)) + uMoonColor * uMoonDir.y * sh * 0.95
            + pointLights(vW + vec3(0.0, 0.06, 0.0), vec3(0.0, 1.0, 0.0), 0.35);
 
-    // depth: dark blue-green in the deep middle, a touch lighter where it runs shallow
-    vec3 base = mix(vec3(0.017, 0.030, 0.033), vec3(0.0045, 0.011, 0.020), deepK);
+    // depth: dark blue-green in Classic; near-black glassy obsidian-slate in Dense JS mode
+    vec3 baseClassic = mix(vec3(0.017, 0.030, 0.033), vec3(0.0045, 0.011, 0.020), deepK);
+    vec3 baseDense = mix(vec3(0.0045, 0.0095, 0.0145), vec3(0.0012, 0.0032, 0.0070), deepK);
+    vec3 base = mix(baseClassic, baseDense, uDenseMode);
     base *= 0.78 + 0.22 * shore;
-    vec3 cool = vec3(0.080, 0.135, 0.175);
-    vec3 deepInk = vec3(0.045, 0.075, 0.105);
-    vec3 crestInk = vec3(0.29, 0.43, 0.55);
-    vec3 foamInk = vec3(0.66, 0.80, 0.89);
+    vec3 cool = mix(vec3(0.080, 0.135, 0.175), vec3(0.065, 0.145, 0.195), uDenseMode);
+    vec3 deepInk = mix(vec3(0.045, 0.075, 0.105), vec3(0.018, 0.042, 0.064), uDenseMode);
+    vec3 crestInk = mix(vec3(0.29, 0.43, 0.55), vec3(0.32, 0.52, 0.66), uDenseMode);
+    vec3 foamInk = mix(vec3(0.66, 0.80, 0.89), vec3(0.76, 0.90, 0.97), uDenseMode);
     vec3 ink = mix(deepInk, cool, smoothstep(0.05, 0.45, bright));
     ink = mix(ink, crestInk, smoothstep(0.55, 0.85, bright));
     ink = mix(ink, foamInk, smoothstep(0.35, 0.78, foam));
@@ -247,6 +250,25 @@ const SURFACE_FRAG = /* glsl */ `
     // moon sheen on the moving surface (kept understated: no blown-out blue)
     float sheen = (0.35 + 0.65 * glint) * (0.65 + 0.35 * crest);
     col += uMoonColor * vec3(0.30, 0.42, 0.52) * sheen * sh * (0.16 + 0.38 * shore) * (1.0 - 0.4 * deepK);
+    // Dense JS: inverted mirror glint for the hero and nearby warm point lights + crisp edge glint
+    if (uDenseMode > 0.01) {
+      float rip = sin(t * 2.2 + vW.z * 6.5 + vW.x * 2.1) * 0.08 * (0.5 + wave);
+      vec2 refP = vW.xz + vec2(rip, rip * 0.6);
+      vec2 pd = vec2(refP.x - uFocus.x, (refP.y - (uFocus.z + 1.3)) * 0.52);
+      float heroRefl = exp(-dot(pd, pd) / 1.35) * (0.55 + 0.45 * smoothstep(0.25, 0.9, wave));
+      vec3 lightRefl = vec3(0.0);
+      for (int i = 0; i < MAX_PL; i++) {
+        if (uPLRad[i] <= 0.0) continue;
+        vec2 dl = vec2(refP.x - uPLPos[i].x, (refP.y - (uPLPos[i].z + 1.1)) * 0.62);
+        float ld2 = dot(dl, dl);
+        if (ld2 > 22.0) continue;
+        vec3 lc = uPLCol[i];
+        float lu = max(lc.r, max(lc.g, lc.b));
+        if (lu > 0.001) lightRefl += (lc / lu) * exp(-ld2 / 3.4);
+      }
+      float edgeFresnel = (1.0 - smoothstep(0.0, 0.38, bank)) * (0.45 + 0.55 * glint);
+      col += (vec3(0.95, 0.62, 0.28) * heroRefl * 0.26 + lightRefl * 0.24 + vec3(0.20, 0.44, 0.56) * edgeFresnel * 0.22) * (0.35 + 0.85 * m) * uDenseMode;
+    }
     // the waterfall's cool bounce light on the pool
     col += vec3(0.20, 0.30, 0.38) * fallNear * (0.055 + 0.11 * m) * (0.65 + 0.35 * sh);
 
@@ -345,6 +367,7 @@ function waterShared(U) {
     uCamPos: U.uCamPos, uPLPos: U.uPLPos, uPLCol: U.uPLCol, uPLRad: U.uPLRad,
     uShadowMap: U.uShadowMap, uShadowMatrix: U.uShadowMatrix, uShadowTexel: U.uShadowTexel,
     uGlyphAtlas: U.uGlyphAtlas, uScorch: U.uScorch, uScorchBounds: U.uScorchBounds,
+    uDenseMode: U.uDenseMode ?? { value: 1.0 },
   };
 }
 

@@ -196,6 +196,12 @@ export class PauseMenu {
     this.btnQuality = button(panel, '', () => game.flow?.cycleQuality?.());
     fillKeyText(el('span', '', null, this.btnQuality), 'QUALITY [F2]');
     this.qualityVal = el('span', 'v', '', this.btnQuality);
+    this.btnShading = button(panel, '', () => {
+      game.toggleRenderPreset?.();
+      this.refresh();
+    });
+    el('span', '', 'SHADING [F4]', this.btnShading);
+    this.shadingVal = el('span', 'v', '', this.btnShading);
     this.btnMute = button(panel, '', () => game.flow?.toggleMute?.());
     fillKeyText(el('span', '', null, this.btnMute), 'SOUND [@mute]', 'kb');
     this.muteVal = el('span', 'v', '', this.btnMute);
@@ -242,7 +248,7 @@ export class PauseMenu {
     this.quitVal = el('span', 'v', '›', this.btnQuit);
     this.quitArmed = 0;
     // the buttons in order, for the gamepad's menu focus (ui/gamepad.js)
-    this.buttons = [resume, this.btnQuality, this.btnMute, this.btnControls, this.btnFull, this.btnPadPos, this.btnPadSize, this.btnAccount, this.btnNews, this.btnQuit].filter(Boolean);
+    this.buttons = [resume, this.btnQuality, this.btnShading, this.btnMute, this.btnControls, this.btnFull, this.btnPadPos, this.btnPadSize, this.btnAccount, this.btnNews, this.btnQuit].filter(Boolean);
     el('div', 'ab-sep', null, panel);
     controlsGrid(panel, 'kb').classList.add('kb-only');
     touchGrid(panel).classList.add('tp-only');
@@ -288,6 +294,11 @@ export class PauseMenu {
     if (q !== this._q) {
       this._q = q;
       this.qualityVal.textContent = CONFIG.quality[q]?.name ?? '—';
+    }
+    const r = this.game.settings?.renderPreset ?? 'dense';
+    if (r !== this._r) {
+      this._r = r;
+      this.shadingVal.textContent = CONFIG.renderPresets?.[r]?.name ?? String(r).toUpperCase();
     }
     const m = !!this.game.audio?.muted;
     if (m !== this._m) {

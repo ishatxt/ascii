@@ -153,6 +153,48 @@ export const CONFIG = {
     fxLive: 0.6,
   },
 
+  // Render look presets (toggle live with F4 or Pause -> SHADING).
+  //   'dense'   Micro-glyph dense dark-fantasy shader (emerald-slate grass, crushed dark cavities,
+  //             warm hero/fire accent, hairline HUD + square minimap + quest rail).
+  //   'classic' Original AVADRA ASCII look and borderless HUD.
+  renderPresets: {
+    dense: {
+      name: 'DENSE JS',
+      cellDivisor: 135,
+      cellMin: 7,
+      cellMax: 18,
+      cellAspect: 0.56,
+      exposure: 1.62,
+      bloomStrength: 0.96,
+      bloomThreshold: 0.50,
+      contrast: 1.18,
+      vignetteDark: 0.28,
+      ambientScale: 0.78,
+      moonScale: 1.24,
+      fogDarken: 0.42,
+      shadowBiasCool: 1.16,
+      warmHeroRim: true,
+    },
+    classic: {
+      name: 'CLASSIC',
+      cellDivisor: 90,
+      cellMin: 9,
+      cellMax: 24,
+      cellAspect: 0.6,
+      exposure: 1.55,
+      bloomStrength: 0.85,
+      bloomThreshold: 0.55,
+      contrast: 1.0,
+      vignetteDark: 0.45,
+      ambientScale: 1.0,
+      moonScale: 1.0,
+      fogDarken: 1.0,
+      shadowBiasCool: 1.0,
+      warmHeroRim: false,
+    },
+  },
+  defaultRenderPreset: 'dense',
+
   // Quality presets (cycle with F2). grass = blade instances drawn, shadow = moon shadow map size.
   quality: [
     { name: 'LOW', grass: 90000, dpr: 1, shadow: 1024 },

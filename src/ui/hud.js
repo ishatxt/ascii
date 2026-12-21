@@ -16,6 +16,8 @@ import { HelpPanel, PauseMenu, StatsPanel, TitleScreen } from './screens.js';
 import { TellEdges } from './tells.js';
 import { LobbyUi } from './lobby.js';
 import { AccountPanel } from './accountPanel.js';
+import { QuestsPanel } from './questsPanel.js';
+import { Inspector } from './inspector.js';
 
 // HUD (ADR-098): an ASCII overlay drawn straight on the game, with no panels in play: the player's
 // rows (HP, guard, crit, streak, flasks) and the boss's name and bars are text meters
@@ -44,13 +46,17 @@ export class Hud {
     const host = document.getElementById('ui') ?? document.body;
     this.root = el('div', 'ab-root', null, host);
     this.root.dataset.state = game.state || 'title';
+    this.root.dataset.render = game.settings?.renderPreset === 'classic' ? 'classic' : 'dense';
     this._warned = 0;
     this.proj = new ScreenProjector(game);
 
     this.tells = new TellEdges(game, this.root, this.proj);
     this._buildPlayerFrame();
     this.map = new Minimap(game, this.root);
+    this.quests = new QuestsPanel(game, this.root);
     this.logPanel = new LogPanel(game, this.root);
+    this._buildCornerChips();
+    this.inspector = new Inspector(game, this.root);
     this._buildBossBar();
     this.promptEl = el('div', 'ab-prompt ab-panel', null, this.root);
     this._prompt = null;
@@ -171,6 +177,8 @@ export class Hud {
       (dt) => this.tells.update(dt),
       (dt) => this.calls.update(dt),
       (dt) => this.map.update(dt),
+      (dt) => this.quests.update(dt),
+      (dt) => this.inspector.update(dt),
       (dt) => this.bannerUi.update(dt),
       (dt) => this.titleUi.update(dt),
       (dt) => this.lobbyUi.update(dt),
@@ -179,11 +187,44 @@ export class Hud {
     ];
   }
 
+  _buildCornerChips() {
+    const bar = el('div', 'ab-chips ab-play ab-nontouch', null, this.root);
+    const inv = el('button', 'ab-chip', '[I] GEAR', bar);
+    inv.type = 'button';
+    inv.addEventListener('click', () => this.inspector?.toggleInventory?.());
+    const craft = el('button', 'ab-chip', '[K] CRAFT', bar);
+    craft.type = 'button';
+    craft.addEventListener('click', () => this.inspector?.toggleCraft?.());
+    this.renderChip = el('button', 'ab-chip', '', bar);
+    this.renderChip.type = 'button';
+    this.renderChip.addEventListener('click', () => this.game.toggleRenderPreset?.());
+    this._syncRenderChip();
+  }
+
+  _syncRenderChip() {
+    if (!this.renderChip) return;
+    const dense = this.game.settings?.renderPreset !== 'classic';
+    this.renderChip.textContent = dense ? '[F4] DENSE JS' : '[F4] CLASSIC';
+    this.renderChip.classList.toggle('on', dense);
+  }
+
+  setRenderPreset(mode) {
+    const m = mode === 'classic' ? 'classic' : 'dense';
+    this.root.dataset.render = m;
+    this._syncRenderChip();
+    this.map?.rebake?.();
+    this.pauseUi?.refresh?.();
+    this.inspector?.sync?.();
+  }
+
   // ---------------------------------------------------------------- build
   _buildPlayerFrame() {
     // The player's rows (ADR-098): no panel, no name plate; every meter is a row of characters
     // (ui/glyphBar.js) drawn straight on the game.
     const pf = el('div', 'ab-pf ab-play', null, this.root);
+    this.pfHead = el('div', 'ab-pf-head', null, pf);
+    this.pfName = el('span', 'nm', String(this.game.mp?.playerName || this.game.player?.name || 'Wanderer'), this.pfHead);
+    this.pfCls = el('span', 'cl', String(this.game.heroLook || 'wizard').toUpperCase(), this.pfHead);
     const hpRow = el('div', 'ab-row', null, pf);
     el('span', 'lbl', 'HP', hpRow);
     this.hpBar = new GlyphBar(hpRow, 'hp', { cells: 24, hold: 0.6, drain: 2.4, rise: 6 });
@@ -413,6 +454,10 @@ export class Hud {
   _updatePlayer(dt) {
     const p = this.game.player;
     if (p) {
+      const nm = String(this.game.mp?.playerName || p.name || 'Wanderer');
+      if (nm !== this._pfName) { this._pfName = nm; this.pfName.textContent = nm; }
+      const cl = String(this.game.heroLook || 'wizard').toUpperCase();
+      if (cl !== this._pfCls) { this._pfCls = cl; this.pfCls.textContent = cl; }
       const maxHp = Math.max(1, num(p.maxHp, 1));
       const hp = Math.max(0, num(p.hp, maxHp));
       this.hpBar.set(hp / maxHp);

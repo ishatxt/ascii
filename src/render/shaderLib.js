@@ -111,6 +111,8 @@ export function createSharedUniforms() {
     // between x and y (the reference's two-tone anime shading), z = how much of the step replaces
     // the smooth falloff
     uArtHeroCel: { value: new THREE.Vector3(0.3, 0.42, 0.75) },
+    // render look preset: 1.0 = Dense JS micro-glyph high-contrast mode, 0.0 = Classic AVADRA
+    uDenseMode: { value: 1.0 },
   };
 }
 

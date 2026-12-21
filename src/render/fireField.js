@@ -284,6 +284,7 @@ export class FireField {
         uStops: { value: stops }, uPal: { value: pal },
         uSmoke: { value: new THREE.Vector4(...FIRE_SMOKE.color, FIRE_SMOKE.back) },
         uTintA: { value: this._tintA }, uTintC: { value: this._tintC }, uTintD: { value: this._tintD },
+        uDenseMode: U.uDenseMode ?? { value: 1.0 },
       },
       vertexShader: FS_VERT,
       fragmentShader: /* glsl */ `
@@ -299,6 +300,7 @@ export class FireField {
         uniform vec4 uTintA[${TINTS}]; // a tint zone: centre x, y and radii, frame px
         uniform vec4 uTintC[${TINTS}]; // its colour, its strength
         uniform vec4 uTintD[${TINTS}]; // x: how far it blacks out the cell behind the letter
+        uniform float uDenseMode;
         vec3 ramp(int p, float h) {
           vec3 c = mix(uStops[p * 5], uStops[p * 5 + 1], smoothstep(0.08, 0.42, h));
           c = mix(c, uStops[p * 5 + 2], smoothstep(0.4, 0.9, h));
@@ -333,7 +335,16 @@ export class FireField {
           float body = smoothstep(0.3, 1.2, h);
           float heart = smoothstep(1.1, 2.0, h);
           vec3 rc = ramp(p, h);
+          if (p == 0 && uDenseMode > 0.01) {
+            // white-hot nozzle -> vivid amber -> deep orange rim -> scattered glowing ember glyphs
+            vec3 dFire = mix(vec3(0.75, 0.14, 0.01), vec3(1.65, 0.48, 0.03), smoothstep(0.10, 0.48, h));
+            dFire = mix(dFire, vec3(2.35, 1.08, 0.12), smoothstep(0.42, 1.05, h));
+            dFire = mix(dFire, vec3(3.15, 2.25, 0.95), smoothstep(0.95, 1.65, h));
+            dFire = mix(dFire, vec3(3.6, 3.25, 2.45), smoothstep(1.55, 2.35, h));
+            rc = mix(rc, dFire * 0.72, uDenseMode);
+          }
           float backA = mix(pl.y, pl.z, body);
+          if (p == 0 && uDenseMode > 0.01) backA = mix(backA, mix(0.28, 0.62, body), uDenseMode);
           if (p == 2) {
             // steel inside a tint zone is dyed (a tell's flare); its white-hot heart stays white
             for (int i = 0; i < ${TINTS}; i++) {
@@ -345,7 +356,7 @@ export class FireField {
               backA = mix(backA, 1.0, tk * uTintD[i].x * smoothstep(0.08, 0.3, h));
             }
           }
-          vec4 fire = vec4(rc * (m + (1.0 - m) * (pl.x * body + 0.3 * heart)), max(m, backA)) * vis;
+          vec4 fire = vec4(rc * (m + (1.0 - m) * (pl.x * body + (p == 0 ? 0.38 : 0.3) * heart)), max(m, backA)) * vis;
           vec4 smoke = vec4(uSmoke.rgb * m, max(m * 0.9, uSmoke.a)) * sv;
           gl_FragColor = fire + smoke * (1.0 - fire.a);
         }

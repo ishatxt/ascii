@@ -173,6 +173,9 @@ export class Pipeline {
     this.zoomStep = 0;
     this._zoomHs = [];
     this._gridCache = new Map();
+    // render preset ('dense' | 'classic'): controls micro-glyph density, contrast & palette tint
+    this.renderPreset = CONFIG.defaultRenderPreset ?? 'dense';
+    this._baseSky = null;
     // the hero's own, finer grid: a 3x3 micro-font in square 4x4 cells (x2 from 2160 px tall): the
     // reference's dot matrix, and ~28 rows of it down his figure at the game camera
     this.heroCell = new THREE.Vector2(4, 4);
@@ -1190,6 +1193,10 @@ export class Pipeline {
         uFade: { value: 0 }, // fade to black 0..1
         uDesat: { value: 0 }, // death desaturation 0..1
         uWarm: { value: 0 }, // boss-fight warm grade 0..1
+        uContrast: { value: 1.0 },
+        uVignetteDark: { value: 0.45 },
+        uCoolShadow: { value: 1.0 },
+        uDenseMode: U.uDenseMode ?? { value: 1.0 },
       },
       vertexShader: FS_VERT,
       fragmentShader: /* glsl */ `
@@ -1204,6 +1211,10 @@ export class Pipeline {
         uniform float uFade;
         uniform float uDesat;
         uniform float uWarm;
+        uniform float uContrast;
+        uniform float uVignetteDark;
+        uniform float uCoolShadow;
+        uniform float uDenseMode;
         varying vec2 vUv;
         vec3 aces(vec3 x) {
           return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -1219,19 +1230,28 @@ export class Pipeline {
           col += bloom * uBloom;
           col *= uExposure;
           col = aces(col);
+          // deepen unlit cavities toward near-black in Dense JS mode while keeping bright highlights crisp
+          if (uDenseMode > 0.01) {
+            float lc = dot(col, vec3(0.2126, 0.7152, 0.0722));
+            vec3 crushed = pow(max(col, 0.0), vec3(uContrast));
+            // push highlights (torches, hero rim, breath cones) gently warmer
+            vec3 warmHi = crushed * vec3(1.06, 0.98, 0.88);
+            col = mix(col, mix(crushed, warmHi, smoothstep(0.45, 0.92, lc)), uDenseMode);
+          }
           // cool shadows / slightly warm highlights
           float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
-          col = mix(col, col * vec3(0.92, 0.98, 1.08), (1.0 - l) * 0.5);
+          vec3 coolTint = vec3(0.92 / max(uCoolShadow, 0.8), 0.98, 1.08 * min(uCoolShadow, 1.18));
+          col = mix(col, col * coolTint, (1.0 - l) * mix(0.5, 0.66, uDenseMode));
           col = mix(col, col * vec3(1.06, 0.98, 0.9), uWarm * 0.6);
           col = mix(col, vec3(l), uDesat * 0.85);
           vec2 q = (vUv - 0.5) * vec2(uAspect, 1.0);
           float r = length(q);
-          col *= mix(0.45, 1.0, smoothstep(0.95, 0.25, r));
+          col *= mix(uVignetteDark, 1.0, smoothstep(0.95, 0.22, r));
           float edge = smoothstep(0.35, 0.95, r);
           col = mix(col, vec3(0.55, 0.02, 0.01), uHurt * edge * 0.75);
           col *= 1.0 - uFade;
           col = pow(max(col, 0.0), vec3(1.0 / 2.2));
-          col += (hash12(gl_FragCoord.xy + fract(uTime * 7.3) * 113.0) - 0.5) * 0.018;
+          col += (hash12(gl_FragCoord.xy + fract(uTime * 7.3) * 113.0) - 0.5) * mix(0.018, 0.012, uDenseMode);
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -1241,6 +1261,87 @@ export class Pipeline {
 
     this.width = 1;
     this.height = 1;
+    this._applyPresetUniforms();
+  }
+
+  /** Capture the level's base sky colours once so Dense JS vs Classic can toggle cleanly. */
+  captureBaseSky() {
+    const U = this.U;
+    if (!U?.uAmbient?.value || !U?.uMoonColor?.value || !U?.uFogColor?.value) return;
+    this._baseSky = {
+      ambient: U.uAmbient.value.clone(),
+      moon: U.uMoonColor.value.clone(),
+      fog: U.uFogColor.value.clone(),
+    };
+    this._applyPresetUniforms();
+  }
+
+  _applyPresetUniforms() {
+    const p = CONFIG.renderPresets?.[this.renderPreset] ?? CONFIG.renderPresets?.classic ?? {};
+    const dense = this.renderPreset === 'dense';
+    if (this.U?.uDenseMode) this.U.uDenseMode.value = dense ? 1.0 : 0.0;
+    const fm = this.finalMat?.uniforms;
+    if (fm) {
+      fm.uBloom.value = p.bloomStrength ?? CONFIG.render.bloomStrength;
+      fm.uExposure.value = p.exposure ?? CONFIG.render.exposure;
+      fm.uContrast.value = p.contrast ?? 1.0;
+      fm.uVignetteDark.value = p.vignetteDark ?? 0.45;
+      fm.uCoolShadow.value = p.shadowBiasCool ?? 1.0;
+    }
+    if (this.brightMat?.uniforms?.uThreshold) {
+      this.brightMat.uniforms.uThreshold.value = p.bloomThreshold ?? CONFIG.render.bloomThreshold;
+    }
+    const am = this.asciiMat?.uniforms;
+    if (am) {
+      if (dense) {
+        am.uBg.value = 0.06;
+        am.uGain.value = 2.65;
+        am.uLumMap.value = 10.5;
+        am.uCreatureBg.value = 0.02;
+        am.uCreatureGain.value = 1.95;
+        am.uWyrmTone.value.set(1.12, 1.48, 0.014, 0.92);
+        am.uWyrmGlyph.value.set(0.09, 0.36, 0.07, 1);
+        am.uPropTone.value.set(1.06, 1.45, 0.0, 0.85);
+        am.uPropLum.value.set(0.008, 10.8, 0.045);
+        am.uPropOutline.value.set(2.05, 0.01, 1.42);
+        am.uHeroFill.value.set(0.008, 0.38, 0.25, 1.0);
+        am.uHeroHaloShape.value.set(2, 4, 0.86, 20);
+      } else {
+        am.uBg.value = 0.16;
+        am.uGain.value = 2.4;
+        am.uLumMap.value = 13.0;
+        am.uCreatureBg.value = 0.04;
+        am.uCreatureGain.value = 1.8;
+        am.uWyrmTone.value.set(0.95, 1.3, 0.022, 0.85);
+        am.uWyrmGlyph.value.set(0.12, 0.42, 0.08, 1);
+        am.uPropTone.value.set(0.9, 1.3, 0.0, 0.7);
+        am.uPropLum.value.set(0.0, 9.0, 0.085);
+        am.uPropOutline.value.set(1.9, 0.012, 1.35);
+        am.uHeroFill.value.set(0.012, 0.34, 0.3, 1.0);
+        am.uHeroHaloShape.value.set(2, 4, 0.72, 20);
+      }
+    }
+    if (this._baseSky) {
+      const aS = p.ambientScale ?? 1, mS = p.moonScale ?? 1, fS = p.fogDarken ?? 1;
+      const b = this._baseSky;
+      this.U.uAmbient.value.setRGB(b.ambient.r * aS, b.ambient.g * aS * (dense ? 1.18 : 1), b.ambient.b * aS * (dense ? 1.04 : 1));
+      this.U.uMoonColor.value.setRGB(b.moon.r * mS * (dense ? 0.98 : 1), b.moon.g * mS * (dense ? 1.08 : 1), b.moon.b * mS * (dense ? 1.02 : 1));
+      this.U.uFogColor.value.setRGB(b.fog.r * fS, b.fog.g * fS * (dense ? 1.08 : 1), b.fog.b * fS * (dense ? 1.10 : 1));
+    }
+  }
+
+  /** Switch live between 'dense' (micro-glyph dark fantasy) and 'classic' (original AVADRA). */
+  setRenderPreset(mode) {
+    const m = mode === 'classic' ? 'classic' : 'dense';
+    if (m === this.renderPreset && this._appliedPresetOnce) return this.renderPreset;
+    this.renderPreset = m;
+    this._appliedPresetOnce = true;
+    this._applyPresetUniforms();
+    this._ladderKey = '';
+    this.zoomStep = 0;
+    const dpr = this.renderer.getPixelRatio?.() || 1;
+    if (this.width > 0 && this.height > 0) this.setSize(this.width / dpr, this.height / dpr, dpr);
+    return this.renderPreset;
   }
 
   /** Camera-dependent uniforms of the ASCII pass (world reconstruction for stone outlines). */
@@ -1459,15 +1560,18 @@ export class Pipeline {
     this.asciiMat.uniforms.uRes.value.set(W, H);
     this.finalMat.uniforms.uAspect.value = W / H;
 
-    // character cell scales with vertical resolution (terminal-sized glyphs at 1080p)
-    const cellH = Math.max(9, Math.min(24, Math.round(H / 90)));
-    const cellW = Math.max(5, Math.round(cellH * 0.6));
+    // character cell scales with vertical resolution; Dense JS uses tighter micro-glyph sampling
+    const preset = CONFIG.renderPresets?.[this.renderPreset] ?? CONFIG.renderPresets?.classic ?? {};
+    const dense = this.renderPreset === 'dense';
+    const cellH = Math.max(preset.cellMin ?? 9, Math.min(preset.cellMax ?? 24, Math.round(H / (preset.cellDivisor ?? 90))));
+    const cellW = Math.max(4, Math.round(cellH * (preset.cellAspect ?? 0.6)));
     // the wyrm's ASCII art: pixel-font digits in cells ~1/90 of the height (5x8 px at 720p, 6x9 at
     // 1080p, 4x6 on a phone; wyrmGlyphs.js wyrmArtFont), and below it the zoom ladder (?zoomArt):
-    // every smaller font, each with its own atlas and a screen-grid cell scaled alike (9 px tall at
-    // least: the grid's canvas letters stop reading below it). Option a builds the first step only.
-    const ladder = this.zoomArt === 'a' ? wyrmArtLadder(H).slice(0, 1) : wyrmArtLadder(H);
-    const key = ladder.map((f) => `${f.font}x${f.s}`).join(',') + `|${cellW}x${cellH}`;
+    // every smaller font, each with its own atlas and a screen-grid cell scaled alike (7 px tall in
+    // Dense JS, 9 px in Classic). Option a builds the first step only.
+    const rawLadder = this.zoomArt === 'a' ? wyrmArtLadder(H).slice(0, 1) : wyrmArtLadder(H);
+    const ladder = dense && rawLadder.length > 1 ? rawLadder.slice(1) : rawLadder;
+    const key = ladder.map((f) => `${f.font}x${f.s}`).join(',') + `|${cellW}x${cellH}|${this.renderPreset}`;
     if (key !== this._ladderKey) {
       for (const f of this.zoomLadder) f.atlas?.texture.dispose();
       for (const g of this._gridCache.values()) g.texture.dispose();
@@ -1476,9 +1580,11 @@ export class Pipeline {
       this.art = null;
       this._ladderKey = key;
       const ch0 = ladder[0].cell[1];
+      const minGh = dense ? 7 : 9;
+      const aspect = preset.cellAspect ?? 0.6;
       this.zoomLadder = ladder.map((f, i) => {
-        const gh = i === 0 ? cellH : Math.max(9, Math.min(cellH, Math.round((cellH * f.cell[1]) / ch0)));
-        const gw = i === 0 ? cellW : Math.max(5, Math.round(gh * 0.6));
+        const gh = i === 0 ? cellH : Math.max(minGh, Math.min(cellH, Math.round((cellH * f.cell[1]) / ch0)));
+        const gw = i === 0 ? cellW : Math.max(4, Math.round(gh * aspect));
         const gk = `${gw}x${gh}`;
         if (!this._gridCache.has(gk)) this._gridCache.set(gk, createGridAtlas(gw, gh));
         return { key: `${f.font}x${f.s}`, cell: f.cell, atlas: createWyrmArtAtlas(f.font, f.s), gridCell: [gw, gh], grid: this._gridCache.get(gk) };

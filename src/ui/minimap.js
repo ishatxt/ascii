@@ -16,14 +16,19 @@ export class Minimap {
   constructor(game, parent) {
     this.game = game;
     this.root = el('div', 'ab-map ab-play', null, parent);
-    el('div', 'ab-map-zone', String(game.level?.name ?? 'Cinderwood Hollow').toUpperCase(), this.root);
+    this.headEl = el('div', 'ab-map-head', null, this.root);
+    el('div', 'ab-map-zone', String(game.level?.name ?? 'Cinderwood Hollow'), this.headEl);
+    el('span', 'ab-map-n', 'N', this.headEl);
     this.canvas = el('canvas', '', null, this.root);
     this.dpr = Math.min(2, Math.max(1, num(window.devicePixelRatio, 1)));
     this.canvas.width = this.canvas.height = Math.round(SIZE * this.dpr);
     this.ctx = this.canvas.getContext('2d');
-    this.coordEl = el('div', 'ab-map-line', '', this.root);
+    this.footEl = el('div', 'ab-map-foot', null, this.root);
+    this.coordEl = el('div', 'ab-map-line', '', this.footEl);
+    this.playersEl = el('div', 'ab-map-players', 'Players: 1', this.footEl);
     this.fpsEl = el('div', 'ab-map-line fps', '', this.root);
     this.scale = (SIZE / 2 - 5) / RANGE; // px per meter
+    this._mode = null;
     this.layer = null;
     this.layerTried = false;
     this.t = 0;
@@ -34,15 +39,22 @@ export class Minimap {
     this._fpsOn = null;
   }
 
+  rebake() {
+    this._mode = this.game.settings?.renderPreset === 'classic' ? 'classic' : 'dense';
+    try {
+      this.layer = this._bake();
+    } catch (err) {
+      console.warn('[hud] minimap bake failed', err);
+    }
+    this.drawAcc = 1;
+  }
+
   update(dt) {
     this.t += dt;
-    if (!this.layerTried) {
+    const mode = this.game.settings?.renderPreset === 'classic' ? 'classic' : 'dense';
+    if (!this.layerTried || mode !== this._mode) {
       this.layerTried = true;
-      try {
-        this.layer = this._bake();
-      } catch (err) {
-        console.warn('[hud] minimap bake failed', err);
-      }
+      this.rebake();
     }
     this.drawAcc += dt;
     if (this.drawAcc >= 1 / DRAW_HZ && this.ctx) {
@@ -72,11 +84,20 @@ export class Minimap {
     const g = this.game;
     const p = g.player?.position;
     if (p) {
-      const s = `X ${num(p.x).toFixed(1)}  ·  Z ${num(p.z).toFixed(1)}`;
+      const dense = this.game.settings?.renderPreset !== 'classic';
+      const s = dense
+        ? `X: ${Math.round(num(p.x))} Y: ${Math.round(num(p.z))}`
+        : `X ${num(p.x).toFixed(1)}  ·  Z ${num(p.z).toFixed(1)}`;
       if (s !== this._coord) {
         this._coord = s;
         this.coordEl.textContent = s;
       }
+    }
+    const cnt = g.mp?.active ? (g.mp.players?.size || 1) : 1;
+    const ps = `Players: ${cnt}`;
+    if (ps !== this._players) {
+      this._players = ps;
+      this.playersEl.textContent = ps;
     }
     const on = !!g.settings?.showFps;
     if (on !== this._fpsOn) {
@@ -101,13 +122,16 @@ export class Minimap {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     const C = SIZE / 2, R = C - 1.5, s = this.scale;
     const arena = CONFIG.world.arenaRadius;
+    const dense = g.settings?.renderPreset !== 'classic';
 
     c.save();
-    c.beginPath();
-    c.arc(C, C, R, 0, TAU);
-    c.clip();
+    if (!dense) {
+      c.beginPath();
+      c.arc(C, C, R, 0, TAU);
+      c.clip();
+    }
     // forest floor + clearing
-    c.fillStyle = '#060b0c';
+    c.fillStyle = dense ? '#030508' : '#060b0c';
     c.fillRect(0, 0, SIZE, SIZE);
     const grd = c.createRadialGradient(C, C, 0, C, C, arena * s);
     grd.addColorStop(0, 'rgba(36, 54, 50, 0.95)');
@@ -177,22 +201,24 @@ export class Minimap {
     }
     c.restore();
 
-    // rim + north marker
-    c.strokeStyle = 'rgba(207, 214, 230, 0.38)';
-    c.lineWidth = 1;
-    c.beginPath();
-    c.arc(C, C, R, 0, TAU);
-    c.stroke();
-    c.fillStyle = 'rgba(6, 9, 14, 0.9)';
-    c.beginPath();
-    c.arc(C, 8, 6.5, 0, TAU);
-    c.fill();
-    c.stroke();
-    c.fillStyle = '#eef1f8';
-    c.font = '700 9px "JetBrains Mono", monospace';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillText('N', C, 8.5);
+    // rim + north marker (Classic circular disc only; Dense JS uses the hairline header)
+    if (!dense) {
+      c.strokeStyle = 'rgba(207, 214, 230, 0.38)';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.arc(C, C, R, 0, TAU);
+      c.stroke();
+      c.fillStyle = 'rgba(6, 9, 14, 0.9)';
+      c.beginPath();
+      c.arc(C, 8, 6.5, 0, TAU);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#eef1f8';
+      c.font = '700 9px "JetBrains Mono", monospace';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('N', C, 8.5);
+    }
     return cv;
   }
 

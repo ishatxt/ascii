@@ -200,7 +200,7 @@ export class GameFlow {
     // Unlock audio inside the first real DOM gesture (autoplay policies), F3 must not open find.
     addEventListener('pointerdown', () => this._unlockAudio());
     addEventListener('keydown', (e) => {
-      if (e.code === 'F2' || e.code === 'F3') e.preventDefault();
+      if (e.code === 'F2' || e.code === 'F3' || e.code === 'F4') e.preventDefault();
       this._unlockAudio();
     });
     document.addEventListener('visibilitychange', () => {
@@ -348,7 +348,8 @@ export class GameFlow {
       this.autoPause = false;
       if (PLAY.has(g.state)) this.pause(true);
     } else if (this._act('pause')) {
-      this.togglePause();
+      if (g.hud?.inspector?.open) g.hud.inspector.close();
+      else this.togglePause();
     }
 
     if (g.state !== 'paused') this._drainQueue();
@@ -400,6 +401,10 @@ export class GameFlow {
     const inp = g.input;
     if (!inp) return;
     if (inp.pressed('F2')) this.cycleQuality();
+    if (inp.pressed('F4')) {
+      const m = g.toggleRenderPreset?.();
+      if (m) this._log(`Shading: ${CONFIG.renderPresets?.[m]?.name ?? m.toUpperCase()}`, 'system');
+    }
     if (this._act('mute')) this.toggleMute();
     if (inp.pressed('F3') && g.settings) g.settings.showFps = !g.settings.showFps;
     if (this._act('help')) g.hud?.toggleHelp?.();

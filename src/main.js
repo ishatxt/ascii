@@ -47,6 +47,22 @@ function qualityFromSearch(search) {
   return Number.isInteger(n) && n >= 0 && n < CONFIG.quality.length ? n : CONFIG.defaultQuality;
 }
 
+/** `?render=classic|dense` overrides saved localStorage preference (default: 'dense'). */
+function renderPresetFromSearch(search) {
+  try {
+    const raw = new URLSearchParams(search ?? '').get('render');
+    if (raw != null) {
+      const k = String(raw).trim().toLowerCase();
+      if (k === 'classic' || k === 'dense') return k;
+    }
+  } catch { /* ignore */ }
+  try {
+    const saved = globalThis.localStorage?.getItem('avadra.renderPreset');
+    if (saved === 'classic' || saved === 'dense') return saved;
+  } catch { /* ignore */ }
+  return CONFIG.defaultRenderPreset === 'classic' ? 'classic' : 'dense';
+}
+
 async function boot() {
   await loadFonts();
   // the level (`?level=ash`; levels/index.js): its world overrides land in CONFIG.world before any
@@ -117,7 +133,29 @@ async function boot() {
     hitstopScale: 1,
     mouseGround: new THREE.Vector3(),
     state: 'title',
-    settings: { quality: qualityFromSearch(location.search), showFps: false },
+    settings: {
+      quality: qualityFromSearch(location.search),
+      showFps: false,
+      renderPreset: renderPresetFromSearch(location.search),
+    },
+    setRenderPreset(mode) {
+      const m = mode === 'classic' ? 'classic' : 'dense';
+      this.settings.renderPreset = m;
+      this.pipeline?.setRenderPreset?.(m);
+      this.hud?.setRenderPreset?.(m);
+      try {
+        globalThis.localStorage?.setItem('avadra.renderPreset', m);
+      } catch { /* ignore */ }
+      try {
+        const u = new URL(location.href);
+        u.searchParams.set('render', m);
+        history.replaceState(history.state, '', u.toString());
+      } catch { /* ignore */ }
+      return m;
+    },
+    toggleRenderPreset() {
+      return this.setRenderPreset(this.settings.renderPreset === 'dense' ? 'classic' : 'dense');
+    },
     /** Freeze-frame on impacts: time runs at `scale` for `seconds` of real time. The fighters hold
      *  the impact's pose; sparks and lights run on at CONFIG.render.fxLive of real time (fxDt). */
     hitstop(seconds, scale = 0.04) {
@@ -143,6 +181,8 @@ async function boot() {
   game.fx.shed = new ShedDigits(game); // a struck or dissolving body sheds its letters (shedDigits.js)
 
   game.world = new World(game);
+  pipeline.captureBaseSky();
+  pipeline.setRenderPreset(game.settings.renderPreset);
   game.audio = new AudioEngine(game);
   game.player = new Player(game);
   // the wizard's five spells, their cooldowns, effects and the field's test targets (spells.js)

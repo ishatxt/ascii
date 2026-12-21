@@ -68,6 +68,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
       uCamRight: U.uCamRight, uBladeUp: U.uBladeUp, uPushers: U.uPushers, uGust: U.uGust,
       uCullDist: U.uCullDist,
       uBiomeTint: U.uBiomeTint ?? { value: 0 },
+      uDenseMode: U.uDenseMode ?? { value: 1.0 },
       uTrailTex: U.uTrailTex ?? { value: trailZero },
       uTrailBounds: U.uTrailBounds ?? { value: new THREE.Vector4(0, 0, 0, 0) },
       uBurnt: { value: new THREE.Vector3(...burnt) },
@@ -85,6 +86,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
       uniform vec3 uBurnt;
       uniform float uAsh;
       uniform float uBiomeTint;
+      uniform float uDenseMode;
       uniform sampler2D uTrailTex;
       uniform vec4 uTrailBounds;
       varying vec2 vUv;
@@ -107,10 +109,10 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
         }
         float h = iRoot.z * mix(1.0, 0.32, burn);
         h *= mix(1.0, 0.36, trail);
-        float w = h * 0.92; // square-ish quads keep glyphs at their natural proportions
+        float w = h * mix(0.92, 0.78, uDenseMode); // fine needle-like blades in Dense JS mode
         float baseY = 0.0;
         if (flower > 0.5) {
-          w = h = 0.13 + iData.z * 0.09;
+          w = h = mix(0.13 + iData.z * 0.09, 0.095 + iData.z * 0.065, uDenseMode);
           baseY = iRoot.z * 0.55;
           if (burn > 0.3 || trail > 0.55) { w = h = 0.0; }
         }
@@ -150,15 +152,17 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
         off.xz += vec2(sin(iRoot.w * 41.0), cos(iRoot.w * 29.0)) * trail * h * 1.5;
         wp += off * tip * tip;
 
-        vec3 rootC = vec3(0.010, 0.018, 0.013);
-        // calmer than v0.1: ~20 % darker so the hero and the wyrm stay the brightest things on screen
-        vec3 tipC = mix(vec3(0.1, 0.16, 0.072), vec3(0.132, 0.188, 0.08), iData.z);
-        tipC = mix(tipC, vec3(0.12, 0.144, 0.104), step(0.82, iData.z));
+        vec3 rootC = mix(vec3(0.010, 0.018, 0.013), vec3(0.003, 0.011, 0.010), uDenseMode);
+        // Classic olive-green vs Dense JS emerald-slate blades with cool cyan-slate accents
+        vec3 classicTip = mix(vec3(0.1, 0.16, 0.072), vec3(0.132, 0.188, 0.08), iData.z);
+        classicTip = mix(classicTip, vec3(0.12, 0.144, 0.104), step(0.82, iData.z));
+        vec3 denseTip = mix(vec3(0.058, 0.215, 0.105), vec3(0.115, 0.295, 0.148), iData.z);
+        denseTip = mix(denseTip, vec3(0.065, 0.205, 0.165), step(0.86, iData.z));
+        vec3 tipC = mix(classicTip, denseTip, uDenseMode);
         // dried to ash (uAsh, the Ashfall level): grey-brown blades, darker roots
         tipC = mix(tipC, mix(vec3(0.105, 0.1, 0.095), vec3(0.14, 0.13, 0.115), iData.z), uAsh);
         rootC = mix(rootC, vec3(0.012, 0.011, 0.011), uAsh);
-        // opt-in morning biome tint (uBiomeTint, 0 on every existing map: identical colours):
-        // fresh sunlit green blades with a share of golden-autumn ones, warm soil at the roots
+        // opt-in morning biome tint (uBiomeTint, 0 on every existing map)
         vec3 warmTip = mix(vec3(0.20, 0.30, 0.10), vec3(0.34, 0.28, 0.085), step(0.76, iData.z));
         tipC = mix(tipC, warmTip, uBiomeTint);
         tipC = mix(tipC, vec3(0.11, 0.09, 0.045), trail * 0.45);
@@ -166,15 +170,19 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
         vec3 alb = mix(rootC, tipC, tip);
         alb = mix(alb, vec3(0.014, 0.012, 0.011) * (0.6 + tip), burn);
         float sh = shadowAtFast(vec3(root.x, 0.3, root.z));
-        vec3 L = uAmbient * 1.6 + uMoonColor * 0.62 * sh + pointLights(root + vec3(0.0, 0.35, 0.0), vec3(0.0, 1.0, 0.0), 1.0);
+        vec3 ambG = uAmbient * mix(1.6, 1.35, uDenseMode);
+        vec3 moonG = uMoonColor * mix(0.62, 1.18, uDenseMode) * sh;
+        vec3 ptG = pointLights(root + vec3(0.0, 0.35, 0.0), vec3(0.0, 1.0, 0.0), 1.0) * mix(1.0, 1.55, uDenseMode);
+        vec3 L = ambG + moonG + ptG;
         vec3 col = alb * L;
         if (flower > 0.5) {
           vec3 fc = mix(vec3(0.55, 0.58, 0.52), vec3(0.62, 0.56, 0.42), iData.z);
+          fc = mix(fc, vec3(0.45, 0.72, 0.78), uDenseMode * (1.0 - step(0.72, iData.z)));
           fc = mix(fc, mix(vec3(0.88, 0.72, 0.30), vec3(0.95, 0.55, 0.22), step(0.72, iData.z)), uBiomeTint);
-          col = fc * (uAmbient * 4.0 + uMoonColor * 0.9 * sh + pointLights(root + vec3(0.0, 0.4, 0.0), vec3(0.0, 1.0, 0.0), 1.0));
+          col = fc * (uAmbient * mix(4.0, 2.5, uDenseMode) + uMoonColor * mix(0.9, 1.15, uDenseMode) * sh + ptG);
         }
         float flick = 0.6 + 0.4 * sin(uTime * 8.0 + iRoot.w * 60.0);
-        col += vec3(1.0, 0.3, 0.05) * heat * heat * tip * 1.6 * flick;
+        col += vec3(1.0, 0.34, 0.05) * heat * heat * tip * mix(1.6, 2.25, uDenseMode) * flick;
         col = applyFog(col, wp);
         vCol = col;
         vUv = uv;

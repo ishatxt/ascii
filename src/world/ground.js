@@ -18,6 +18,7 @@ export function createGround(U) {
       uShadowMap: U.uShadowMap, uShadowMatrix: U.uShadowMatrix, uShadowTexel: U.uShadowTexel,
       uGlyphAtlas: U.uGlyphAtlas, uScorch: U.uScorch, uScorchBounds: U.uScorchBounds,
       uBiomeTint: U.uBiomeTint ?? { value: 0 },
+      uDenseMode: U.uDenseMode ?? { value: 1.0 },
       uSoil: { value: soil },
       uAsh: { value: ash },
     },
@@ -27,12 +28,14 @@ export function createGround(U) {
       uniform float uSoil[6];
       uniform float uAsh[5];
       uniform float uBiomeTint;
+      uniform float uDenseMode;
       varying vec3 vW;
       varying vec3 vN;
       varying vec2 vUv;
       void main() {
-        // glyph field: cells 0.34 x 0.5 m, upright on screen (north = glyph up)
-        vec2 g = vec2(vW.x, -vW.z) / vec2(0.34, 0.5);
+        // glyph field: Classic 0.34 x 0.5 m, Dense JS tighter 0.20 x 0.29 m micro-glyph lattice
+        vec2 csz = mix(vec2(0.34, 0.5), vec2(0.20, 0.29), uDenseMode);
+        vec2 g = vec2(vW.x, -vW.z) / csz;
         g.x += step(1.0, mod(floor(g.y), 2.0)) * 0.5;
         vec2 cell = floor(g);
         vec2 f = fract(g);
@@ -40,7 +43,7 @@ export function createGround(U) {
         vec2 sc = scorchAt(vW.xz);
         float burn = sc.x, heat = sc.y;
         float m = 0.0;
-        if (h > 0.5) {
+        if (h > mix(0.5, 0.34, uDenseMode)) {
           int i = int(fract(h * 13.7) * 6.0);
           float idx = uSoil[0];
           for (int k = 0; k < 6; k++) if (k == i) idx = uSoil[k];
@@ -51,15 +54,22 @@ export function createGround(U) {
           m = glyphGrad(idx, f, dFdx(g), dFdy(g));
         }
         float sh = shadowAt(vW + vec3(0.0, 0.05, 0.0));
-        vec3 L = ambientAt(vec3(0.0, 1.0, 0.0)) + uMoonColor * uMoonDir.y * sh * 0.85 + pointLights(vW + vec3(0.0, 0.05, 0.0), vec3(0.0, 1.0, 0.0), 0.0);
-        // opt-in morning/biome tint (uBiomeTint = 0 on every existing map: identical colours)
-        vec3 soil = mix(vec3(0.010, 0.013, 0.012), vec3(0.046, 0.036, 0.020), uBiomeTint);
-        vec3 ink = mix(mix(vec3(0.045, 0.06, 0.05), vec3(0.145, 0.112, 0.052), uBiomeTint), vec3(0.07, 0.065, 0.06), burn);
-        vec3 col = soil * L + ink * L * m * 1.6;
+        vec3 ambL = ambientAt(vec3(0.0, 1.0, 0.0)) * mix(1.0, 0.72, uDenseMode);
+        vec3 moonL = uMoonColor * uMoonDir.y * sh * mix(0.85, 1.08, uDenseMode);
+        vec3 ptL = pointLights(vW + vec3(0.0, 0.05, 0.0), vec3(0.0, 1.0, 0.0), 0.0) * mix(1.0, 1.38, uDenseMode);
+        vec3 L = ambL + moonL + ptL;
+        // opt-in morning/biome tint (uBiomeTint = 0 on every existing map)
+        vec3 classicSoil = vec3(0.010, 0.013, 0.012);
+        vec3 denseSoil = vec3(0.003, 0.006, 0.008);
+        vec3 soil = mix(mix(classicSoil, denseSoil, uDenseMode), vec3(0.046, 0.036, 0.020), uBiomeTint);
+        vec3 classicInk = vec3(0.045, 0.06, 0.05);
+        vec3 denseInk = vec3(0.036, 0.066, 0.082);
+        vec3 ink = mix(mix(mix(classicInk, denseInk, uDenseMode), vec3(0.145, 0.112, 0.052), uBiomeTint), vec3(0.07, 0.065, 0.06), burn);
+        vec3 col = soil * L + ink * L * m * mix(1.6, 1.95, uDenseMode);
         col = mix(col, col * vec3(0.5, 0.45, 0.42), burn * 0.6);
         // embers glowing in the ash
         float flick = 0.65 + 0.35 * sin(uTime * 9.0 + h * 40.0);
-        col += vec3(1.0, 0.28, 0.04) * heat * heat * (0.18 + 1.6 * m) * flick;
+        col += vec3(1.0, 0.34, 0.05) * heat * heat * (0.18 + mix(1.6, 2.2, uDenseMode) * m) * flick;
         col = applyFog(col, vW);
         gl_FragColor = vec4(col, 0.0);
       }
