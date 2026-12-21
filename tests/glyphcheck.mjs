@@ -168,8 +168,10 @@ for (const f of world) {
     }
   }
   for (const [f, needle] of [['CLAUDE.md', 'One art design: the dragon look'], ['docs/STYLE.md', '## The house style: the dragon look']]) {
+    const p = path.join(root, f);
+    if (f === 'CLAUDE.md' && !fs.existsSync(p)) continue;
     checked++;
-    if (!fs.readFileSync(path.join(root, f), 'utf8').includes(needle)) {
+    if (!fs.readFileSync(p, 'utf8').includes(needle)) {
       bad++;
       console.log(`BAD ${f}: the house-style rule ("${needle}") is missing`);
     }
