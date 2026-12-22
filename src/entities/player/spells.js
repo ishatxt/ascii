@@ -9,6 +9,7 @@ import { ARTS, ART_SCHOOLS, SCHOOL_ORDER, artIn, fireArt, updateArts } from './b
 import { buildGrim, updateGrim, removeGrim, triggerVanishGrim } from './grim.js';
 import { wardCastSweepK } from './anim.js';
 import { isCasterLook } from './gear/looks.js';
+import { getBreathingStyle } from './breathing.js';
 
 // The wizard's spells (phase 1C). Five spells, one shared cast pipeline:
 //
@@ -420,20 +421,28 @@ export class Spellbook {
         def, spell: id, kind: 'arcane', pierce: def.pierce ?? 0, hitT: new Set(), hitBoss: new Set(),
       });
     }
+    const st = getBreathingStyle(this.player?.stanceId);
+    const sparkCol = [st.tintRGB[0] * 2.5, st.tintRGB[1] * 2.5, st.tintRGB[2] * 2.5];
+    const lightCol = [st.tintRGB[0] * 1.9, st.tintRGB[1] * 1.9, st.tintRGB[2] * 1.9];
     const big = def.id === 'wandPulse';
-    this._spark(t.x, t.y, t.z, big ? 11 : 6, [1.1, 2.1, 2.7]);
-    this._light(t.x, t.y, t.z, [0.55, 1.35, 2.2], big ? 2.4 : 1.5, big ? 6 : 4.5, 0.22);
+    this._spark(t.x, t.y, t.z, big ? 13 : 7, sparkCol);
+    this._light(t.x, t.y, t.z, lightCol, big ? 2.6 : 1.7, big ? 6.5 : 4.8, 0.24);
     if (big) {
-      // wrist-thrust micro-recoil burst
-      this._ring(p.x + dx * 0.7, p.z + dz * 0.7, 0.45, 'void', 1.0, 14);
-      for (let i = 0; i < 5; i++) this._mote(p.x + dx * rr(0.4, 1.1) + rr(-0.25, 0.25), rr(0.9, 1.5), p.z + dz * rr(0.4, 1.1) + rr(-0.25, 0.25), [0.8, 1.8, 2.6]);
-      this.game.shake?.(0.08);
+      // wrist-thrust micro-recoil burst + style flourish
+      this._ring(p.x + dx * 0.7, p.z + dz * 0.7, 0.45, st.id === 'tempest' ? 'steel' : 'void', 1.1, 14);
+      for (let i = 0; i < 6; i++) {
+        const hx = st.id === 'serpent' ? Math.sin(i * 1.4) * 0.35 : rr(-0.25, 0.25);
+        this._mote(p.x + dx * rr(0.4, 1.5) - dz * hx, rr(0.85, 1.65), p.z + dz * rr(0.4, 1.5) + dx * hx, sparkCol);
+      }
+      if (st.id === 'flame') this.game.world?.scorch?.ground?.(p.x + dx * 1.8, p.z + dz * 1.8, 1.0);
+      this.game.shake?.(0.09);
     }
     if (def.id === 'wandBolt') {
-      for (let i = 0; i < 3; i++) this._mote(t.x + dx * rr(0.1, 0.6), t.y + rr(-0.1, 0.2), t.z + dz * rr(0.1, 0.6), [0.8, 1.8, 2.6]);
+      for (let i = 0; i < 3; i++) this._mote(t.x + dx * rr(0.1, 0.6), t.y + rr(-0.1, 0.2), t.z + dz * rr(0.1, 0.6), sparkCol);
     }
-    this.game.mp?.onLocalSpellCast?.(id, { ox: t.x, oy: Math.max(0.95, t.y), oz: t.z, dx, dz, yaw: this.player.yaw });
-    this._emit('player:wand', { cast: id, name: def.name, combo: def.wandCombo ?? 0 });
+    const castForm = def.id === 'wandBolt' ? 1 : def.id === 'wandShards' ? 2 : 3;
+    this.game.mp?.onLocalSpellCast?.(id, { ox: t.x, oy: Math.max(0.95, t.y), oz: t.z, dx, dz, yaw: this.player.yaw, stanceId: st.id, castForm });
+    this._emit('player:wand', { cast: id, name: def.name, combo: def.wandCombo ?? 0, stanceId: st.id, castForm });
   }
 
   /** Heavy free-cast: a bright two-beat Arcane Wave — cone burst, gust, lights, heavy stagger. */
@@ -469,7 +478,10 @@ export class Spellbook {
         hits++;
       }
     }
-    this.game.mp?.onLocalSpellCast?.('wandWave', { ox: p.x, oy: 1.2, oz: p.z, dx, dz, yaw });
+    const st = getBreathingStyle(this.player?.stanceId);
+    const sparkCol = [st.tintRGB[0] * 2.6, st.tintRGB[1] * 2.6, st.tintRGB[2] * 2.6];
+    const lightCol = [st.tintRGB[0] * 2.2, st.tintRGB[1] * 2.2, st.tintRGB[2] * 2.2];
+    this.game.mp?.onLocalSpellCast?.('wandWave', { ox: p.x, oy: 1.2, oz: p.z, dx, dz, yaw, stanceId: st.id, castForm: 3 });
     // visible energy arc: dense bright heat blobs sweeping forward in a fan
     const F = this.game.fx?.fire;
     if (F?.spawn) {
@@ -486,22 +498,23 @@ export class Spellbook {
     }
     for (let i = 0; i < 5; i++) {
       const r = 0.9 + i * 1.35;
-      this._ring(p.x + dx * r * 0.55, p.z + dz * r * 0.55, r * 0.55, 'void', 1.25 - i * 0.12, 18);
+      this._ring(p.x + dx * r * 0.55, p.z + dz * r * 0.55, r * 0.55, st.id === 'tempest' ? 'steel' : 'void', 1.25 - i * 0.12, 18);
     }
-    this._spark(p.x + dx * 1.5, 1.25, p.z + dz * 1.5, 26, [1.15, 2.15, 2.8]);
+    this._spark(p.x + dx * 1.5, 1.25, p.z + dz * 1.5, 26, sparkCol);
     for (let i = 0; i < 16; i++) {
       const a = yaw + rr(-def.cone, def.cone) * 0.9, r = rr(0.6, def.range * 0.8);
-      this._mote(p.x + Math.sin(a) * r, rr(0.3, 2.2), p.z + Math.cos(a) * r, [0.75, 1.8, 2.7]);
+      this._mote(p.x + Math.sin(a) * r, rr(0.3, 2.2), p.z + Math.cos(a) * r, sparkCol);
     }
     // lights up the grass, trees and stones around the surge
     const fx = p.x + dx * 2.6, fz = p.z + dz * 2.6;
-    this._light(fx, 1.6, fz, [0.65, 1.5, 2.4], 5.8, 13, 0.65);
-    this._light(t.x, t.y, t.z, [1.6, 2.2, 2.9], 3.2, 7, 0.3);
+    if (st.id === 'flame') this.game.world?.scorch?.ground?.(fx, fz, 2.1);
+    this._light(fx, 1.6, fz, lightCol, 5.8, 13, 0.65);
+    this._light(t.x, t.y, t.z, sparkCol, 3.2, 7, 0.3);
     this.game.world?.gust?.(fx, fz, 2.6, 11);
     this._tintZone(7811, fx, 1.2, fz, def.range * 0.8, def.range * 0.8, 0.28);
     this.game.shake?.(0.36);
     this.game.punch?.(2.6);
-    this._emit('player:wand', { cast: 'wandWave', name: def.name, combo: 0, hits });
+    this._emit('player:wand', { cast: 'wandWave', name: def.name, combo: 0, hits, stanceId: st.id, castForm: 3 });
     this._emit('player:wandWave', { x: fx, z: fz, hits });
     // world reactivity: the owl starts into a quick climb and sheds a few feathers
     this.game.owl?.startle?.(p.x + dx * 2, p.z + dz * 2);
@@ -1609,6 +1622,10 @@ Spellbook.prototype.playRemoteSpell = function (ev) {
   const def = this.def(id);
   if (!def) return;
 
+  const st = getBreathingStyle(ev.stanceId);
+  const stSpark = [st.tintRGB[0] * 2.5, st.tintRGB[1] * 2.5, st.tintRGB[2] * 2.5];
+  const stLight = [st.tintRGB[0] * 1.9, st.tintRGB[1] * 1.9, st.tintRGB[2] * 1.9];
+
   if (id === 'wandBolt' || id === 'wandShards' || id === 'wandPulse' || id === 'bolt') {
     const n = def.count ?? 1;
     const spread = def.spread ?? 0;
@@ -1623,8 +1640,8 @@ Spellbook.prototype.playRemoteSpell = function (ev) {
         def, spell: id, kind: arc ? 'arcane' : 'bolt', pierce: 0, remote: true, hitT: new Set(), hitBoss: new Set(),
       });
     }
-    this._spark(ox, oy, oz, id === 'wandPulse' ? 10 : 6, arc ? [1.1, 2.1, 2.7] : [1.2, 1.5, 2.6]);
-    this._light(ox, oy, oz, arc ? [0.55, 1.35, 2.2] : [0.6, 0.7, 1.5], 1.8, 5, 0.22);
+    this._spark(ox, oy, oz, id === 'wandPulse' ? 10 : 6, arc ? stSpark : [1.2, 1.5, 2.6]);
+    this._light(ox, oy, oz, arc ? stLight : [0.6, 0.7, 1.5], 1.8, 5, 0.22);
     return;
   }
 
@@ -1643,8 +1660,8 @@ Spellbook.prototype.playRemoteSpell = function (ev) {
         });
       }
     }
-    this._ring(ox + dx * 1.4, oz + dz * 1.4, 1.1, 'void', 1.2, 18);
-    this._spark(ox + dx * 1.4, 1.25, oz + dz * 1.4, 20, [1.15, 2.15, 2.8]);
+    this._ring(ox + dx * 1.4, oz + dz * 1.4, 1.1, st.id === 'tempest' ? 'steel' : 'void', 1.2, 18);
+    this._spark(ox + dx * 1.4, 1.25, oz + dz * 1.4, 20, stSpark);
     this.game.world?.gust?.(ox + dx * 3.0, oz + dz * 3.0, 1.1, 6.5);
     return;
   }

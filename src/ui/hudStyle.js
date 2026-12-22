@@ -2379,6 +2379,75 @@ html.avadra-pad .kb-only, html.avadra-pad .tp-only { display: none !important; }
 .ab-root.ab-touch[data-render='dense'] .ab-row .val {
   font-size: 9.5px !important;
 }
+
+/* Breathing Style indicator & Form pips (inherits Ghost Mode hiding via .ab-pf) */
+.ab-stance {
+  --ab-stance: #46c8ff;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  padding: 2px 6px;
+  border-top: 1px solid rgba(232, 228, 214, 0.14);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  color: var(--ab-stance);
+}
+.ab-stance.pulse {
+  animation: ab-stance-pulse 0.28s ease-out;
+}
+@keyframes ab-stance-pulse {
+  0% { filter: brightness(1.85); transform: translateX(2px); }
+  100% { filter: brightness(1); transform: translateX(0); }
+}
+.ab-stance-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  color: var(--ab-stance);
+}
+.ab-stance-svg {
+  width: 13px;
+  height: 13px;
+  display: block;
+}
+.ab-stance-lbl {
+  font-weight: 600;
+  color: rgba(242, 238, 226, 0.92);
+}
+.ab-stance-pips {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+}
+.ab-stance-pip {
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 1.35;
+  border: 1px solid rgba(232, 228, 214, 0.2);
+  color: rgba(232, 228, 214, 0.42);
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease, transform 0.12s ease;
+}
+.ab-stance-pip.on {
+  color: #061012;
+  background: var(--ab-stance);
+  border-color: var(--ab-stance);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ab-stance) 55%, transparent);
+}
+.ab-stance-pip.pop {
+  transform: scale(1.16);
+}
+.ab-stance-key {
+  font-size: 8.5px;
+  color: rgba(232, 228, 214, 0.46);
+}
+.ab-root.ab-touch .ab-stance-key {
+  display: none;
+}
 `;
 
 export function injectHudStyle() {

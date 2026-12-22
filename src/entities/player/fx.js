@@ -846,7 +846,7 @@ export class PlayerFx {
   _afterimage(fx, segs, nSegs, o = null) {
     const pts = this.body, n = Math.min(this.bodyN | 0, pts ? Math.floor(pts.length / 3) : 0);
     if (!(n >= 24)) {
-      this._afterimageBones(fx, segs, nSegs);
+      this._afterimageBones(fx, segs, nSegs, o?.color, o?.colorEnd);
       return;
     }
     const light = !!o?.light, step = light ? 2 : 1;
@@ -861,6 +861,9 @@ export class PlayerFx {
     const cells = this._ghostCells, q = 1 / GHOST_CELL, C = CAM;
     const rx = C ? C[0] : 1, ry = C ? C[1] : 0, rz = C ? C[2] : 0, ux = C ? C[4] : 0, uy = C ? C[5] : 1, uz = C ? C[6] : 0;
     cells.clear();
+    const cMain = o?.color ?? COL.ghost;
+    const cDim = o?.colorDim ?? COL.ghostDim;
+    const cEnd = o?.colorEnd ?? COL.ghostEnd;
     for (let i = 0; i < n; i += step) {
       const k = i * 3, px = pts[k], py = pts[k + 1], pz = pts[k + 2];
       const sx = px * rx + py * ry + pz * rz, sy = px * ux + py * uy + pz * uz;
@@ -875,9 +878,51 @@ export class PlayerFx {
       fx.spawn({
         x, y, z, vx: dx * R(0.05, 0.3), vy: R(0.02, 0.16), vz: dz * R(0.05, 0.3),
         life: (0.24 + 0.3 * h + R(0, 0.14)) * lifeK, size: GHOST_CELL * 1.25, sizeEnd: GHOST_CELL * 0.8, glyph: GHOST_DIGITS,
-        color: i % 11 === 0 ? COL.ghost : COL.ghostDim, colorEnd: COL.ghostEnd, alpha: 0.9, alphaEnd: 0, drag: 1.2, flicker: 0.3,
+        color: i % 11 === 0 ? cMain : cDim, colorEnd: cEnd, alpha: 0.9, alphaEnd: 0, drag: 1.2, flicker: 0.3,
       });
     }
+  }
+
+  /** Breathing-style tinted mist/flash afterimage on dodges & style shifts. */
+  stanceAfterimage(segs, nSegs, dx = 0, dz = 0, rgb = [0.27, 0.78, 1.0], light = true) {
+    const fx = this.add;
+    if (!fx) return;
+    const cMain = [rgb[0] * 2.1, rgb[1] * 2.1, rgb[2] * 2.1];
+    const cDim = [rgb[0] * 0.95, rgb[1] * 0.95, rgb[2] * 0.95];
+    const cEnd = [rgb[0] * 0.16, rgb[1] * 0.18, rgb[2] * 0.24];
+    this._afterimage(fx, segs, nSegs, { dx, dz, light, color: cMain, colorDim: cDim, colorEnd: cEnd });
+  }
+
+  /** Compact ASCII aura burst emitted when cycling Breathing Style or releasing a stance surge. */
+  stanceBurst(x, y, z, rgb = [0.27, 0.78, 1.0], count = 18) {
+    const fx = this.add;
+    if (!fx || !Number.isFinite(x + y + z)) return;
+    const cMain = [rgb[0] * 2.2, rgb[1] * 2.2, rgb[2] * 2.2];
+    const cEnd = [rgb[0] * 0.22, rgb[1] * 0.26, rgb[2] * 0.34];
+    const n = Math.max(6, Math.min(36, count | 0));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + R(-0.18, 0.18);
+      const sp = R(1.2, 3.8);
+      fx.spawn({
+        x: x + Math.cos(a) * R(0.18, 0.45),
+        y: y + R(0.35, 1.55),
+        z: z + Math.sin(a) * R(0.18, 0.45),
+        vx: Math.cos(a) * sp,
+        vy: R(0.4, 1.9),
+        vz: Math.sin(a) * sp,
+        life: R(0.24, 0.52),
+        size: R(0.15, 0.26),
+        sizeEnd: 0.08,
+        glyph: i % 3 === 0 ? '*' : i % 3 === 1 ? '~' : '.',
+        color: cMain,
+        colorEnd: cEnd,
+        alpha: 0.92,
+        alphaEnd: 0,
+        drag: 2.2,
+        flicker: 0.35,
+      });
+    }
+    this._light(x, y + 1.0, z, [rgb[0] * 1.6, rgb[1] * 1.6, rgb[2] * 1.6], 2.8, 6.5, 0.28);
   }
 
   /**
@@ -937,7 +982,7 @@ export class PlayerFx {
 
   /** The afterimage without a body to sample: strokes along each bone of the pose (`segs`: flat
    *  [ax, ay, az, bx, by, bz, ...] world segments), oriented to their screen direction. */
-  _afterimageBones(fx, segs, nSegs) {
+  _afterimageBones(fx, segs, nSegs, cMain = COL.ghost, cEnd = COL.ghostEnd) {
     for (let s = 0; s < nSegs; s++) {
       const k = s * 6;
       const ax = segs[k], ay = segs[k + 1], az = segs[k + 2];
@@ -952,7 +997,7 @@ export class PlayerFx {
           x: ax + dx * f, y: ay + dy * f, z: az + dz * f,
           vx: R(-0.15, 0.15), vy: R(0.05, 0.35), vz: R(-0.15, 0.15),
           life: R(0.45, 0.65), size: R(0.2, 0.26), sizeEnd: 0.12,
-          glyph: '|', rot: rot + R(-0.15, 0.15), color: COL.ghost, colorEnd: COL.ghostEnd,
+          glyph: '|', rot: rot + R(-0.15, 0.15), color: cMain, colorEnd: cEnd,
           alpha: 0.9, alphaEnd: 0, drag: 1.5, flicker: 0.25,
         });
       }

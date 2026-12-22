@@ -11,6 +11,7 @@ import { buildHero, installLean, tintHero, PLAYER_SCALE } from '../entities/play
 import { getLook, HERO_LOOKS } from '../entities/player/gear/looks.js';
 import { HeroAnimator } from '../entities/player/anim.js';
 import { LIGHT, HEAVY } from '../entities/player/combat.js';
+import { DEFAULT_STANCE_ID, getBreathingStyle, stanceShiftEnvelope } from '../entities/player/breathing.js';
 
 const PART_UNIFORMS = ['uHeroPartInk', 'uHeroPartFill', 'uHeroPartRim'];
 
@@ -108,6 +109,9 @@ function makeActorProxy(rp) {
     get deadDown() { return !rp.alive; },
     get downFrom() { return 0; },
     get castId() { return rp.castId; },
+    get stanceId() { return rp.stanceId ?? DEFAULT_STANCE_ID; },
+    get stanceShiftT() { return rp.stanceShiftT ?? 0; },
+    get castForm() { return rp.castForm ?? 0; },
     get rollBack() { return false; },
     get parry() { return false; },
     get deflect() { return null; },
@@ -201,6 +205,11 @@ export class RemotePlayers {
     if (typeof msg.hp === 'number') rp.hp = msg.hp;
     if (typeof msg.maxHp === 'number') rp.maxHp = msg.maxHp;
     if (typeof msg.alive === 'boolean') rp.alive = msg.alive;
+    if (typeof msg.stanceId === 'string' && msg.stanceId !== rp.stanceId) {
+      rp.stanceId = msg.stanceId;
+      rp.stanceShiftT = 0.18;
+    }
+    if (typeof msg.castForm === 'number') rp.castForm = msg.castForm;
     rp.mounted = Boolean(msg.mounted);
     rp.horseYaw = Number.isFinite(msg.horseYaw) ? msg.horseYaw : rp.netYaw;
     rp.horseSpeed = Number.isFinite(msg.horseSpeed) ? msg.horseSpeed : 0;
@@ -234,6 +243,8 @@ export class RemotePlayers {
     if (!rp) return;
     rp.animState = 'cast';
     rp.castId = msg.spellId ?? 'wandBolt';
+    if (typeof msg.stanceId === 'string') rp.stanceId = msg.stanceId;
+    if (typeof msg.castForm === 'number') rp.castForm = msg.castForm;
     rp.castT = 0.34;
     rp.stateT = 0;
     rp.yaw = Number.isFinite(msg.yaw) ? msg.yaw : rp.yaw;
@@ -361,15 +372,22 @@ export class RemotePlayers {
         try { rp.anim.update(dt); } catch { /* ignore headless/incomplete rig */ }
       }
 
-      // Material hit-flash and spawn-shield shimmer.
+      if (rp.stanceShiftT > 0) rp.stanceShiftT = Math.max(0, rp.stanceShiftT - dt);
+      // Material hit-flash, spawn-shield shimmer, and Breathing Style aura shimmer on shift/cast.
       if (rp.rig?.mats) {
         const hitG = rp.hitT > 0 ? clamp(rp.hitT / 0.28, 0, 1) * 0.95 : 0;
         const shieldG = rp.shieldT > 0 ? (0.3 + 0.2 * Math.sin(rp.time * 16)) : 0;
-        const glow = Math.max(hitG, shieldG);
+        const stInfo = getBreathingStyle(rp.stanceId);
+        const auraG = Math.max(stanceShiftEnvelope(rp.stanceShiftT ?? 0, 0.18) * 0.55, rp.castT > 0 ? 0.35 : 0);
+        const glow = Math.max(hitG, shieldG, auraG * 0.65);
+        const tr = 1 + auraG * (stInfo.rgb[0] * 0.7 - 0.08);
+        const tg = 1 + auraG * (stInfo.rgb[1] * 0.7 - 0.08);
+        const tb = 1 + auraG * (stInfo.rgb[2] * 0.7 - 0.08);
         for (const m of rp.rig.mats) {
           const u = m?.uniforms;
           if (u?.uGlow) u.uGlow.value = glow;
-          if (u?.uInkGlow) u.uInkGlow.value = shieldG * 0.65 + hitG * 0.45;
+          if (u?.uInkGlow) u.uInkGlow.value = shieldG * 0.65 + hitG * 0.45 + auraG * 0.25;
+          if (u?.uTint?.value?.setRGB) u.uTint.value.setRGB(Math.max(0.2, tr), Math.max(0.2, tg), Math.max(0.2, tb));
         }
       }
 

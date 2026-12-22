@@ -12,11 +12,17 @@ export const DIM = {
   // shoulder joints ±0.178 (lean match: 0.16, round 3: 0.21), deltoid to deltoid ≈ 0.52 m: the
   // athletic build (ADR-040; the lean match read as lanky)
   shoulder: [0.178, 0.215, 0],
+  // split shoulder into clavicle pivot + upper-arm offset (clavicle + shoulderOff === shoulder)
+  clavicle: [0.06, 0.215, 0],
+  shoulderOff: [0.118, 0, 0],
   // the point the SWORD hand's pose targets are offsets from: where the shoulder joint was before
   // round 3 widened it, so every sword-hand target the arm can reach (and with it every attack's
   // hit segment) is unchanged by the broader frame (anim.js _handTarget, rig.arms.R.anchor)
   gripShoulder: [0.17, 0.215, 0],
   neck: [0, 0.31, 0], // head (neck-base) joint, 1.535 m
+  // split neck into lower neck pivot + upper head pivot (neckBase + headOff === neck)
+  neckBase: [0, 0.25, 0],
+  headOff: [0, 0.06, 0],
   skull: [0, 0.14, 0.005], // skull centre above the head joint (1.675 m; chin 1.57, crown 1.775)
   upperArm: 0.28,
   foreArm: 0.27, // elbow → grip centre

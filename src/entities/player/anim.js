@@ -3,6 +3,7 @@ import { clamp, lerp, smoothstep, damp, easeOutCubic, wrapAngle, TAU } from '../
 import { DIM, BODY, HAIR_CLUSTERS, HERO_SCALE, sheetOffset } from './model.js';
 import { SWINGS, FH } from './swings.js';
 import { atEase, fencerGuard } from './stances.js';
+import { getBreathingStyle, breathWave, stanceShiftEnvelope } from './breathing.js';
 
 // Procedural animation for the Wanderer, keyed to the owner's concept sheets ("Movement" / "Combat
 // key poses"). Every frame a target POSE (a flat Float32Array) is built for the current clip as a
@@ -39,9 +40,17 @@ export const P = {
   // sword fingers) and how far it rests on the sword wrist (0..1). Read only for an animator built
   // with opts.freeHand (the hero); every other animator ignores whatever they hold
   lD: 53, lN: 56, hs: 59, lk: 60,
+  // articulated neck, left/right clavicles, right wrist whip, breathing & stance aura channels
+  neckX: 61, neckY: 62, neckZ: 63,
+  rClX: 64, rClY: 65, rClZ: 66,
+  lClX: 67, lClY: 68, lClZ: 69,
+  rWrX: 70, rWrY: 71, rWrZ: 72,
+  breathK: 73,
+  auraK: 74,
+  tremor: 75,
 };
 /** The pose's channel count (a duelist's scratch poses are sized from it). */
-export const N = 61;
+export const N = 76;
 const ENTRY_EASE = 0.85; // an easeOut cross-fade (attack entries) arrives at this fraction of its time
 const TURN_LAG_MAX = 1.4; // rad: how far the drawn heading may trail the gameplay yaw in a fast turn
 const TURN_K = 650; // stiffness (1/s²) of the critically damped spring the drawn heading follows
@@ -331,6 +340,13 @@ export function guard(p, A) {
   v3(p, P.lN, REST_LN[0], REST_LN[1], REST_LN[2]);
   p[P.hs] = 1;
   p[P.lk] = 0;
+  p[P.neckX] = 0; p[P.neckY] = 0; p[P.neckZ] = 0;
+  p[P.rClX] = 0; p[P.rClY] = 0; p[P.rClZ] = 0;
+  p[P.lClX] = 0; p[P.lClY] = 0; p[P.lClZ] = 0;
+  p[P.rWrX] = 0; p[P.rWrY] = 0; p[P.rWrZ] = 0;
+  p[P.breathK] = 0;
+  p[P.auraK] = 0;
+  p[P.tremor] = 0;
 }
 
 const SCR_FIGHT = new Float32Array(N);
@@ -489,6 +505,82 @@ function casterStance(p, A, w) {
   freeLimp(p, lerp(0.35, 0.55, m));
 }
 
+function applyBreathingStance(p, A, moveW = 0) {
+  const pl = A.player;
+  if (!pl?.stanceId && !A.freeHand) return;
+  const st = getBreathingStyle(pl?.stanceId);
+  const po = st.posture;
+  const t = fin(A.time, 0);
+  const bw = breathWave(st.id, t);
+  const sw = Math.sin(t * (TAU / (st.breathPeriod * 1.9)) + 0.7);
+  const m = clamp(moveW, 0, 1);
+  const idleK = 1 - 0.55 * m;
+  const shiftK = stanceShiftEnvelope(fin(pl?.stanceShiftT, 0), 0.18);
+  const caster = pl?.look === 'wizard' || pl?.look === 'witch';
+
+  // Chest rise/fall synced to active Breathing Style cadence
+  p[P.breathK] = bw * (st.breathAmp ?? 0.032) + shiftK * 0.045;
+  p[P.auraK] = clamp(shiftK, 0, 1);
+  p[P.tremor] = po.tremor || 0;
+
+  // Center of gravity, hip sway & S-curve / crouch / poise
+  p[P.bodyY] += (po.bodyY + 0.006 * bw) * idleK - 0.065 * shiftK;
+  p[P.pelvX] += po.pelvX * idleK;
+  p[P.pelvY] += (po.pelvY + po.swayAmp * sw) * idleK;
+  p[P.pelvZ] += (po.pelvZ + po.swayAmp * 0.55 * sw) * idleK;
+  p[P.spX] += (po.spX + 0.018 * bw) * idleK - 0.12 * shiftK;
+  p[P.spY] += (po.spY - po.swayAmp * 0.6 * sw) * idleK + 0.24 * shiftK;
+  p[P.spZ] += (po.spZ - po.swayAmp * 0.4 * sw) * idleK;
+
+  // Split head poise smoothly across neck and skull
+  p[P.neckX] += po.neckX * idleK - 0.06 * shiftK;
+  p[P.neckY] += po.neckY * idleK - 0.10 * shiftK;
+  p[P.hdX] += po.hdX * idleK;
+  p[P.hdY] += po.hdY * idleK;
+  p[P.hdZ] += po.hdZ * idleK;
+
+  // Clavicle framing (squared for Flame, coiled for Serpent, tight forward for Tempest)
+  p[P.rClX] += po.rClX * idleK + 0.04 * shiftK;
+  p[P.rClY] += po.rClY * idleK - 0.12 * shiftK;
+  p[P.rClZ] += po.rClZ * idleK + 0.03 * bw;
+  p[P.lClX] += po.lClX * idleK + 0.04 * shiftK;
+  p[P.lClY] += po.lClY * idleK + 0.12 * shiftK;
+  p[P.lClZ] += po.lClZ * idleK - 0.03 * bw;
+
+  // Subtle Tempest electrical micro-tremor in crouch
+  if (po.tremor > 0 && idleK > 0.2) {
+    const tr = Math.sin(t * 58) * Math.cos(t * 37) * po.tremor * idleK;
+    p[P.rClZ] += tr * 0.6;
+    p[P.spY] += tr * 0.5;
+    p[P.rWrZ] += tr * 1.4;
+  }
+
+  // Right knee pole bias & drop for Tempest/Serpent low stances
+  if (po.kneeBend > 0.01 && idleK > 0.15) {
+    p[P.rK + 1] += po.kneeBend * 0.4 * idleK;
+    p[P.lK + 1] += po.kneeBend * 0.4 * idleK;
+    p[P.rF + 2] += 0.05 * idleK;
+    p[P.lF + 2] -= 0.05 * idleK;
+  }
+
+  // Wand-ready signature per Breathing Style (when idle / moving gently and not inside a non-wand cast)
+  const castOwned = pl?.state === 'cast' && pl?.castId && !String(pl.castId).startsWith('wand');
+  if (caster && !castOwned && pl?.state !== 'cast') {
+    const wr = st.wandReady;
+    const wk = (1 - 0.58 * m) * 0.72;
+    to3(p, P.rH, -wr.x + 0.08, -0.14 + wr.y + 0.012 * bw, wr.z + 0.22, wk);
+    dirTo(p, P.swD, wr.tx, wr.ty + 0.025 * bw, wr.tz, wk * 0.9);
+    p[P.rWrX] += po.rWrX * idleK;
+    p[P.rWrZ] += po.rWrZ * idleK;
+  }
+
+  // Brief 180ms stance-shift sweep flourish across chest/shoulders
+  if (shiftK > 0.01) {
+    p[P.rWrZ] -= 0.28 * shiftK;
+    to3(p, P.lH, 0.24, -0.14, 0.28, shiftK * 0.55);
+  }
+}
+
 export function loco(p, A) {
   stand(p, A);
   const w = A.moveW;
@@ -501,6 +593,7 @@ export function loco(p, A) {
   if (w < 0.002 && A.swordW < 0.002) {
     turnTwist(p, A);
     if (caster && !castOwned) casterStance(p, A, 0);
+    if (A.freeHand || A.player?.stanceId) applyBreathingStance(p, A, 0);
     return;
   }
   const s = A.sprintW, mx = A.mx, mz = A.mz;
@@ -611,6 +704,7 @@ export function loco(p, A) {
     p[P.hs] = lerp(p[P.hs], 0, clamp(w * 2, 0, 1));
   }
   if (caster && !castOwned) casterStance(p, A, w);
+  if (A.freeHand || A.player?.stanceId) applyBreathingStance(p, A, w);
   turnTwist(p, A);
 }
 /** Blend only the legs toward the walking gait (block / charge can move). */
@@ -980,6 +1074,15 @@ function swingPose(p, A, k, t, W, Ac, R) {
     }
   }
   swingPoles(p, C.autoR, C.autoL);
+  // Melee torque: clavicle protraction/retraction wave + neck counter-stabilization during slashes
+  const torqueY = p[P.spY] - p[P.pelvY];
+  const swingDrive = smoothstep(0.18, 0.55, u) * (1 - smoothstep(0.72, 1.0, u));
+  p[P.rClY] = lerp(p[P.rClY], clamp(-torqueY * 0.48 - 0.16 * swingDrive, -0.34, 0.34), 0.72);
+  p[P.rClZ] = lerp(p[P.rClZ], clamp(p[P.spZ] * 0.45 + 0.08 * swingDrive, -0.22, 0.22), 0.65);
+  p[P.lClY] = lerp(p[P.lClY], clamp(torqueY * 0.38 + 0.12 * swingDrive, -0.3, 0.3), 0.68);
+  p[P.neckY] = lerp(p[P.neckY], -(p[P.pelvY] + p[P.spY]) * 0.34, 0.75);
+  p[P.rWrX] = lerp(p[P.rWrX], 0.18 * Math.sin(u * Math.PI * 1.4) * swingDrive, 0.6);
+  p[P.auraK] = Math.max(p[P.auraK], swingDrive * 0.55);
   if (C.autoHy) p[P.hdY] = -(p[P.pelvY] + p[P.spY]) * 0.8; // the eyes stay on the target
   if (C.autoHx) p[P.hdX] = 0.02 - 0.55 * Math.max(0, p[P.spX] - 0.08);
   if (C.rF) {
@@ -1863,80 +1966,139 @@ export function wardCastSweepK(t, castTime) {
  *  the spell's `castAt`; the free hand braces, the torso coils and drives, the feet ride loco(). */
 function wandCastPose(p, A, pl, def, t, at, dur) {
   const id = pl.castId;
-  const wind = smoothstep(0.01, Math.max(0.04, at * 0.85), t) * (1 - smoothstep(at - 0.045, at + 0.015, t));
-  const rel = smoothstep(at - 0.04, at + 0.022, t) * (1 - smoothstep(Math.min(dur, at + 0.1), dur + 0.02, t));
-  const settle = smoothstep(at + 0.05, dur, t);
-  p[P.bodyY] -= 0.03 * Math.max(wind, rel * 0.7);
-  p[P.hdX] = lerp(p[P.hdX], 0.0, Math.max(wind, rel) * 0.6);
-  // free hand braces near the chest / opens for balance
-  to3(p, P.lH, 0.2, -0.16 + 0.02 * wind, 0.26 + 0.08 * rel, Math.max(wind, rel) * 0.8);
-  to3(p, P.lP, 0.75, -0.4, -0.3, Math.max(wind, rel) * 0.7);
-  to3(p, P.lD, 0.32, 0.3, 0.88, Math.max(wind, rel) * 0.8);
-  to3(p, P.lN, 0.4, 0.3, 0.84, Math.max(wind, rel) * 0.8);
-  freeLimp(p, Math.max(wind, rel) * 0.4);
+  const st = getBreathingStyle(pl?.stanceId);
+  const sid = st.id;
+  // 3-phase kinetic human choreography (Harry Potter / Voldemort-style spellcasting):
+  //   Phase 1 — Coil & Lean Back (anticipation): back foot plants, hips drop, spine arches back,
+  //             off-hand flares out, wand arm cocks high/back.
+  //   Phase 2 — Kinetic Whip-Snap (release): staggered wave pelvY → spY → clav → elbow → wrist flick.
+  //   Phase 3 — Recoil, Drag & Settle (follow-through): upward/back recoil, shoulder lag, cloak billow.
+  const windPeak = Math.max(0.045, at * 0.82);
+  const coil = smoothstep(0.0, windPeak, t) * (1 - smoothstep(at - 0.045, at + 0.012, t));
+  // Sequential whip-snap wave timings so torso unwinds from hips up to the wrist
+  const wHip = smoothstep(at - 0.068, at - 0.008, t) * (1 - smoothstep(Math.min(dur, at + 0.14), dur + 0.02, t));
+  const wChest = smoothstep(at - 0.05, at + 0.012, t) * (1 - smoothstep(Math.min(dur, at + 0.16), dur + 0.02, t));
+  const wArm = smoothstep(at - 0.032, at + 0.028, t) * (1 - smoothstep(Math.min(dur, at + 0.18), dur + 0.03, t));
+  const wWrist = smoothstep(at - 0.016, at + 0.042, t) * (1 - smoothstep(Math.min(dur, at + 0.15), dur + 0.04, t));
+  const recoil = smoothstep(at + 0.02, at + 0.095, t) * (1 - smoothstep(at + 0.11, dur + 0.01, t));
+  const settle = smoothstep(at + 0.08, dur, t);
+  const auraPeak = Math.max(coil * 0.65, wArm, recoil * 0.55);
+
+  p[P.auraK] = Math.max(p[P.auraK], auraPeak);
+  p[P.breathK] += 0.048 * coil - 0.022 * wArm;
+
+  // Base theatrical back-arch anticipation & hip drop
+  p[P.bodyY] -= (sid === 'tempest' ? 0.095 : sid === 'serpent' ? 0.065 : 0.045) * coil + 0.032 * wHip;
+  p[P.bodyZ] -= (sid === 'flame' ? 0.11 : 0.07) * coil;
+  p[P.bodyZ] += (sid === 'tempest' ? 0.17 : 0.11) * wHip;
+  p[P.spX] = lerp(p[P.spX], sid === 'tempest' ? -0.10 : -0.22, coil) + 0.16 * wChest - 0.07 * recoil;
+  p[P.neckX] = lerp(p[P.neckX], -0.12, coil) + 0.08 * wChest;
+  p[P.hdX] = lerp(p[P.hdX], -0.08, coil) + 0.05 * wChest;
+
+  // Off-hand raised outward as dramatic counterbalance / dark-magic sigil
+  const offW = Math.max(coil, wArm, recoil * 0.5);
+  to3(p, P.lH, 0.28 + 0.08 * coil, -0.06 + 0.07 * coil - 0.04 * recoil, 0.18 + 0.12 * wArm, offW * 0.9);
+  to3(p, P.lP, 0.85, -0.28, -0.24, offW * 0.8);
+  to3(p, P.lD, 0.48, 0.36, 0.80, offW * 0.85);
+  to3(p, P.lN, 0.55, 0.32, 0.78, offW * 0.85);
+  p[P.lClY] = lerp(p[P.lClY], 0.22, coil) - 0.14 * wChest;
+  p[P.lClX] = lerp(p[P.lClX], 0.08, coil);
+  freeLimp(p, offW * 0.45);
+
   if (id === 'wandBolt') {
-    // right-to-left flick: coil right, wrist snaps across the front
-    p[P.spY] = lerp(p[P.spY], -0.24, wind) + 0.2 * rel;
-    p[P.pelvY] = lerp(p[P.pelvY], -0.08, wind) + 0.08 * rel;
-    p[P.bodyZ] = lerp(p[P.bodyZ], -0.03, wind) + 0.04 * rel;
-    to3(p, P.rH, -0.16, -0.05, 0.12, wind);
-    to3(p, P.rP, -0.74, -0.34, -0.5, wind);
-    dirTo(p, P.swD, -0.5, 0.42, 0.62, wind);
-    to3(p, P.rH, 0.07, -0.07, 0.4, rel);
-    to3(p, P.rP, -0.32, -0.4, -0.34, rel);
-    dirTo(p, P.swD, 0.6, 0.06, 0.8, rel);
-    dirTo(p, P.swF, 0.4, 0.05, 0.9, rel);
+    // Form I — High diagonal slash-cast (Serpent: Coiling Fang · Flame: Sovereign Flick · Tempest: First Flash)
+    const fast = sid === 'tempest' ? 0.45 : 1.0;
+    p[P.pelvY] = lerp(p[P.pelvY], -0.24 * fast, coil) + 0.26 * wHip;
+    p[P.spY] = lerp(p[P.spY], -0.34 * fast, coil) + 0.36 * wChest;
+    p[P.rClY] = lerp(p[P.rClY], -0.28, coil) + 0.32 * wChest;
+    p[P.rClX] = lerp(p[P.rClX], -0.08, coil) + 0.12 * wArm;
+    p[P.rClZ] = lerp(p[P.rClZ], 0.09, coil) - 0.10 * recoil;
+    to3(p, P.rH, sid === 'serpent' ? -0.26 : -0.22, sid === 'flame' ? 0.09 : -0.06, -0.02, coil);
+    to3(p, P.rP, -0.82, -0.18, -0.45, coil);
+    dirTo(p, P.swD, -0.58, sid === 'flame' ? 0.58 : 0.22, 0.48, coil);
+    // Whip-snap across the front + wrist flick
+    to3(p, P.rH, 0.11, -0.05 + 0.04 * recoil, 0.48 - 0.05 * recoil, wArm);
+    to3(p, P.rP, -0.30, -0.38, -0.32, wArm);
+    dirTo(p, P.swD, 0.56, 0.08 + 0.12 * recoil, 0.82, wArm);
+    dirTo(p, P.swF, 0.36, 0.06, 0.92, wArm);
+    p[P.rWrX] = -0.22 * coil + 0.48 * wWrist - 0.16 * recoil;
+    p[P.rWrZ] = -0.28 * coil + 0.38 * wWrist;
+    p[P.hdY] = lerp(p[P.hdY], 0.18, coil) - 0.14 * wChest;
   } else if (id === 'wandShards') {
-    // reverse snap: starts open to the left, snaps right and forward, twin shards leave the tip
-    p[P.spY] = lerp(p[P.spY], 0.26, wind) - 0.24 * rel;
-    p[P.pelvY] = lerp(p[P.pelvY], 0.08, wind) - 0.09 * rel;
-    p[P.bodyZ] = lerp(p[P.bodyZ], -0.035, wind) + 0.05 * rel;
-    to3(p, P.rH, 0.1, -0.02, 0.14, wind);
-    to3(p, P.rP, -0.2, -0.4, -0.62, wind);
-    dirTo(p, P.swD, 0.52, 0.3, 0.8, wind);
-    to3(p, P.rH, -0.14, -0.06, 0.4, rel);
-    to3(p, P.rP, -0.6, -0.36, -0.32, rel);
-    dirTo(p, P.swD, -0.42, 0.05, 0.9, rel);
-    dirTo(p, P.swF, 0.3, 0.05, 0.95, rel);
-    // tiny twin release shiver
-    p[P.rH] += 0.012 * Math.sin(t * 70) * rel;
+    // Form II — Reverse backhand body-twist cast (Serpent: Veil Sweep 270° · Flame: Cinder Halo · Tempest: Forked Volley)
+    const spinK = sid === 'serpent' ? 1.15 : sid === 'flame' ? 0.72 : 0.45;
+    p[P.pelvY] = lerp(p[P.pelvY], 0.28 * spinK, coil) - 0.32 * wHip;
+    p[P.spY] = lerp(p[P.spY], 0.42 * spinK, coil) - 0.46 * wChest;
+    p[P.spZ] = lerp(p[P.spZ], 0.09, coil) - 0.12 * wChest;
+    p[P.rClY] = lerp(p[P.rClY], 0.24, coil) - 0.32 * wChest;
+    if (sid === 'serpent') {
+      // dramatic sweeping Veil Sweep body turn
+      p[P.yaw] += TAU * 0.75 * smoothstep(0.05, Math.min(dur, at + 0.18), t) * (1 - settle * 0.35);
+    }
+    to3(p, P.rH, 0.16, 0.02, 0.08, coil);
+    to3(p, P.rP, -0.18, -0.32, -0.68, coil);
+    dirTo(p, P.swD, 0.62, 0.32, 0.72, coil);
+    to3(p, P.rH, -0.22, -0.06, 0.46, wArm);
+    to3(p, P.rP, -0.68, -0.32, -0.28, wArm);
+    dirTo(p, P.swD, -0.52, 0.06 + 0.08 * recoil, 0.85, wArm);
+    dirTo(p, P.swF, -0.30, 0.05, 0.94, wArm);
+    p[P.rWrX] = -0.18 * coil + 0.42 * wWrist;
+    p[P.rWrY] = 0.24 * coil - 0.38 * wWrist;
+    // Alternating micro-shiver for Tempest Forked Volley
+    const shv = sid === 'tempest' ? 0.022 : 0.011;
+    p[P.rH] += shv * Math.sin(t * 78) * wArm;
+    p[P.hdY] = lerp(p[P.hdY], -0.18, coil) + 0.16 * wChest;
   } else if (id === 'wandPulse') {
-    // wrist thrust: draw back at the shoulder, drive straight out, micro-recoil
-    const kick = smoothstep(at + 0.015, at + 0.09, t) * (1 - smoothstep(at + 0.09, dur, t));
-    p[P.spY] = lerp(p[P.spY], -0.16, wind) + 0.16 * rel;
-    p[P.spX] = lerp(p[P.spX], -0.05, wind) + 0.14 * rel;
-    p[P.bodyZ] = lerp(p[P.bodyZ], -0.06, wind) + 0.12 * rel - 0.05 * kick;
-    to3(p, P.rH, -0.08, -0.14, -0.06, wind);
-    to3(p, P.rP, -0.56, -0.42, -0.78, wind);
-    dirTo(p, P.swD, -0.14, 0.24, -0.2, wind);
-    to3(p, P.rH, -0.01, -0.07, 0.56 - 0.07 * kick, rel);
-    to3(p, P.rP, -0.38, -0.38, -0.22, rel);
-    dirTo(p, P.swD, 0.02, 0.02, 1, rel);
-    dirTo(p, P.swF, 0.16, 0.05, 1, rel);
-    p[P.rP + 1] += 0.05 * kick;
+    // Form III — Deep back-arch two-step thrust (Serpent: Viper Arch · Flame: Infernal Decree · Tempest: Sky-Split Lunge)
+    const kick = smoothstep(at + 0.01, at + 0.085, t) * (1 - smoothstep(at + 0.10, dur, t));
+    p[P.bodyY] -= sid === 'tempest' ? 0.085 * coil : 0.045 * coil;
+    p[P.pelvY] = lerp(p[P.pelvY], -0.22, coil) + 0.24 * wHip;
+    p[P.spX] = lerp(p[P.spX], sid === 'flame' ? -0.32 : -0.26, coil) + 0.28 * wChest - 0.10 * kick;
+    p[P.spY] = lerp(p[P.spY], -0.26, coil) + 0.28 * wChest;
+    p[P.rClY] = lerp(p[P.rClY], -0.26, coil) + 0.34 * wChest;
+    p[P.rClX] = lerp(p[P.rClX], -0.14, coil) + 0.16 * wArm;
+    p[P.neckX] = lerp(p[P.neckX], -0.18, coil) + 0.12 * wChest;
+    to3(p, P.rH, -0.12, sid === 'tempest' ? -0.24 : 0.12, -0.14, coil);
+    to3(p, P.rP, -0.62, -0.32, -0.82, coil);
+    dirTo(p, P.swD, -0.18, sid === 'flame' ? 0.56 : 0.26, -0.24, coil);
+    to3(p, P.rH, -0.02, sid === 'tempest' ? 0.06 : -0.05, 0.58 - 0.08 * kick, wArm);
+    to3(p, P.rP, -0.38, -0.36, -0.18, wArm);
+    dirTo(p, P.swD, 0.02, sid === 'tempest' ? 0.16 : 0.02, 1, wArm);
+    dirTo(p, P.swF, 0.16, 0.05, 1, wArm);
+    p[P.rWrX] = -0.30 * coil + 0.54 * wWrist - 0.22 * kick;
+    p[P.rP + 1] += 0.06 * kick;
+    p[P.rClY] -= 0.10 * kick;
   } else if (id === 'wandWave') {
-    // heavy two-beat surge: beat 1 coils low to the right, beat 2 sweeps wide across and up
-    const b1 = smoothstep(0.02, 0.14, t) * (1 - smoothstep(0.15, 0.22, t));
-    const b2 = smoothstep(at - 0.06, at + 0.02, t) * (1 - smoothstep(at + 0.12, Math.max(dur, at + 0.2), t));
-    const b2s = smoothstep(at - 0.05, at + 0.03, t) * (1 - smoothstep(at + 0.14, dur, t));
-    p[P.bodyY] -= 0.07 * b1 + 0.05 * b2;
-    p[P.spY] = lerp(p[P.spY], -0.42, b1) + 0.34 * b2;
-    p[P.pelvY] = lerp(p[P.pelvY], -0.12, b1) + 0.14 * b2;
-    p[P.spX] = lerp(p[P.spX], 0.16, b1) + 0.1 * b2;
-    p[P.bodyZ] = lerp(p[P.bodyZ], -0.08, b1) + 0.14 * b2;
-    to3(p, P.rH, -0.24, -0.2, 0.02, b1);
-    to3(p, P.rP, -0.8, -0.3, -0.5, b1);
-    dirTo(p, P.swD, -0.6, 0.16, 0.78, b1);
-    to3(p, P.lH, 0.24, -0.24, 0.18, b1);
-    to3(p, P.rH, 0.1, -0.04, 0.46, b2);
-    to3(p, P.rP, -0.26, -0.42, -0.3, b2);
-    dirTo(p, P.swD, 0.42, 0.12, 0.9, b2);
-    dirTo(p, P.swF, 0.3, 0.06, 0.95, b2s);
-    to3(p, P.lH, 0.3, -0.1, 0.24, b2);
+    // Heavy two-beat surge: deep overhead/back-bend draw → sweeping downward/outward plunge
+    const b1 = smoothstep(0.02, 0.16, t) * (1 - smoothstep(0.18, 0.25, t));
+    const b2 = smoothstep(at - 0.065, at + 0.025, t) * (1 - smoothstep(at + 0.14, Math.max(dur, at + 0.24), t));
+    const b2s = smoothstep(at - 0.05, at + 0.03, t) * (1 - smoothstep(at + 0.16, dur, t));
+    p[P.bodyY] -= 0.08 * b1 + 0.05 * b2;
+    p[P.pelvY] = lerp(p[P.pelvY], -0.20, b1) + 0.22 * b2;
+    p[P.spY] = lerp(p[P.spY], -0.46, b1) + 0.40 * b2;
+    p[P.spX] = lerp(p[P.spX], -0.28, b1) + 0.28 * b2;
+    p[P.bodyZ] = lerp(p[P.bodyZ], -0.12, b1) + 0.18 * b2;
+    p[P.rClY] = lerp(p[P.rClY], -0.30, b1) + 0.32 * b2;
+    p[P.rClX] = lerp(p[P.rClX], -0.18, b1) + 0.18 * b2;
+    p[P.neckX] = lerp(p[P.neckX], -0.16, b1) + 0.12 * b2;
+    to3(p, P.rH, -0.26, 0.08, -0.10, b1);
+    to3(p, P.rP, -0.86, -0.22, -0.46, b1);
+    dirTo(p, P.swD, -0.62, 0.52, 0.58, b1);
+    to3(p, P.lH, 0.30, -0.06, 0.22, b1);
+    to3(p, P.rH, 0.12, -0.08, 0.52, b2);
+    to3(p, P.rP, -0.24, -0.42, -0.26, b2);
+    dirTo(p, P.swD, 0.44, 0.08, 0.89, b2);
+    dirTo(p, P.swF, 0.32, 0.06, 0.94, b2s);
+    to3(p, P.lH, 0.34, -0.08, 0.28, b2);
+    p[P.rWrX] = -0.32 * b1 + 0.56 * b2;
+    p[P.rWrZ] = -0.24 * b1 + 0.32 * b2;
     freeLimp(p, b2 * 0.7);
   }
-  // recovery eases the body home
-  p[P.spX] = lerp(p[P.spX], 0.03, settle * 0.4);
+  // Smooth settle home (instantly interruptible by next cast or dodge)
+  p[P.spX] = lerp(p[P.spX], 0.03, settle * 0.42);
+  p[P.rWrX] *= 1 - settle * 0.75;
+  p[P.rWrY] *= 1 - settle * 0.75;
+  p[P.rWrZ] *= 1 - settle * 0.75;
 }
 
 function castPose(p, A) {
@@ -2071,6 +2233,13 @@ function castPose(p, A) {
       p[P.swD + 1] += 0.05 * rec * holdK;
       p[P.hdX] += 0.02 * rec * holdK;
     }
+    // Clavicle & wrist accents during protective ward spin
+    p[P.rClY] = lerp(p[P.rClY], -0.28, wind) + 0.24 * swK;
+    p[P.rClX] = lerp(p[P.rClX], -0.16, wind) + 0.08 * holdK;
+    p[P.lClY] = lerp(p[P.lClY], 0.20, swK);
+    p[P.neckY] = lerp(p[P.neckY], 0.20, wind) - 0.18 * swK;
+    p[P.rWrX] = -0.24 * wind + 0.44 * relP;
+    p[P.auraK] = Math.max(p[P.auraK], Math.max(wind * 0.7, swK * 0.95, holdK * 0.6));
     return;
   }
   if (pl?.castId === 'avada') {
@@ -2101,6 +2270,11 @@ function castPose(p, A) {
     to3(p, P.rP, -0.5, -0.35, -0.2, rel);
     dirTo(p, P.swD, 0.02, 0.0, 1, rel);
     dirTo(p, P.swF, 0.15, 0.05, 1, rel);
+    p[P.rClX] = lerp(p[P.rClX], -0.22, up) + 0.20 * rel;
+    p[P.rClY] = lerp(p[P.rClY], -0.14, up) + 0.26 * rel;
+    p[P.neckX] = lerp(p[P.neckX], -0.18, up) + 0.14 * rel;
+    p[P.rWrX] = -0.30 * up + 0.56 * rel;
+    p[P.auraK] = Math.max(p[P.auraK], Math.max(up * 0.9, rel));
     to3(p, P.lH, 0.2, -0.18, 0.22, rel);
     return;
   }
@@ -2174,6 +2348,14 @@ function castPose(p, A) {
   const release = smoothstep(at - 0.12, at + 0.04, t) * (1 - smoothstep(at + 0.1, Math.min(dur, at + 0.38), t));
   to3(p, P.rH, 0.04, -0.1, 0.5, release); // hand drives forward to the aim
   dirTo(p, P.swD, 0.02, 0.02, 1, release); // blade snaps forward at the target
+  // dramatic clavicle lift + back-arch aura surge on non-wand casts (destruct, bolt, etc.)
+  p[P.spX] = lerp(p[P.spX], -0.24, pull) + 0.18 * release;
+  p[P.rClX] = lerp(p[P.rClX], -0.16, raise) + 0.18 * release;
+  p[P.rClY] = lerp(p[P.rClY], -0.26, pull) + 0.30 * release;
+  p[P.lClY] = lerp(p[P.lClY], 0.18, raise);
+  p[P.neckX] = lerp(p[P.neckX], -0.12, pull) + 0.10 * release;
+  p[P.rWrX] = -0.28 * pull + 0.50 * release;
+  p[P.auraK] = Math.max(p[P.auraK], Math.max(pull * 0.8, release));
   // the free hand: out and up, a sigil in the air (the palm open)
   to3(p, P.lH, 0.21, -0.16, 0.3, raise);
   to3(p, P.lP, 0.9, -0.18, -0.35, raise);
@@ -4016,7 +4198,13 @@ export class HeroAnimator {
     r.body.rotation.set(p[P.pitch], p[P.yaw], p[P.roll]);
     r.pelvis.rotation.set(p[P.pelvX], p[P.pelvY], p[P.pelvZ]);
     r.spine.rotation.set(p[P.spX], p[P.spY], p[P.spZ]);
+    // Living chest breathing expansion (subtle, avoids distorting limbs via clav offsets)
+    const bk = clamp(fin(p[P.breathK]), -0.06, 0.08);
+    r.chest.scale.set(1 + bk * 0.55, 1 + bk * 0.22, 1 + bk * 0.95);
+    if (r.neck) r.neck.rotation.set(fin(p[P.neckX]), fin(p[P.neckY]), fin(p[P.neckZ]));
     r.head.rotation.set(p[P.hdX], p[P.hdY], p[P.hdZ]);
+    if (r.arms.R.clav) r.arms.R.clav.rotation.set(fin(p[P.rClX]), fin(p[P.rClY]), fin(p[P.rClZ]));
+    if (r.arms.L.clav) r.arms.L.clav.rotation.set(fin(p[P.lClX]), fin(p[P.lClY]), fin(p[P.lClZ]));
     r.root.updateMatrixWorld(true);
     // ground clamp: lift the whole body if a head/torso proxy sphere dips below the ground
     // (keeps the roll's tucked ball, falls and the corpse on top of the grass)
@@ -4048,7 +4236,11 @@ export class HeroAnimator {
       _hG.set(0, -(DIM.foreArm - LK_WRIST), 0).applyQuaternion(R.fore.quaternion);
       _hG.y -= DIM.upperArm;
       _hG.applyQuaternion(R.upper.quaternion).add(R.upper.position);
-      _hp.subVectors(r.arms.L.upper.position, _hG);
+      if (R.clav) _hG.applyQuaternion(R.clav.quaternion).add(R.clav.position);
+      const L = r.arms.L;
+      _end.copy(L.upper.position);
+      if (L.clav) _end.applyQuaternion(L.clav.quaternion).add(L.clav.position);
+      _hp.subVectors(_end, _hG);
       const pl = _hp.length();
       if (pl > 1e-4) _hG.addScaledVector(_hp, LK_OFF[0] / pl);
       _hG.y += LK_OFF[1];
@@ -4079,8 +4271,11 @@ export class HeroAnimator {
     // (chest local, model metres: the measure of the tests' offGap)
     this.gripGap = two > 0.001 ? _end.distanceTo(_G) : 1;
     if (this.freeHand) this._wristL(r, p, two, lk);
+    if (r.arms.R.wrist) r.arms.R.wrist.rotation.set(fin(p[P.rWrX]), fin(p[P.rWrY]), fin(p[P.rWrZ]));
     // the pauldron rides on the shoulder, following part of the sword arm's swing
-    r.pauldron.quaternion.slerpQuaternions(_qId, r.arms.R.upper.quaternion, PAULDRON_FOLLOW);
+    _q1.copy(r.arms.R.upper.quaternion);
+    if (r.arms.R.clav) _q1.premultiply(r.arms.R.clav.quaternion);
+    r.pauldron.quaternion.slerpQuaternions(_qId, _q1, PAULDRON_FOLLOW);
     this._leg(r.legs.R, p, P.rF, P.rK, P.rFy, P.rFf);
     this._leg(r.legs.L, p, P.lF, P.lK, P.lFy, P.lFf);
 
@@ -4141,7 +4336,9 @@ export class HeroAnimator {
   _wristLimit(r) {
     const A = r.arms.R;
     // the forearm's line, elbow → wrist, in body space (the arm hangs along -Y; chest → body)
-    _v.set(0, -1, 0).applyQuaternion(_q1.copy(A.upper.quaternion).multiply(A.fore.quaternion)).applyQuaternion(_q2.copy(_qBC).invert());
+    _q1.copy(A.upper.quaternion).multiply(A.fore.quaternion);
+    if (A.clav) _q1.premultiply(A.clav.quaternion);
+    _v.set(0, -1, 0).applyQuaternion(_q1).applyQuaternion(_q2.copy(_qBC).invert());
     const c = clamp(_v.dot(_bz), -1, 1);
     if (c >= WRIST_COS) return;
     // the part of the blade's direction square to the forearm
@@ -4152,7 +4349,9 @@ export class HeroAnimator {
     // … and at the limit it stays clear of his own upper arm: folded back that far the steel lies
     // near the elbow, so round the forearm's line it keeps WRIST_CLEAR from the side the upper arm
     // is on (it turns away on the side it is already on)
-    _G.set(0, 1, 0).applyQuaternion(A.upper.quaternion).applyQuaternion(_q2); // elbow → shoulder, body space
+    _q1.copy(A.upper.quaternion);
+    if (A.clav) _q1.premultiply(A.clav.quaternion);
+    _G.set(0, 1, 0).applyQuaternion(_q1).applyQuaternion(_q2); // elbow → shoulder, body space
     _G.addScaledVector(_v, -_G.dot(_v));
     if (_G.lengthSq() > 1e-6) {
       _G.normalize();
@@ -4182,11 +4381,13 @@ export class HeroAnimator {
     const off = 1 - smoothstep(0.6, 0.95, two); // on the grip the fist is the sword joint's
     // body axes → the free forearm's local axes
     _hq1.copy(r.arms.L.upper.quaternion).multiply(r.arms.L.fore.quaternion);
+    if (r.arms.L.clav) _hq1.premultiply(r.arms.L.clav.quaternion);
     _hq2.copy(_hq1).invert().multiply(_qBC);
     if (lk > 0.001) {
       // on the sword wrist the fingers lie (part way: LK_ALONG) along the sword forearm (elbow →
       // wrist, chest → body axes), the palm down on it
       _hqs.copy(r.arms.R.upper.quaternion).multiply(r.arms.R.fore.quaternion);
+      if (r.arms.R.clav) _hqs.premultiply(r.arms.R.clav.quaternion);
       _hy.set(0, -1, 0).applyQuaternion(_hqs);
       _hqs.copy(_qBC).invert();
       _hy.applyQuaternion(_hqs);
@@ -4370,7 +4571,8 @@ export class HeroAnimator {
   }
 
   _arm(arm, T, p, pi, holdsSword, lock = 0) {
-    _S.copy(arm.upper.position);
+    if (arm.clav) _S.copy(arm.upper.position).applyQuaternion(arm.clav.quaternion).add(arm.clav.position);
+    else _S.copy(arm.upper.position);
     if (T !== _T) _T.copy(T);
     // soft reach (ADR-044): a target near or past the arm's length is reached with the elbow still
     // bent. The last fifth of the reach is compressed, so the arm never locks into a straight
@@ -4427,6 +4629,8 @@ export class HeroAnimator {
     if (this._hingeFloor(this.rig.chest, _S, _end, _hK, ELBOW_FLOOR, _pole, arm === this.rig.arms.L ? 1 : -1)) {
       beta = solveTwoBone(_S, _T, _pole, DIM.upperArm, DIM.foreArm, 1, arm.upper.quaternion, _end);
     }
+    // Convert chest-space upper-arm orientation back into clavicle-local space so limbs never detach
+    if (arm.clav) arm.upper.quaternion.premultiply(_q1.copy(arm.clav.quaternion).invert());
     arm.fore.rotation.set(-beta, 0, 0);
     if (holdsSword) {
       // grip = the reached wrist point, re-expressed in body space

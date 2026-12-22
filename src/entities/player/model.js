@@ -499,16 +499,20 @@ export function buildHero(U, loadout = DEFAULT_LOADOUT) {
   // the shoulder-armour joint over the RIGHT shoulder: it follows the right arm part of the way
   // (anim.js PAULDRON_FOLLOW)
   const pauldron = joint(chest, -DIM.shoulder[0], DIM.shoulder[1], DIM.shoulder[2]);
-  const head = joint(chest, ...DIM.neck);
+  const neck = joint(chest, ...DIM.neckBase);
+  const head = joint(neck, ...DIM.headOff);
   head.scale.setScalar(BODY.headScale);
   const hair = {};
   for (const c of HAIR_CLUSTERS) hair[c.name] = joint(head, ...c.pivot);
   const arms = {};
   for (const side of [-1, 1]) {
-    const upper = joint(chest, side * DIM.shoulder[0], DIM.shoulder[1], DIM.shoulder[2]);
+    const clav = joint(chest, side * DIM.clavicle[0], DIM.clavicle[1], DIM.clavicle[2]);
+    const upper = joint(clav, side * DIM.shoulderOff[0], DIM.shoulderOff[1], DIM.shoulderOff[2]);
     const fore = joint(upper, 0, -DIM.upperArm, 0);
-    arms[side < 0 ? 'R' : 'L'] = { upper, fore };
+    arms[side < 0 ? 'R' : 'L'] = { clav, upper, fore };
   }
+  // the right wrist joint (visual whip-flick for wand casts and spell recoil; weapon stays in body space)
+  arms.R.wrist = joint(arms.R.fore, 0, -(DIM.foreArm - 0.03), 0);
   // the free hand's wrist: the open hand and the sword fingers hang on it (anim.js _wristL; it stays
   // at identity, the hand rigid on the forearm, for every duelist); `point` marks the sword fingers'
   // tip (tests, FX)
@@ -570,7 +574,7 @@ export function buildHero(U, loadout = DEFAULT_LOADOUT) {
   // ---------------------------------------------------------------- gear
   // each equipped item hangs its meshes on the skeleton (gear/README.md: the item contract) and
   // may hand back the handles the animator needs
-  const skeleton = { root, body, pelvis, spine, chest, head, arms, legs, pauldron, sword };
+  const skeleton = { root, body, pelvis, spine, chest, neck, head, arms, legs, pauldron, sword };
   const handles = { coat: [], streamers: [], keep: [], gem: null, flask: null, offHand: null };
   const equipped = {};
   for (const { slot, item } of worn) {
@@ -605,7 +609,7 @@ export function buildHero(U, loadout = DEFAULT_LOADOUT) {
 
   const mats = Object.values(M);
   return {
-    root, body, pelvis, spine, chest, head, hair, arms, legs, coat, streamers, sword, gem, pauldron, flask,
+    root, body, pelvis, spine, chest, neck, head, hair, arms, legs, coat, streamers, sword, gem, pauldron, flask,
     // { open, grip, fingers? } | null: the free hand open, the same hand closed on the grip below the
     // sword hand, and (optional) the sword fingers; open and fingers hang on arms.L.wrist. The
     // animator shows one of them (`twoHand` and the grip gap, `hs`; gear/README.md)

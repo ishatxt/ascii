@@ -16,6 +16,7 @@ import { CUT_LOOK } from '../../combat/cutFx.js';
 import { Flurry } from './flurry.js';
 import { BroomFlight } from './flight.js';
 import { MagicalHorse } from '../horse/horse.js';
+import { DEFAULT_STANCE_ID, getBreathingStyle, nextBreathingStyle, stanceShiftEnvelope } from './breathing.js';
 
 // The Wanderer. Owns input → state machine → movement/collision → animation → sword hits → FX.
 // Contract: docs/ARCHITECTURE.md (Player). Combat rules: docs/COMBAT.md + src/combat/rules.js.
@@ -251,6 +252,12 @@ export class Player {
     this.castId = null;
     this.castFired = false;
     this.castT = 0;
+    // Breathing Styles & Form Stances (breathing.js)
+    this.stanceId = DEFAULT_STANCE_ID;
+    this.stanceShiftT = 0;
+    this.castForm = 0;
+    this.castFormT = 0;
+    this._rollGhostIdx = 0;
     this.burnT = 0;
     this.burnAcc = 0;
     this.burnGlow = 0;
@@ -840,6 +847,11 @@ export class Player {
     if (this.critTimer > 0) this.critTimer = Math.max(0, this.critTimer - dt);
     if (this.iframeT > 0) this.iframeT = Math.max(0, this.iframeT - dt);
     if (this.assist.t > 0) this.assist.t -= dt;
+    if (this.stanceShiftT > 0) this.stanceShiftT = Math.max(0, this.stanceShiftT - dt);
+    if (this.castFormT > 0) {
+      this.castFormT = Math.max(0, this.castFormT - dt);
+      if (this.castFormT === 0) this.castForm = 0;
+    }
     // the guard meter refills by itself, whatever he is doing (GUARD)
     if (this.guardWait > 0) this.guardWait -= dt;
     else if (this.guard < this.maxGuard && this.alive) this.guard = Math.min(this.maxGuard, this.guard + GUARD.regenRate * dt);
@@ -953,6 +965,8 @@ export class Player {
     if (inp.actPressed('lockOn')) this._toggleLock();
     // the wizard's tools: swap the wand / staff, and the five spells (phase 1C; bindings.js)
     if (inp.actPressed('swap')) this.switchWeapon();
+    // Q cycles Breathing Style on foot ONLY (KeyQ remains Horse Starlight Dash while riding!)
+    if (inp.pressed?.('KeyQ') && this.state !== 'ride') this.cycleStance(1);
     this._readCast(inp);
 
     // LMB + RMB chord: pressed together (same frame or within CHORD_WINDOW) the two cast Avada
@@ -2665,10 +2679,7 @@ export class Player {
       this.yaw = Math.atan2(I.x, I.z); // roll toward the input
     }
     this.rollBack = back;
-    // its first frame carries on only what was already moving him its way (_tickRoll sets `want` from
-    // the next frame on: the frame before's drove this one, and out of a swing that was the swing's
-    // step along the old facing, 15-30 cm in one frame, forward even for a backstep). A run into a
-    // roll the same way, or a roll from standing, is unchanged
+    this._rollGhostIdx = 0;
     const along = Math.max(0, this.want.x * this.rollDir.x + this.want.z * this.rollDir.z);
     this.want.x = this.rollDir.x * along;
     this.want.z = this.rollDir.z * along;
@@ -2676,27 +2687,46 @@ export class Player {
     this.chargeK = 0;
     this._enter('roll', back ? 'backstep' : 'roll', 0.05);
     if (!back) this.anim.kickCoat(TUNE.rollCoatKick);
-    this._emit('player:roll', { backstep: back });
+    // Breathing Style dodge burst & opening afterimage
+    const st = getBreathingStyle(this.stanceId);
+    const nSegs = this._sampleGhost();
+    this.fx.stanceAfterimage?.(this._ghostSegs, nSegs, this.rollDir.x, this.rollDir.z, st.rgb, true);
+    this.fx.stanceBurst?.(this.position.x, this.position.y, this.position.z, st.rgb, st.dodge.sparkCount);
+    this._emit('player:roll', { backstep: back, stanceId: st.id });
     this.fx.dust(this.position.x, this.position.z, back ? 5 : 9, back ? 0.7 : 1);
     return true;
   }
 
   _tickRoll() {
     const R = this.rollBack ? TUNE.backstep : TUNE.roll;
+    const st = getBreathingStyle(this.stanceId);
+    const dur = R.dur * (st.dodge.durMult || 1);
+    const dist = R.dist * (st.dodge.distMult || 1);
     const t = this.stateT;
-    const u = clamp(t / R.dur, 0, 1);
-    // fast out of the gate, settling at the end; integrates to exactly R.dist
-    const v = (R.dist / R.dur) * (0.6 + 0.8 * (1 - u));
-    this.want.x = this.rollDir.x * v;
-    this.want.z = this.rollDir.z * v;
-    if (t >= R.landAt && this._once(1) && !this.rollBack) this.fx.dust(this.position.x, this.position.z, 7, 0.8);
-    if (t >= R.attackAfter && this._tryAction(t >= R.rollAfter, true, false)) return;
-    if (t >= R.moveAfter && (this.intent.len > 0.1 || this.rmb.held)) {
+    const u = clamp(t / dur, 0, 1);
+    // fast out of the gate, settling at the end; Serpent curves laterally like a coiling mist-step
+    const v = (dist / dur) * (0.6 + 0.8 * (1 - u));
+    const curve = st.dodge.curveBias ? Math.sin(u * Math.PI) * st.dodge.curveBias : 0;
+    const rx = this.rollDir.x - this.rollDir.z * curve;
+    const rz = this.rollDir.z + this.rollDir.x * curve;
+    this.want.x = rx * v;
+    this.want.z = rz * v;
+    // Periodic Breathing Style afterimage drops along the dodge arc
+    const ghostCount = st.dodge.afterimages || 3;
+    const step = Math.floor(u * ghostCount);
+    if (step > this._rollGhostIdx && u < 0.92) {
+      this._rollGhostIdx = step;
+      const nSegs = this._sampleGhost();
+      this.fx.stanceAfterimage?.(this._ghostSegs, nSegs, rx, rz, st.rgb, true);
+    }
+    if (t >= R.landAt * (st.dodge.durMult || 1) && this._once(1) && !this.rollBack) this.fx.dust(this.position.x, this.position.z, 7, 0.8);
+    if (t >= R.attackAfter * (st.dodge.durMult || 1) && this._tryAction(t >= R.rollAfter * (st.dodge.durMult || 1), true, false)) return;
+    if (t >= R.moveAfter * (st.dodge.durMult || 1) && (this.intent.len > 0.1 || this.rmb.held)) {
       if (this.rmb.held) this._startBlock(0.1);
       else this._toLoco(0.12);
       return;
     }
-    if (t >= R.dur) this._toLoco(0.12);
+    if (t >= dur) this._toLoco(0.12);
   }
 
   // --- attacks -----------------------------------------------------------
@@ -2972,6 +3002,21 @@ export class Player {
     return ok;
   }
 
+  /** Cycle Breathing Style mid-combat (Serpent → Blue-Flame → Tempest) with 180ms transition wave & aura burst. */
+  cycleStance(dir = 1) {
+    const st = nextBreathingStyle(this.stanceId, dir);
+    this.stanceId = st.id;
+    this.stanceShiftT = 0.18;
+    this.castForm = 1;
+    this.castFormT = 0.65;
+    this.anim?.kickCoat?.(0.75, this.anim.noise);
+    const nSegs = this._sampleGhost();
+    this.fx?.stanceAfterimage?.(this._ghostSegs, nSegs, 0, 0, st.rgb, true);
+    this.fx?.stanceBurst?.(this.position.x, this.position.y, this.position.z, st.rgb, 20);
+    this._emit('player:stance', { stanceId: st.id, name: st.name, hex: st.hex });
+    return st;
+  }
+
   /** Begin `id` (spells.js SPELLS): the effect fires at the spell's `castAt`, the state ends at
    *  `castTime`. A dodge (roll) cancels it; walking keeps working at the spell's `moveScale`. */
   _startCast(id) {
@@ -2986,7 +3031,13 @@ export class Player {
     this.chargeK = 0;
     this.castId = id;
     this.castFired = false;
-    this._emit('player:cast', { spell: id, name: def.name });
+    // Map spell/combo step to live Form pip (I / II / III)
+    if (id === 'wandBolt') this.castForm = 1;
+    else if (id === 'wandShards') this.castForm = 2;
+    else if (id === 'wandPulse' || id === 'wandWave' || id === 'avada' || id === 'destruct' || id === 'ward') this.castForm = 3;
+    else this.castForm = Math.max(1, (this._wandCombo || 1));
+    this.castFormT = 1.25;
+    this._emit('player:cast', { spell: id, name: def.name, stanceId: this.stanceId, castForm: this.castForm });
     this._enter('cast', 'cast', 0.1);
     return true;
   }
@@ -3005,6 +3056,7 @@ export class Player {
     if (!this.castFired && this.stateT >= fin(def.castAt, 0.3)) {
       this.castFired = true;
       sp.fire(id);
+      this.anim?.kickCoat?.(id === 'wandWave' || id === 'avada' || id === 'ward' ? 1.15 : 0.65, this.anim.noise);
     }
     const wand = typeof id === 'string' && id.startsWith('wand');
     if (wand && this.castFired) {
@@ -3794,13 +3846,20 @@ export class Player {
     // through the hang and the dive he keeps a cold cast: it parts him from the wyrm's grey scales
     // (the flurry: a full cold cast, so the dark coat reads against the night between two blinks)
     const tk = flurrying ? 1 : plunging && (this.pl.phase === PL.HANG || this.pl.phase === PL.DIVE) ? Math.max(gk, 0.4) : gk;
-    const tr = 1 + tk * 0.8, tg = 1 + tk * 1.4, tb = 1 + tk * 2.6;
+    // Breathing Style aura shimmer on stance shift & spell release
+    const stInfo = getBreathingStyle(this.stanceId);
+    const sShift = stanceShiftEnvelope(this.stanceShiftT, 0.18);
+    const castPulse = this.state === 'cast' ? 0.55 : this.castFormT > 0 ? clamp(this.castFormT * 0.25, 0, 0.25) : 0;
+    const auraK = Math.max(sShift * 0.85, castPulse);
+    const tr = 1 + tk * 0.8 + auraK * (stInfo.rgb[0] * 0.9 - 0.1);
+    const tg = 1 + tk * 1.4 + auraK * (stInfo.rgb[1] * 0.9 - 0.1);
+    const tb = 1 + tk * 2.6 + auraK * (stInfo.rgb[2] * 0.9 - 0.1);
     for (const m of this.rig.mats) {
       const u = m.uniforms;
       u.uFlash.value = this.flash * 0.85;
       u.uDissolve.value = dissolve;
-      u.uTint.value.setRGB(tr, tg, tb);
-      if (m !== M.blade && m !== M.bladeTip && m !== M.flask && m !== M.gem) u.uGlow.value = this.burnGlow;
+      u.uTint.value.setRGB(Math.max(0.2, tr), Math.max(0.2, tg), Math.max(0.2, tb));
+      if (m !== M.blade && m !== M.bladeTip && m !== M.flask && m !== M.gem) u.uGlow.value = this.burnGlow + auraK * 0.22;
     }
     // blade: dark faceted flats with the icy edge / ridge seams always lit (a slow shimmer),
     // flaring through every strike, rising with the charge (the thrust stays hot through its

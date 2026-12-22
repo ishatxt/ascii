@@ -3,6 +3,7 @@ import { el } from './dom.js';
 import { injectTouchStyle } from './touchStyle.js';
 import { aimWithoutCursor } from './aim.js';
 import { makeTouchIcon } from './svgArt.js';
+import { getBreathingStyle } from '../entities/player/breathing.js';
 
 // Touch controls for phones / tablets (contract: docs/ARCHITECTURE.md → Touch controls).
 // A thin layer ON TOP of core/input.js: the left-thumb stick feeds input.setVirtualAxis(), the
@@ -46,6 +47,7 @@ const BUTTONS = [
   { id: 'lock', code: '@lockOn', glyph: '◎', label: 'LOCK' },
   { id: 'pause', code: '@pause', glyph: '||', label: '' },
   { id: 'cast', code: '@spell3', glyph: '✦', label: 'CAST', extra: true },
+  { id: 'stance', code: '@stance', glyph: '◈', label: 'STANCE', extra: true },
   { id: 'broom', code: '@mount', glyph: '~', label: 'BROOM', extra: true },
   { id: 'ascend', code: '@dodge', glyph: '▲', label: 'UP', flight: true, extra: true },
   { id: 'descend', code: '@sprint', glyph: '▼', label: 'DOWN', flight: true, extra: true },
@@ -542,6 +544,13 @@ export class TouchControls {
       e.stopPropagation?.(); // never reaches the canvas / camera / screen pinch
       if (!this._live() || rec.ids.has(e.pointerId)) return;
       if (def.id === 'cast' && this._castBlocked()) return; // in flight: spells are off, as on PC
+      if (def.id === 'stance') {
+        this.game.player?.cycleStance?.(1);
+        b.classList.add('on');
+        setTimeout(() => b.classList.remove('on'), 140);
+        try { navigator.vibrate?.(12); } catch { /* optional haptic */ }
+        return;
+      }
       try {
         b.setPointerCapture?.(e.pointerId);
       } catch {
@@ -916,6 +925,19 @@ export class TouchControls {
       K.lock = lock;
       B.lock.el.classList.toggle('lit', lock);
     }
+    // STANCE: sync aura tint and icon to active Breathing Style
+    if (B.stance) {
+      const stInfo = getBreathingStyle(p.stanceId);
+      if (stInfo.id !== K.stance) {
+        K.stance = stInfo.id;
+        setVar(B.stance.el, '--tc-stance', stInfo.hex);
+        B.stance.g.textContent = '';
+        const svg = makeTouchIcon(stInfo.icon, 'tc-svg');
+        if (svg) B.stance.g.appendChild(svg);
+        else B.stance.g.textContent = '◈';
+        if (B.stance.t) B.stance.t.textContent = stInfo.id === 'flame' ? 'FLAME' : stInfo.short;
+      }
+    }
   }
 
   /** The spell box, CAST / BROOM / UP / DOWN labels and states, read from the same spell data the
@@ -1267,6 +1289,7 @@ export class TouchControls {
     put('ascend', 'ascend');
     put('descend', 'descend');
     put('cast', 'cast');
+    put('stance', 'stance');
     put('broom', 'broom');
     this.extraGeo = { box: [bx, by, bx + bw, by + cellH], buttons: placed };
   }

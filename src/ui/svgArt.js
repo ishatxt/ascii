@@ -194,6 +194,23 @@ const TOUCH_ICON_PATHS = {
     <rect x="3" y="7" width="13" height="10" rx="2" fill="currentColor" fill-opacity="0.14"/>
     <path d="M16 10.5 L21 8 L21 16 L16 13.5 Z" fill="currentColor" fill-opacity="0.22"/>
   </g>`,
+  stance: `<g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3.5 L19.5 12 L12 20.5 L4.5 12 Z" fill="currentColor" fill-opacity="0.14"/>
+    <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none"/>
+    <path d="M12 6.8 L12 8.4 M12 15.6 L12 17.2 M6.8 12 L8.4 12 M15.6 12 L17.2 12" opacity="0.7"/>
+  </g>`,
+  serpent: `<g stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.5 19 C4.5 15.5 7 13 11 12 C15 11 18 9 16 5.5 C14.8 3.6 11.8 4 11.2 6" fill="none"/>
+    <circle cx="15.4" cy="6.2" r="1.1" fill="currentColor" stroke="none"/>
+    <path d="M17.2 5 L20 4.2 M17.5 6.8 L19.6 7.2" stroke-width="1.2" opacity="0.7"/>
+  </g>`,
+  flame: `<g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 3 C14 7.5 18.5 9.8 18.5 14.5 C18.5 18.2 15.6 20.8 12 20.8 C8.4 20.8 5.5 18.2 5.5 14.5 C5.5 11.4 7.4 9.5 8.8 8 C8.6 10 9.6 11 10.6 11 C10.4 8 11.2 5.6 12 3 Z" fill="currentColor" fill-opacity="0.22"/>
+    <path d="M12 12.5 C13.2 14.2 14.4 15.2 14.4 17 C14.4 18.4 13.3 19.4 12 19.4 C10.7 19.4 9.6 18.4 9.6 17 C9.6 15.6 10.8 14.4 12 12.5 Z" fill="currentColor" fill-opacity="0.45" stroke="none"/>
+  </g>`,
+  tempest: `<g stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.5 3 L6 13 H12 L10.5 21 L18 11 H12 Z" fill="currentColor" fill-opacity="0.22"/>
+  </g>`,
 };
 
 /** Crisp inline SVG icon for mobile controls and quick-toggle HUD actions. */

@@ -1,5 +1,6 @@
 import { DEFENSE, GUARD, POSTURE } from '../combat/rules.js';
 import { ART_SCHOOLS } from '../entities/player/bossArts.js';
+import { getBreathingStyle } from '../entities/player/breathing.js';
 import { GlyphBar, GlyphPosture } from './glyphBar.js';
 import { Banner } from './banner.js';
 import { Callouts } from './callouts.js';
@@ -263,6 +264,15 @@ export class Hud {
     this.pfMeta = el('div', 'ab-pf-meta', 'LV 15 · 687g', pfMain);
     this.buffEl = el('div', 'ab-buff-pill', '', pf);
     this._buffTxt = '';
+    // Breathing Style badge + live Form pips (I · II · III); hidden automatically in Ghost Mode via .ab-pf
+    this.stanceRow = el('div', 'ab-stance', null, pf);
+    this.stanceIco = el('span', 'ab-stance-ico', null, this.stanceRow);
+    this.stanceLbl = el('span', 'ab-stance-lbl', 'BLUE-FLAME', this.stanceRow);
+    this.stancePipsWrap = el('span', 'ab-stance-pips', null, this.stanceRow);
+    this.stancePips = ['I', 'II', 'III'].map((r) => el('span', 'ab-stance-pip', r, this.stancePipsWrap));
+    el('span', 'ab-stance-key', '[Q]', this.stanceRow);
+    this._stanceId = '';
+    this._stanceForm = -1;
 
     // the guard meter (GUARD, ADR-095): steel '=' under the HP row; no number, it only has to be glanced at
     const gdRow = el('div', 'ab-row ab-guard', null, pf);
@@ -567,6 +577,31 @@ export class Hud {
         if (Math.abs(w - this._critW) > 0.004) {
           this._critW = w;
           this.critBar.snap(w);
+        }
+      }
+      // Breathing Style badge & live Form combo pip (I · II · III)
+      if (this.stanceRow) {
+        const stInfo = getBreathingStyle(p.stanceId);
+        const sId = stInfo.id;
+        const form = Math.max(0, Math.min(3, Math.round(num(p.castForm, 0))));
+        if (sId !== this._stanceId) {
+          const changed = this._stanceId !== '';
+          this._stanceId = sId;
+          this.stanceRow.dataset.stance = sId;
+          this.stanceRow.style.setProperty('--ab-stance', stInfo.hex);
+          this.stanceIco.textContent = '';
+          this.stanceIco.appendChild(makeTouchIcon(stInfo.icon, 'ab-stance-svg'));
+          this.stanceLbl.textContent = stInfo.short;
+          if (changed) flashClass(this.stanceRow, 'pulse');
+        }
+        if (form !== this._stanceForm) {
+          this._stanceForm = form;
+          for (let i = 0; i < this.stancePips.length; i++) {
+            const on = form === i + 1;
+            const pip = this.stancePips[i];
+            pip.classList.toggle('on', on);
+            if (on) flashClass(pip, 'pop');
+          }
         }
       }
     }

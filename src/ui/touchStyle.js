@@ -533,6 +533,15 @@ html.avadra-touch #game { cursor: default; image-rendering: pixelated; }
   pointer-events: none;
 }
 
+/* Breathing Style 1-tap switcher accent */
+.tc-btn.tc-stance {
+  border-color: color-mix(in srgb, var(--tc-stance, #46c8ff) 72%, rgba(232, 228, 214, 0.25)) !important;
+  color: var(--tc-stance, #46c8ff) !important;
+}
+.tc-btn.tc-stance .t {
+  color: rgba(242, 238, 226, 0.92) !important;
+}
+
 /* Refined thumbstick ring & knob */
 .tc-disc {
   background: radial-gradient(circle, rgba(16, 36, 30, 0.22) 0%, rgba(4, 10, 9, 0.42) 72%, rgba(226, 222, 208, 0.06) 100%) !important;

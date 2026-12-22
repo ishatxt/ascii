@@ -256,6 +256,8 @@ export class Multiplayer {
       vz: pl.groundVel?.z ?? 0,
       anim: pl.state,
       charClass: this.charClass,
+      stanceId: pl.stanceId ?? 'flame',
+      castForm: pl.castForm ?? 0,
       hp: Math.round(this.isPvp ? this.localHp : (pl.hp ?? 100)),
       maxHp: Math.round(this.isPvp ? this.localMaxHp : (pl.maxHp ?? 100)),
       mounted,
@@ -422,6 +424,8 @@ export class Multiplayer {
         p.x = msg.x; p.y = msg.y; p.z = msg.z;
         p.hp = msg.hp; p.maxHp = msg.maxHp; p.alive = msg.alive;
         p.charClass = msg.charClass;
+        if (typeof msg.stanceId === 'string') p.stanceId = msg.stanceId;
+        if (typeof msg.castForm === 'number') p.castForm = msg.castForm;
       }
       if (this.active) this.remotes.applyState(msg);
     });
