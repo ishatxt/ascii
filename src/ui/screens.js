@@ -2,89 +2,82 @@ import { CONFIG } from '../core/config.js';
 import { CLASS_TAG } from '../net/profile.js';
 import { GAME_VERSION } from './changelog.js';
 import { button, controlsGrid, el, fillKeyText, tellLegend, touchGrid } from './dom.js';
+import { OPACITY_PRESETS } from './recording.js';
+import {
+  makeArcaneCrest,
+  makeCornerEmblem,
+  makeHeaderFiligree,
+  makeMenuPointer,
+  makeTitleFiligree,
+} from './svgArt.js';
 
-// Full-screen / panel UI: title, pause menu, help panel, victory record.
+// Hollow Knight–inspired Title Screen, Realm Select, tabbed Glassmorphic Pause/Options Drawer,
+// Help Panel, and Victory Record. Preserves all DOM class & property invariants used by tests.
 
-// "AVADRA" in a block/box-drawing figlet face. The <pre> uses a font stack that has the box glyphs
-// itself (JetBrains Mono from Google Fonts is subset without them, which would misalign columns).
-const LOGO = [
-  ' █████╗ ' + '██╗   ██╗' + ' █████╗ ' + '██████╗ ' + '██████╗ ' + ' █████╗ ',
-  '██╔══██╗' + '██║   ██║' + '██╔══██╗' + '██╔══██╗' + '██╔══██╗' + '██╔══██╗',
-  '███████║' + '██║   ██║' + '███████║' + '██║  ██║' + '██████╔╝' + '███████║',
-  '██╔══██║' + '╚██╗ ██╔╝' + '██╔══██║' + '██║  ██║' + '██╔══██╗' + '██╔══██║',
-  '██║  ██║' + ' ╚████╔╝ ' + '██║  ██║' + '██████╔╝' + '██║  ██║' + '██║  ██║',
-  '╚═╝  ╚═╝' + '  ╚═══╝  ' + '╚═╝  ╚═╝' + '╚═════╝ ' + '╚═╝  ╚═╝' + '╚═╝  ╚═╝',
-];
-const LOGO_W = LOGO[0].length;
-const SHIMMER_HZ = 12;
+const SPORE_LIGHT = 18;
+const SPORE_DARK = 10;
 
-// the title's controls line; "[@action]" chips show the bound key (or the pad button while a pad is
-// in use) and follow every remap (ui/dom.js actionChip)
-const TITLE_KEYS = [
-  '[@move] move',
-  '[@aim] aim',
-  '[@attack] light',
-  '[@heavy] heavy · hold: charge',
-  '[@block] block · tap: parry',
-  '[@dodge] dodge',
-  '[@sprint] sprint',
-  '[@flask] flask',
-  '[@lockOn] lock-on',
-  '[@interact] rest',
-  '[@pause] pause',
-  '[@help] help',
-];
-const TITLE_KB_ONLY = ['[@mute] mute', '[F1] lab'];
+const REALM_DESCS = {
+  'i++': 'Vast moonlit vale of cypress ridges, mirror waters & Ashvael',
+  field: 'Open sunlit meadow for free combat & spellwork',
+  cinderwood: 'Ash-choked forest hollow where the Cinder Wyrm sleeps',
+  ash: 'Blighted sanctuary watched by the Ash Disciple',
+  ashfall: 'Blighted sanctuary watched by the Ash Disciple',
+  starless: 'Abyssal arena beneath an eclipsed sky',
+  trainingRoom: 'Quiet stone hall for parries, dodges & drills',
+};
 
-// the same list for the touch controls (src/ui/touch.js); shown instead on touch devices
-const TITLE_TOUCH = [
-  '[STICK] move · rim: sprint',
-  '[ATTACK] light combo',
-  '[HEAVY] heavy · hold: cleave',
-  '[BLOCK] hold · tap: parry',
-  '[DODGE] roll',
-  '[FLASK] heal',
-  '[LOCK] lock-on',
-  '[||] pause',
-  '[PINCH] zoom',
-];
+function appendSvg(parent, svg) {
+  if (parent && svg && typeof parent.appendChild === 'function') parent.appendChild(svg);
+  return svg;
+}
 
 export class TitleScreen {
-  /** stage (optional): { levels: [{ id, name }], current: id, pick(id) } — the stage picker (each
-   *  level is its own page load: picking one reloads the game into it, levels/index.js).
-   *  news (optional): the WHAT'S NEW panel (ui/changelogPanel.js): a button under the picker opens
-   *  it and carries its unread badge. */
-  constructor(parent, visible, stage = null, news = null, onMultiplayer = null, account = null) {
+  constructor(parent, visible, stage = null, news = null, onMultiplayer = null, account = null, callbacks = {}) {
     this.root = el('div', 'ab-title', null, parent);
-    const inner = el('div', 'ab-title-inner', null, this.root);
-    inner.style.cssText = 'display:flex;flex-direction:column;align-items:center';
-    this.logo = el('pre', 'ab-logo', LOGO.join('\n'), inner);
-    el('div', 'ab-title-rule', '◆', inner);
-    el('div', 'ab-title-sub', 'an ASCII action RPG', inner);
-    this.stageButtons = []; // the stage picker's buttons, for the gamepad's focus (ui/gamepad.js)
-    if (stage?.levels?.length > 1) {
-      const row = el('div', 'ab-stage', null, inner);
-      for (const L of stage.levels) {
-        const b = button(row, L.id === stage.current ? 'on' : '', () => {
-          if (L.id !== stage.current) stage.pick?.(L.id);
-        });
-        b.textContent = String(L.name).toUpperCase();
-        b.dataset.level = L.id;
-        this.stageButtons.push(b);
-      }
+    this.stage = stage;
+    this.callbacks = callbacks || {};
+    this.subView = 'main'; // 'main' | 'realms'
+    this.focusIdx = 0;
+    this.visible = true;
+    this.goneT = 0;
+    this.t = 0;
+
+    // 1. Atmospheric misty light shafts + vignette + drifting luminous spores & void-ash specks
+    const atmo = el('div', 'ab-hk-atmo', null, this.root);
+    el('div', 'ab-hk-shafts', null, atmo);
+    el('div', 'ab-hk-vignette', null, atmo);
+    const particles = el('div', 'ab-hk-particles', null, atmo);
+    for (let i = 0; i < SPORE_LIGHT; i++) {
+      const sp = el('span', 'ab-hk-spore light', null, particles);
+      const sz = 2 + (i % 3) * 1.3;
+      sp.style.width = `${sz}px`;
+      sp.style.height = `${sz}px`;
+      sp.style.left = `${(i * 5.7 + 3) % 94}%`;
+      sp.style.setProperty('--d', `${10 + (i % 6) * 2.5}s`);
+      sp.style.setProperty('--dl', `${-(i * 1.1)}s`);
+      sp.style.setProperty('--dx', `${(i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 10)}px`);
+      sp.style.setProperty('--op', String(0.2 + (i % 4) * 0.14));
     }
-    this.mpButton = null;
-    if (typeof onMultiplayer === 'function') {
-      const mpRow = el('div', 'ab-stage ab-mp-entry', null, inner);
-      const b = button(mpRow, 'ab-mp-entry-btn', () => onMultiplayer());
-      b.textContent = 'MULTIPLAYER';
-      this.mpButton = b;
+    for (let i = 0; i < SPORE_DARK; i++) {
+      const sp = el('span', 'ab-hk-spore dark', null, particles);
+      const sz = 3 + (i % 3) * 1.6;
+      sp.style.width = `${sz}px`;
+      sp.style.height = `${sz}px`;
+      sp.style.left = `${(i * 9.3 + 7) % 92}%`;
+      sp.style.setProperty('--d', `${12 + (i % 5) * 2.8}s`);
+      sp.style.setProperty('--dl', `${-(i * 1.4)}s`);
+      sp.style.setProperty('--dx', `${(i % 2 === 0 ? -1 : 1) * (12 + (i % 3) * 12)}px`);
     }
-    // ACCOUNT: top-left corner chip mirroring WHAT'S NEW on the top-right; never starts the game
+
+    // 2. Top corner minimalist utility chips (Account & What's New)
     this.accountButton = null;
     if (account) {
       const row = el('div', 'ab-stage ab-account-row', null, this.root);
-      const b = button(row, 'ab-account-btn', () => account.open());
+      const b = button(row, 'ab-account-btn ab-hk-corner-btn', (e) => {
+        e?.stopPropagation?.();
+        account.open();
+      });
       b.setAttribute('aria-label', 'Account and username settings');
       this.accountTag = el('span', 'ab-account-tag', '', b);
       this.accountName = el('span', 'ab-account-name', '', b);
@@ -98,11 +91,14 @@ export class TitleScreen {
       account.onChange?.(syncAcct);
       syncAcct();
     }
-    // WHAT'S NEW: walked with the stage buttons on a pad (ui/gamepad.js), never starts the game
+
     this.newsButton = null;
     if (news) {
       const row = el('div', 'ab-stage ab-news-row', null, this.root);
-      const b = button(row, 'ab-news-btn', () => news.open());
+      const b = button(row, 'ab-news-btn ab-hk-corner-btn', (e) => {
+        e?.stopPropagation?.();
+        news.open();
+      });
       el('span', '', "WHAT'S NEW", b);
       this.newsBadge = el('span', 'ab-news-badge', '', b);
       this.newsButton = b;
@@ -111,52 +107,177 @@ export class TitleScreen {
       news.onChange(sync);
       sync();
     }
-    el('div', 'ab-press kb-only', 'PRESS ANY KEY', inner);
-    el('div', 'ab-press tp-only', 'TAP TO BEGIN', inner);
-    el('div', 'ab-press pad-only', 'PRESS ANY BUTTON', inner);
-    // keyboard and pad share one list (the chips follow the device); hidden on touch
-    const ctrl = el('div', 'ab-title-ctrl ab-nontouch', null, inner);
-    for (const item of TITLE_KEYS) fillKeyText(el('span', 'item', null, ctrl), item);
-    for (const item of TITLE_KB_ONLY) fillKeyText(el('span', 'item kb-only', null, ctrl), item);
-    const tctrl = el('div', 'ab-title-ctrl tp-only', null, inner);
-    for (const item of TITLE_TOUCH) fillKeyText(el('span', 'item', null, tctrl), item);
-    tellLegend(inner).classList.add('title');
-    el('div', 'ab-credit', `prototype v${GAME_VERSION}`, this.root);
 
-    // shimmer: a sweeping column of '▓' plus a few random '▒' over the solid blocks
-    this.chars = [...LOGO.join('\n')];
-    this.blocks = [];
-    let col = 0;
-    for (let i = 0; i < this.chars.length; i++) {
-      if (this.chars[i] === '\n') {
-        col = 0;
-        continue;
-      }
-      if (this.chars[i] === '█') this.blocks.push(i, col);
-      col++;
+    // 3. Sculpted Centered Lockup (AVADRA wordmark + symmetrical SVG filigree + arcane crest)
+    const inner = el('div', 'ab-title-inner ab-hk-center', null, this.root);
+    const lockup = el('div', 'ab-hk-lockup', null, inner);
+    appendSvg(lockup, makeArcaneCrest());
+    appendSvg(lockup, makeTitleFiligree('top'));
+    this.logo = el('h1', 'ab-logo ab-hk-wordmark', 'AVADRA', lockup);
+    appendSvg(lockup, makeTitleFiligree('bottom'));
+
+    const curLevel = stage?.levels?.find((l) => l.id === stage?.current);
+    el('div', 'ab-title-sub ab-hk-subtitle', curLevel ? `${curLevel.name}` : 'Duskmere Vale', inner);
+
+    // 4. Minimalist centered vertical menu stack with flanking luminous selection pointers
+    this.menuWrap = el('nav', 'ab-hk-menu', null, inner);
+    this.menuWrap.setAttribute('aria-label', 'Main menu');
+    this.menuItems = [];
+    this.mpButton = null;
+
+    const addMenuItem = (label, onClick, extraClass = '') => {
+      const row = el('div', `ab-hk-menu-row ${extraClass}`, null, this.menuWrap);
+      const btn = button(row, 'ab-hk-menu-btn', (e) => {
+        e?.stopPropagation?.();
+        onClick();
+      });
+      btn.type = 'button';
+      appendSvg(btn, makeMenuPointer('left'));
+      el('span', 'ab-hk-menu-lbl', label, btn);
+      appendSvg(btn, makeMenuPointer('right'));
+      const idx = this.menuItems.length;
+      btn.addEventListener('pointerenter', () => this._setFocus(idx));
+      btn.addEventListener('focus', () => this._setFocus(idx));
+      this.menuItems.push({ btn, row, onClick, label });
+      return btn;
+    };
+
+    this.startButton = addMenuItem('START GAME', () => {
+      this.callbacks.onStart?.();
+    }, 'primary');
+
+    if (typeof onMultiplayer === 'function') {
+      this.mpButton = addMenuItem('MULTIPLAYER', () => onMultiplayer());
     }
-    this.work = this.chars.slice();
-    this.visible = true;
-    this.goneT = 0;
-    this.t = 0;
-    this.acc = 0;
+
+    if (stage?.levels?.length > 1) {
+      this.realmsButton = addMenuItem('REALMS', () => this.openRealms());
+    }
+
+    this.optionsButton = addMenuItem('OPTIONS', () => {
+      this.callbacks.onOptions?.();
+    });
+
+    this._setFocus(0);
+
+    // 5. Realm Select inline filigree drawer (keeps stageButtons accessible for gamepad/tests)
+    this.stageButtons = [];
+    this.realmsDrawer = el('div', 'ab-hk-realms', null, inner);
+    this.realmsDrawer.setAttribute('aria-hidden', 'true');
+    if (stage?.levels?.length > 1) {
+      const rHead = el('div', 'ab-hk-subhead', null, this.realmsDrawer);
+      el('div', 'ab-hk-subtitle-sm', 'SELECT REALM', rHead);
+      appendSvg(rHead, makeHeaderFiligree());
+      const grid = el('div', 'ab-stage ab-hk-realm-grid', null, this.realmsDrawer);
+      for (const L of stage.levels) {
+        const b = button(grid, `ab-hk-realm-card${L.id === stage.current ? ' on' : ''}`, (e) => {
+          e?.stopPropagation?.();
+          if (L.id !== stage.current) {
+            this.closeRealms();
+            stage.pick?.(L.id);
+          } else {
+            this.closeRealms();
+            this.callbacks.onStart?.();
+          }
+        });
+        b.dataset.level = L.id;
+        const nameRow = el('div', 'nm', null, b);
+        el('span', '', String(L.name).toUpperCase(), nameRow);
+        if (L.id === stage.current) el('span', 'cur', 'CURRENT', nameRow);
+        el('div', 'ds', REALM_DESCS[L.id] || 'Enter this realm', b);
+        this.stageButtons.push(b);
+      }
+      const backBtn = button(this.realmsDrawer, 'ab-hk-back-btn', (e) => {
+        e?.stopPropagation?.();
+        this.closeRealms();
+      });
+      backBtn.textContent = '‹ RETURN';
+    }
+
+    // 6. Quiet corner branding & version mark
+    const leftMeta = el('div', 'ab-hk-corner-left', null, this.root);
+    appendSvg(leftMeta, makeCornerEmblem());
+    el('span', 'ab-hk-ver', `v${GAME_VERSION}`, leftMeta);
+    el('div', 'ab-credit ab-hk-corner-right', 'ishatxt', this.root);
+
+    this._bindKeys();
+
     if (!visible) {
       this.visible = false;
       this.root.classList.add('off', 'gone');
     }
   }
 
+  _bindKeys() {
+    if (typeof addEventListener !== 'function') return;
+    addEventListener('keydown', (e) => {
+      if (!this.visible) return;
+      if (this.callbacks.isModalOpen?.()) return;
+      const tag = globalThis.document?.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+      if (this.subView === 'realms') {
+        if (e.code === 'Escape' || e.code === 'Backspace') {
+          e.preventDefault();
+          this.closeRealms();
+        }
+        return;
+      }
+
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+        e.preventDefault();
+        this._setFocus((this.focusIdx - 1 + this.menuItems.length) % this.menuItems.length);
+      } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+        e.preventDefault();
+        this._setFocus((this.focusIdx + 1) % this.menuItems.length);
+      } else if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        this.menuItems[this.focusIdx]?.onClick?.();
+      }
+    });
+  }
+
+  _setFocus(idx) {
+    if (!this.menuItems.length) return;
+    this.focusIdx = ((idx % this.menuItems.length) + this.menuItems.length) % this.menuItems.length;
+    for (let i = 0; i < this.menuItems.length; i++) {
+      const active = i === this.focusIdx;
+      this.menuItems[i].row.classList.toggle('is-active', active);
+      this.menuItems[i].btn.classList.toggle('is-active', active);
+    }
+  }
+
+  openRealms() {
+    this.subView = 'realms';
+    this.root.classList.add('view-realms');
+    this.realmsDrawer.setAttribute('aria-hidden', 'false');
+  }
+
+  closeRealms() {
+    this.subView = 'main';
+    this.root.classList.remove('view-realms');
+    this.realmsDrawer.setAttribute('aria-hidden', 'true');
+  }
+
+  blocksDismiss() {
+    // Title screen uses explicit menu navigation (Start / Multiplayer / Realms / Options).
+    return this.visible;
+  }
+
   show() {
     this.visible = true;
     this.goneT = 0;
+    this.closeRealms();
     this.root.classList.remove('gone');
     void this.root.offsetWidth;
     this.root.classList.remove('off');
+    this._setFocus(0);
   }
 
   hide() {
     if (!this.visible) return;
     this.visible = false;
+    this.closeRealms();
     this.root.classList.add('off');
     this.goneT = 1.2;
   }
@@ -166,72 +287,76 @@ export class TitleScreen {
       this.goneT -= dt;
       if (this.goneT <= 0) this.root.classList.add('gone');
     }
-    if (!this.visible) return;
-    this.t += dt;
-    this.acc += dt;
-    if (this.acc < 1 / SHIMMER_HZ) return;
-    this.acc = 0;
-    const sweep = ((this.t * 15) % (LOGO_W + 30)) - 15;
-    const w = this.work;
-    for (let k = 0; k < this.blocks.length; k += 2) {
-      const i = this.blocks[k], col = this.blocks[k + 1];
-      const d = Math.abs(col - sweep);
-      w[i] = d < 1.2 ? '▓' : d < 2.4 ? '▒' : Math.random() < 0.012 ? '▓' : '█';
-    }
-    this.logo.textContent = w.join('');
+    if (this.visible) this.t += dt;
   }
 }
 
 const QUIT_CONFIRM = 3; // s: QUIT TO TITLE's second press must come within this
+const TABS = [
+  { id: 'game', label: 'Game' },
+  { id: 'controls', label: 'Controls' },
+  { id: 'visuals', label: 'Visuals' },
+  { id: 'recording', label: 'Recording' },
+];
 
 export class PauseMenu {
   constructor(game, parent, news = null) {
     this.game = game;
     this.root = el('div', 'ab-pause', null, parent);
-    const panel = el('div', 'ab-pause-panel ab-panel', null, this.root);
-    el('div', 'ab-pause-title', 'PAUSED', panel);
-    const resume = button(panel, 'primary', () => game.flow?.resume?.());
-    el('span', '', 'RESUME', resume);
-    fillKeyText(el('span', 'v', null, resume), '[@pause]');
-    this.btnQuality = button(panel, '', () => game.flow?.cycleQuality?.());
-    fillKeyText(el('span', '', null, this.btnQuality), 'QUALITY [F2]');
-    this.qualityVal = el('span', 'v', '', this.btnQuality);
-    this.btnShading = button(panel, '', () => {
-      game.toggleRenderPreset?.();
-      this.refresh();
-    });
-    el('span', '', 'SHADING [F4]', this.btnShading);
-    this.shadingVal = el('span', 'v', '', this.btnShading);
-    this.btnMute = button(panel, '', () => game.flow?.toggleMute?.());
-    fillKeyText(el('span', '', null, this.btnMute), 'SOUND [@mute]', 'kb');
-    this.muteVal = el('span', 'v', '', this.btnMute);
-    // remap keys, mouse buttons and pad buttons (ui/remap.js; the HUD builds the panel)
-    this.btnControls = button(panel, 'ab-nontouch', () => game.hud?.remapUi?.open?.()); // no keys on a phone (unless a pad is in use)
-    el('span', '', 'CONTROLS', this.btnControls);
-    el('span', 'v', 'REMAP ›', this.btnControls);
-    // touch devices: fullscreen (hides the browser bars; Android also locks landscape), if supported
-    const doc = globalThis.document;
-    if (doc?.fullscreenEnabled && typeof doc.documentElement?.requestFullscreen === 'function') {
-      this.btnFull = button(panel, 'tp-only', () => toggleFullscreen());
-      el('span', '', 'FULLSCREEN', this.btnFull);
-      this.fullVal = el('span', 'v', '', this.btnFull);
+    this.fromTitle = false;
+    this.tab = 'game';
+    this.on = false;
+    this._q = null;
+    this._r = null;
+    this._m = null;
+    this._acct = null;
+    this._pp = null;
+    this._ps = null;
+    this._f = null;
+    this.quitArmed = 0;
+
+    const panel = el('div', 'ab-pause-panel ab-panel ab-hk-drawer', null, this.root);
+    this.panel = panel;
+
+    // Symmetrical filigree header
+    const head = el('div', 'ab-hk-drawer-head', null, panel);
+    this.titleEl = el('div', 'ab-pause-title', 'PAUSED', head);
+    appendSvg(head, makeHeaderFiligree());
+
+    // Instant segmented tab bar: Game | Controls | Visuals | Recording
+    this.tabBar = el('div', 'ab-hk-tabs', null, panel);
+    this.tabBtns = {};
+    for (const T of TABS) {
+      const b = button(this.tabBar, 'ab-hk-tab', () => this.setTab(T.id));
+      b.type = 'button';
+      b.textContent = T.label;
+      this.tabBtns[T.id] = b;
     }
-    // touch: where the right-thumb cluster sits and how large it is (ui/touch.js cyclePad; the
-    // controls show through the pause screen while these are stepped)
-    this.btnPadPos = button(panel, 'tp-only', () => game.touch?.cyclePad?.('pos'));
-    el('span', '', 'PAD POSITION', this.btnPadPos);
-    this.padPosVal = el('span', 'v', '', this.btnPadPos);
-    this.btnPadSize = button(panel, 'tp-only', () => game.touch?.cyclePad?.('size'));
-    el('span', '', 'PAD SIZE', this.btnPadSize);
-    this.padSizeVal = el('span', 'v', '', this.btnPadSize);
-    // ACCOUNT / USERNAME (ui/accountPanel.js)
-    this.btnAccount = button(panel, '', () => game.hud?.accountUi?.open?.());
+
+    // Tab bodies
+    const body = el('div', 'ab-hk-tab-body', null, panel);
+    this.tabPanes = {};
+    for (const T of TABS) {
+      this.tabPanes[T.id] = el('div', 'ab-hk-pane', null, body);
+    }
+
+    // ---------------- GAME TAB ----------------
+    const gPane = this.tabPanes.game;
+    const resume = button(gPane, 'primary', () => {
+      if (this.fromTitle) this.show(false);
+      else game.flow?.resume?.();
+    });
+    this.resumeBtn = resume;
+    this.resumeLabel = el('span', '', 'RESUME', resume);
+    fillKeyText(el('span', 'v', null, resume), '[@pause]');
+
+    this.btnAccount = button(gPane, '', () => game.hud?.accountUi?.open?.());
     el('span', '', 'ACCOUNT', this.btnAccount);
     this.accountVal = el('span', 'v', '', this.btnAccount);
-    // WHAT'S NEW (ui/changelogPanel.js): every version and what changed; the value counts the unread
+
     this.btnNews = null;
     if (news) {
-      this.btnNews = button(panel, '', () => news.open());
+      this.btnNews = button(gPane, '', () => news.open());
       el('span', '', "WHAT'S NEW", this.btnNews);
       this.newsVal = el('span', 'v', '›', this.btnNews);
       const sync = () => {
@@ -242,25 +367,193 @@ export class PauseMenu {
       news.onChange(sync);
       sync();
     }
-    // back to the title screen (the fight is lost): a second press within QUIT_CONFIRM s confirms
-    this.btnQuit = button(panel, '', () => this._quit());
+
+    this.btnMute = button(gPane, '', () => game.flow?.toggleMute?.());
+    fillKeyText(el('span', '', null, this.btnMute), 'SOUND [@mute]', 'kb');
+    this.muteVal = el('span', 'v', '', this.btnMute);
+
+    const doc = globalThis.document;
+    if (doc?.fullscreenEnabled && typeof doc.documentElement?.requestFullscreen === 'function') {
+      this.btnFull = button(gPane, '', () => toggleFullscreen());
+      el('span', '', 'FULLSCREEN', this.btnFull);
+      this.fullVal = el('span', 'v', '', this.btnFull);
+    }
+
+    this.btnQuit = button(gPane, 'ab-quit-row', () => this._quit());
     el('span', '', 'QUIT TO TITLE', this.btnQuit);
     this.quitVal = el('span', 'v', '›', this.btnQuit);
-    this.quitArmed = 0;
-    // the buttons in order, for the gamepad's menu focus (ui/gamepad.js)
-    this.buttons = [resume, this.btnQuality, this.btnShading, this.btnMute, this.btnControls, this.btnFull, this.btnPadPos, this.btnPadSize, this.btnAccount, this.btnNews, this.btnQuit].filter(Boolean);
-    el('div', 'ab-sep', null, panel);
-    controlsGrid(panel, 'kb').classList.add('kb-only');
-    touchGrid(panel).classList.add('tp-only');
-    controlsGrid(panel, 'pad').classList.add('pad-only');
-    tellLegend(panel);
-    this.on = false;
-    this._q = null;
-    this._m = null;
-    this._acct = null;
+
+    // ---------------- CONTROLS TAB ----------------
+    const cPane = this.tabPanes.controls;
+    this.btnControls = button(cPane, 'ab-nontouch', () => game.hud?.remapUi?.open?.());
+    el('span', '', 'KEYBINDINGS', this.btnControls);
+    el('span', 'v', 'REMAP ›', this.btnControls);
+
+    this.btnStickMode = button(cPane, '', () => {
+      const rec = this.game.hud?.recording;
+      if (!rec) return;
+      rec.setStickMode(rec.stickMode === 'floating' ? 'fixed' : 'floating');
+      this.refresh();
+    });
+    el('span', '', 'THUMBSTICK MODE', this.btnStickMode);
+    this.stickModeVal = el('span', 'v', 'FLOATING', this.btnStickMode);
+
+    this.btnPadPos = button(cPane, '', () => {
+      game.touch?.cyclePad?.('pos');
+      this.refresh();
+    });
+    el('span', '', 'PAD POSITION', this.btnPadPos);
+    this.padPosVal = el('span', 'v', '', this.btnPadPos);
+
+    this.btnPadSize = button(cPane, '', () => {
+      game.touch?.cyclePad?.('size');
+      this.refresh();
+    });
+    el('span', '', 'CONTROL SIZE', this.btnPadSize);
+    this.padSizeVal = el('span', 'v', '', this.btnPadSize);
+
+    this.btnHaptics = button(cPane, '', () => {
+      const rec = this.game.hud?.recording;
+      if (!rec) return;
+      rec.setHaptics(!rec.haptics);
+      this.refresh();
+    });
+    el('span', '', 'HAPTIC PULSE', this.btnHaptics);
+    this.hapticsVal = el('span', 'v', 'ON', this.btnHaptics);
+
+    el('div', 'ab-sep', null, cPane);
+    controlsGrid(cPane, 'kb').classList.add('kb-only');
+    touchGrid(cPane).classList.add('tp-only');
+    controlsGrid(cPane, 'pad').classList.add('pad-only');
+
+    // ---------------- VISUALS TAB ----------------
+    const vPane = this.tabPanes.visuals;
+    this.btnQuality = button(vPane, '', () => {
+      game.flow?.cycleQuality?.();
+      this.refresh();
+    });
+    fillKeyText(el('span', '', null, this.btnQuality), 'QUALITY [F2]');
+    this.qualityVal = el('span', 'v', '', this.btnQuality);
+
+    this.btnShading = button(vPane, '', () => {
+      game.toggleRenderPreset?.();
+      this.refresh();
+    });
+    el('span', '', 'SHADING [F4]', this.btnShading);
+    this.shadingVal = el('span', 'v', '', this.btnShading);
+
+    el('div', 'ab-sep', null, vPane);
+    tellLegend(vPane);
+
+    // ---------------- RECORDING / GHOST TAB ----------------
+    const rPane = this.tabPanes.recording;
+    el('div', 'ab-hk-note', 'Fade mobile buttons down to 0% for clean recordings while keeping 100% of touch hitboxes live.', rPane);
+
+    const opBlock = el('div', 'ab-hk-slider-block', null, rPane);
+    const opHead = el('div', 'ab-hk-slider-head', null, opBlock);
+    el('span', '', 'CONTROL OPACITY', opHead);
+    this.opacityPctEl = el('span', 'v', '100%', opHead);
+    this.opacitySlider = el('input', 'ab-hk-slider', null, opBlock);
+    this.opacitySlider.type = 'range';
+    this.opacitySlider.min = '0';
+    this.opacitySlider.max = '100';
+    this.opacitySlider.step = '5';
+    this.opacitySlider.value = '100';
+    this.opacitySlider.setAttribute('aria-label', 'Touch control opacity percentage');
+    this.opacitySlider.addEventListener('input', () => {
+      const v = Number(this.opacitySlider.value) / 100;
+      this.game.hud?.recording?.setControlOpacity(v, { toast: false });
+      this._syncRecording();
+    });
+    this.opacitySlider.addEventListener('change', () => {
+      const v = Number(this.opacitySlider.value) / 100;
+      this.game.hud?.recording?.setControlOpacity(v, { toast: true });
+      this._syncRecording();
+    });
+
+    const presetRow = el('div', 'ab-hk-presets', null, opBlock);
+    this.presetBtns = OPACITY_PRESETS.map((p) => {
+      const b = button(presetRow, 'ab-hk-preset', () => {
+        this.game.hud?.recording?.setControlOpacity(p.v, { toast: true });
+        this._syncRecording();
+      });
+      b.type = 'button';
+      b.textContent = `${p.label}`;
+      b.title = p.name;
+      return { def: p, btn: b };
+    });
+
+    this.btnRecClean = button(rPane, '', () => {
+      const rec = this.game.hud?.recording;
+      if (!rec) return;
+      const on = rec.toggleCleanRecording();
+      this._syncRecording();
+      if (on && !this.fromTitle) this.game.flow?.resume?.();
+      else if (on && this.fromTitle) this.show(false);
+    });
+    el('span', '', 'CLEAN RECORDING MODE', this.btnRecClean);
+    this.recCleanVal = el('span', 'v', 'OFF', this.btnRecClean);
+
+    this.btnHideHud = button(rPane, '', () => {
+      const rec = this.game.hud?.recording;
+      if (!rec) return;
+      rec.setHideAllHud(!rec.hideAllHud);
+      this._syncRecording();
+    });
+    el('span', '', 'HIDE ALL HUD AT 0%', this.btnHideHud);
+    this.hideHudVal = el('span', 'v', 'OFF', this.btnHideHud);
+
+    this.btnGhostPulse = button(rPane, '', () => {
+      const rec = this.game.hud?.recording;
+      if (!rec) return;
+      rec.setGhostPulse(!rec.ghostPulse);
+      this._syncRecording();
+    });
+    el('span', '', 'SUBTLE GHOST PULSE', this.btnGhostPulse);
+    this.ghostPulseVal = el('span', 'v', 'OFF', this.btnGhostPulse);
+
+    el('div', 'ab-hk-note sm', 'Safe Exit: Double-tap the top center of the screen (mobile) or press Esc / H (PC) to restore UI.', rPane);
+
+    // Keep PauseMenu.buttons[0] === resume (critical invariant for tests & gamepad!)
+    this.buttons = [
+      resume,
+      this.btnQuality,
+      this.btnShading,
+      this.btnMute,
+      this.btnControls,
+      this.btnFull,
+      this.btnPadPos,
+      this.btnPadSize,
+      this.btnAccount,
+      this.btnNews,
+      this.btnQuit,
+    ].filter(Boolean);
+
+    // Click outside drawer closes when opened from Title
+    this.root.addEventListener('mousedown', (e) => {
+      if (e.target === this.root && this.fromTitle) this.show(false);
+    });
+
+    this.setTab('game');
   }
 
-  /** QUIT TO TITLE: the first press arms it ("SURE? PRESS AGAIN"), a second within QUIT_CONFIRM s leaves. */
+  setTab(id) {
+    if (!this.tabPanes[id]) id = 'game';
+    this.tab = id;
+    for (const T of TABS) {
+      const active = T.id === id;
+      this.tabBtns[T.id]?.classList.toggle('on', active);
+      this.tabPanes[T.id]?.classList.toggle('on', active);
+    }
+    this.refresh();
+  }
+
+  openOptions(tab = 'controls') {
+    this.fromTitle = true;
+    this.setTab(tab);
+    this.show(true, { fromTitle: true });
+  }
+
   _quit() {
     const now = Number(globalThis.performance?.now?.() ?? Date.now()) / 1000;
     if (this.quitArmed > 0 && now - this.quitArmed <= QUIT_CONFIRM) {
@@ -279,14 +572,36 @@ export class PauseMenu {
     this.quitVal.textContent = '›';
   }
 
-  show(on) {
+  show(on, opts = {}) {
     this.on = !!on;
+    this.fromTitle = this.on ? Boolean(opts.fromTitle) : false;
     this._disarm();
     this.root.classList.toggle('on', this.on);
+    this.root.classList.toggle('from-title', this.fromTitle);
+    this.titleEl.textContent = this.fromTitle ? 'OPTIONS' : 'PAUSED';
+    this.resumeLabel.textContent = this.fromTitle ? 'CLOSE' : 'RESUME';
+    this.btnQuit.style.display = this.fromTitle ? 'none' : '';
     this.refresh();
   }
 
-  /** Cheap: only touches the DOM when quality / mute changed. */
+  _syncRecording() {
+    const rec = this.game.hud?.recording;
+    if (!rec) return;
+    const pct = Math.round(rec.controlOpacity * 100);
+    if (this.opacitySlider && Number(this.opacitySlider.value) !== pct) {
+      this.opacitySlider.value = String(pct);
+    }
+    if (this.opacityPctEl) this.opacityPctEl.textContent = pct === 0 ? '0% (GHOST)' : `${pct}%`;
+    for (const p of this.presetBtns) {
+      p.btn.classList.toggle('on', Math.abs(rec.controlOpacity - p.def.v) < 0.03);
+    }
+    if (this.recCleanVal) this.recCleanVal.textContent = rec.recordingClean ? 'ON' : 'OFF';
+    if (this.hideHudVal) this.hideHudVal.textContent = rec.hideAllHud ? 'ON' : 'OFF';
+    if (this.ghostPulseVal) this.ghostPulseVal.textContent = rec.ghostPulse ? 'ON' : 'OFF';
+    if (this.stickModeVal) this.stickModeVal.textContent = rec.stickMode === 'fixed' ? 'FIXED' : 'FLOATING';
+    if (this.hapticsVal) this.hapticsVal.textContent = rec.haptics ? 'ON' : 'OFF';
+  }
+
   refresh() {
     if (!this.on) return;
     if (this.quitArmed > 0 && Number(globalThis.performance?.now?.() ?? Date.now()) / 1000 - this.quitArmed > QUIT_CONFIRM) this._disarm();
@@ -308,11 +623,11 @@ export class PauseMenu {
     const tc = this.game.touch, pp = tc?.padPos, ps = tc?.padSize;
     if (pp !== this._pp) {
       this._pp = pp;
-      this.padPosVal.textContent = String(pp ?? '').toUpperCase();
+      this.padPosVal.textContent = String(pp ?? 'mid').toUpperCase();
     }
     if (ps !== this._ps) {
       this._ps = ps;
-      this.padSizeVal.textContent = { s: 'SMALL', m: 'MEDIUM', l: 'LARGE' }[ps] ?? '';
+      this.padSizeVal.textContent = { s: 'SMALL', m: 'MEDIUM', l: 'LARGE' }[ps] ?? 'MEDIUM';
     }
     const acct = String(this.game.mp?.playerName || this.game.player?.name || 'Wanderer');
     if (acct !== this._acct) {
@@ -326,10 +641,10 @@ export class PauseMenu {
         this.fullVal.textContent = f ? 'ON' : 'OFF';
       }
     }
+    this._syncRecording();
   }
 }
 
-/** A badge's text and visibility: shown with label(n) while n > 0. */
 function setBadge(node, n, label) {
   if (!node) return;
   const on = Number.isFinite(n) && n > 0;
@@ -337,7 +652,6 @@ function setBadge(node, n, label) {
   node.classList.toggle('on', on);
 }
 
-/** Enter / leave fullscreen; in fullscreen also try to lock landscape (Android; iOS has neither). */
 function toggleFullscreen() {
   const doc = globalThis.document;
   if (!doc) return;
@@ -376,7 +690,6 @@ export class StatsPanel {
     this.body = el('div', '', null, this.root);
   }
 
-  /** rows: [[label, value], ...] or null to hide. */
   show(rows) {
     if (!Array.isArray(rows) || !rows.length) {
       this.root.classList.remove('on');

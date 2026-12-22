@@ -73,7 +73,7 @@ export const CONFIG = {
   // Touch controls (src/ui/touch.js). Sizes in CSS px.
   touch: {
     stickRadius: 52, // knob travel
-    deadZone: 0.16, // fraction of stickRadius ignored
+    deadZone: 0.12, // fraction of stickRadius ignored (12% ergonomic deadzone)
     runAt: 0.62, // deflection that reaches full run speed (analog below)
     sprintAt: 0.94, // stick pushed to the rim = sprint (Shift)
     autoAimRange: 32, // m: in a fight, attacks / facing auto-aim at the dragon within this range

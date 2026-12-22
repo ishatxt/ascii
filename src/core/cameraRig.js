@@ -88,6 +88,12 @@ export class CameraRig {
     this.fitX = 0;
     this.fitZ = 0;
     this.fitZoom = 0;
+    // subtle touch camera look-drag pan (world m), relaxes smoothly back when finger lifts
+    this.lookPanX = 0;
+    this.lookPanZ = 0;
+    this.lookPanTX = 0;
+    this.lookPanTZ = 0;
+    this.lookDragging = false;
     this._subj = Array.from({ length: FIT.max }, () => ({ x: 0, y: 0, z: 0, r: 0, must: false }));
     this._n = 0;
     this._base = new THREE.Vector3(); // the damped follow focus (before the pan)
@@ -116,6 +122,8 @@ export class CameraRig {
     this._base.copy(focus);
     this.focus.copy(focus);
     this.fitX = this.fitZ = this.fitZoom = 0;
+    this.lookPanX = this.lookPanZ = this.lookPanTX = this.lookPanTZ = 0;
+    this.lookDragging = false;
     this.punchZ = 0;
     this.kickX = this.kickY = this.kickVX = this.kickVY = 0;
     this._n = 0;
@@ -127,6 +135,18 @@ export class CameraRig {
   zoom(steps) {
     if (!Number.isFinite(steps)) return;
     this.targetDistance = clamp(this.targetDistance + steps * 2.5, this.minDistance, this.maxDistance);
+  }
+
+  nudgeLookPan(dx, dz) {
+    if (!Number.isFinite(dx + dz)) return;
+    const cap = this.mobile ? 7.5 : 10;
+    this.lookDragging = true;
+    this.lookPanTX = clamp(this.lookPanTX + dx, -cap, cap);
+    this.lookPanTZ = clamp(this.lookPanTZ + dz, -cap, cap);
+  }
+
+  releaseLookPan() {
+    this.lookDragging = false;
   }
 
   /** A zoom punch: jump `m` metres closer (at the desktop distance; scaled for the phone's closer
@@ -228,7 +248,15 @@ export class CameraRig {
     this.wheelDistance = damp(this.wheelDistance, this.targetDistance, 4, dt);
     if (!Number.isFinite(this.wheelDistance)) this.wheelDistance = this.targetDistance;
     this._fit(dt);
-    this.focus.set(b.x + this.fitX, b.y, b.z + this.fitZ + this.lead);
+    if (!this.lookDragging) {
+      this.lookPanTX = damp(this.lookPanTX, 0, 2.6, dt);
+      this.lookPanTZ = damp(this.lookPanTZ, 0, 2.6, dt);
+      if (Math.abs(this.lookPanTX) < 0.01) this.lookPanTX = 0;
+      if (Math.abs(this.lookPanTZ) < 0.01) this.lookPanTZ = 0;
+    }
+    this.lookPanX = damp(this.lookPanX, this.lookPanTX, this.lookDragging ? 14 : 4.2, dt);
+    this.lookPanZ = damp(this.lookPanZ, this.lookPanTZ, this.lookDragging ? 14 : 4.2, dt);
+    this.focus.set(b.x + this.fitX + this.lookPanX, b.y, b.z + this.fitZ + this.lookPanZ + this.lead);
     this.punchZ = damp(this.punchZ, 0, PUNCH.lambda, dt);
     if (!(this.punchZ > 1e-3)) this.punchZ = 0;
     const D = this.distance + this.fitZoom - this.punchZ * (this.defaultDistance / c.distance);

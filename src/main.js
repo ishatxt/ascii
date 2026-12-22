@@ -20,6 +20,7 @@ import { Teleport } from './entities/player/teleport.js';
 import { LEVELS, levelFromSearch, applyLevel, levelUrl, withStage } from './levels/index.js';
 import { HERO_LOOKS, LOOK_IDS, heroLookFromSearch, heroLookUrl } from './entities/player/gear/looks.js';
 import { Hud } from './ui/hud.js';
+import { LoadingScreen } from './ui/loading.js';
 import { TouchControls } from './ui/touch.js';
 import { GamepadControls } from './ui/gamepad.js';
 import { AudioEngine } from './audio/audio.js';
@@ -64,7 +65,10 @@ function renderPresetFromSearch(search) {
 }
 
 async function boot() {
+  const loader = new LoadingScreen();
+  loader.show('Awakening the Sanctum...', 0.12);
   await loadFonts();
+  loader.setProgress(0.28, 'Attuning the Glyph Atlas...');
   // the level (`?level=ash`; levels/index.js): its world overrides land in CONFIG.world before any
   // module reads them
   // (`?stage=lab`: the same boss on the training room, the lab stage)
@@ -94,7 +98,8 @@ async function boot() {
     // the stage picker (title screen, Lab): every level, and a reload into one of them
     levels: LEVELS.map((L) => ({ id: L.id, name: L.name })),
     pickLevel(id) {
-      location.assign(levelUrl(id, location.href));
+      loader.show('Traversing the Mist...', 0.25);
+      setTimeout(() => location.assign(levelUrl(id, location.href)), 90);
     },
     heroLook,
     // the outfit options (gear/looks.js; `?heroLook=`, kept by pickLevel): the Lab's OUTFIT row; live
@@ -180,10 +185,12 @@ async function boot() {
   pipeline.registerFire(game.fx.fire);
   game.fx.shed = new ShedDigits(game); // a struck or dissolving body sheds its letters (shedDigits.js)
 
+  loader.setProgress(0.48, 'Weaving the Grass & Moonwell...');
   game.world = new World(game);
   pipeline.captureBaseSky();
   pipeline.setRenderPreset(game.settings.renderPreset);
   game.audio = new AudioEngine(game);
+  loader.setProgress(0.68, 'Summoning Your Owl...');
   game.player = new Player(game);
   // the wizard's five spells, their cooldowns, effects and the field's test targets (spells.js)
   game.spells = new Spellbook(game, game.player);
@@ -193,13 +200,16 @@ async function boot() {
   game.teleport = new Teleport(game, game.player);
   pipeline.setSeenThrough(game.player.object3d); // he prints through what covers him (ADR-106)
   // the boss slot (ARCHITECTURE.md → Levels): the wyrm or the level's own boss; game.boss is the same
+  loader.setProgress(0.84, 'Kindling the Ancient Flame...');
   game.dragon = level.createBoss(game);
   game.boss = game.dragon;
   game.mp = new Multiplayer(game); // inert in Solo mode: zero sockets until lobby opened
+  game.loading = loader;
   game.hud = new Hud(game);
   game.gamepad = new GamepadControls(game); // inert until a pad is connected and used
   game.touch = new TouchControls(game); // inert on desktop; may pick the touch quality preset
   game.flow = new GameFlow(game);
+  loader.setProgress(0.94, 'Preparing the Realm...');
   // Invite link support: ?room=XXXX opens Join flow automatically (never runs in Solo).
   try {
     const q = new URLSearchParams(location.search);
@@ -436,6 +446,7 @@ async function boot() {
     if (inspect.rect) inspect.draw();
   };
   requestAnimationFrame(frame);
+  loader.hideAfterFrames(2);
 
   // Dev aid: advance the simulation manually (works even when rAF is throttled), e.g.
   // window.__tick(1 / 60, 120) runs two seconds of game time. Each frame is ONE step of dt (a film

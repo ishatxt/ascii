@@ -2,6 +2,7 @@ import { CONFIG } from '../core/config.js';
 import { el } from './dom.js';
 import { injectTouchStyle } from './touchStyle.js';
 import { aimWithoutCursor } from './aim.js';
+import { makeTouchIcon } from './svgArt.js';
 
 // Touch controls for phones / tablets (contract: docs/ARCHITECTURE.md → Touch controls).
 // A thin layer ON TOP of core/input.js: the left-thumb stick feeds input.setVirtualAxis(), the
@@ -118,7 +119,15 @@ export class TouchControls {
     this.pinch = new Map(); // pointerId → { x, y } (bare-screen fingers during play)
     this.pinchD0 = 0;
     this.pinchZ0 = 0;
+    this.lookId = null; // single open-canvas finger smoothly pans camera
+    this.lookLastX = 0;
+    this.lookLastY = 0;
     this.taps = new Map(); // pointerId → virtual code pressed by a bare-screen / prompt tap
+    // preferences synced from RecordingPrefs
+    this.stickMode = 'floating'; // 'floating' | 'fixed'
+    this.haptics = true;
+    this.controlOpacity = 1;
+    this.ghostPulse = false;
     // mobile spells and broom: the chosen spell, the virtual holds shared by controls, and the UI state
     this.selectedSpell = 'bolt';
     this.holds = new Map(); // virtual code → Set(owner): touch buttons, the stick
@@ -154,6 +163,9 @@ export class TouchControls {
       // long-press menus / page pinch-zoom / scroll-bounce while the touch UI is on
       on(globalThis, 'contextmenu', (e) => this.active && e.preventDefault?.(), true);
     }
+    on(globalThis.document, 'visibilitychange', () => {
+      if (globalThis.document?.hidden) this._releaseAll();
+    });
     on(globalThis.document, 'gesturestart', (e) => this.active && e.preventDefault?.());
     on(globalThis.document, 'gesturechange', (e) => this.active && e.preventDefault?.());
     // iOS Safari ignores user-scalable=no: two quick taps (mashing ATTACK, LOCK twice, DODGE twice)
@@ -233,6 +245,25 @@ export class TouchControls {
     }
     this._shown = null;
     this._layout(true);
+    this.game.hud?.recording?.apply?.();
+  }
+
+  /** Sync visual/behavior preferences from RecordingPrefs (opacity, ghost pulse, stick mode, haptics). */
+  applyPrefs(prefs) {
+    if (!prefs) return;
+    if (prefs.stickMode === 'fixed' || prefs.stickMode === 'floating') this.stickMode = prefs.stickMode;
+    if (typeof prefs.haptics === 'boolean') this.haptics = prefs.haptics;
+    if (typeof prefs.ghostPulse === 'boolean') this.ghostPulse = prefs.ghostPulse;
+    if (typeof prefs.controlOpacity === 'number' && Number.isFinite(prefs.controlOpacity)) {
+      this.controlOpacity = Math.max(0, Math.min(1, prefs.controlOpacity));
+    }
+    const root = this.ui?.root;
+    if (root) {
+      setVar(root, '--tc-opacity', this.controlOpacity.toFixed(2));
+      root.classList.toggle('tc-ghost', this.controlOpacity <= 0.005);
+      root.classList.toggle('tc-ghost-pulse', this.controlOpacity <= 0.005 && this.ghostPulse);
+      root.classList.toggle('tc-fixed-stick', this.stickMode === 'fixed');
+    }
   }
 
   /** Per frame (main.js, right after the mouse ray and before the Lab / flow / player). */
@@ -497,7 +528,11 @@ export class TouchControls {
       b.type = 'button';
       b.tabIndex = -1;
     }
-    const g = el('span', 'g', def.glyph, b);
+    const g = el('span', 'g', '', b);
+    const svg = makeTouchIcon(def.id, 'tc-svg');
+    if (svg) g.appendChild(svg);
+    else g.textContent = def.glyph;
+    el('span', 'tc-ripple', '', b);
     const t = def.label ? el('span', 't', def.label, b) : null;
     if (def.sub) el('span', 's', def.sub, b);
     const rec = { def, el: b, g, t, ids: new Set(), hold: null };
@@ -607,7 +642,25 @@ export class TouchControls {
     if (rec.ids.size !== 1) return;
     rec.hold = code;
     rec.el.classList.add('on');
+    this._triggerRipple(rec.el);
+    this._hapticPulse();
     this._holdCode(code, rec);
+  }
+
+  _triggerRipple(node) {
+    if (!node?.classList) return;
+    node.classList.remove('rip');
+    void node.offsetWidth;
+    node.classList.add('rip');
+  }
+
+  _hapticPulse(ms = 10) {
+    if (!this.haptics) return;
+    try {
+      globalThis.navigator?.vibrate?.(ms);
+    } catch {
+      /* unsupported */
+    }
   }
 
   /** A finger leaves a button: its action goes up with the last finger off it. */
@@ -686,10 +739,15 @@ export class TouchControls {
           /* synthetic pointer */
         }
         S.id = e.pointerId;
-        // floating stick: it centres under the thumb (kept fully on screen)
-        const m = RING_R + 14;
-        S.ox = Math.min(Math.max(fin(e.clientX), m), Math.max(m, fin(globalThis.innerWidth, 800) * 0.5));
-        S.oy = Math.min(Math.max(fin(e.clientY), m), Math.max(m, fin(globalThis.innerHeight, 400) - m));
+        if (this.stickMode === 'floating') {
+          // floating stick: centres under the thumb (kept fully on screen)
+          const m = RING_R + 14;
+          S.ox = Math.min(Math.max(fin(e.clientX), m), Math.max(m, fin(globalThis.innerWidth, 800) * 0.5));
+          S.oy = Math.min(Math.max(fin(e.clientY), m), Math.max(m, fin(globalThis.innerHeight, 400) - m));
+        } else {
+          this._restStick();
+        }
+        this._hapticPulse(6);
         this._stickTo(fin(e.clientX, S.ox), fin(e.clientY, S.oy));
       }, e),
     );
@@ -936,6 +994,9 @@ export class TouchControls {
       if (fr !== c.cdv) {
         c.cdv = fr;
         setVar(c.el, '--tc-cd', fr.toFixed(2));
+      }
+      if (id === this.selectedSpell && this.btn?.cast?.el) {
+        setVar(this.btn.cast.el, '--tc-cast-cd', fr.toFixed(2));
       }
     }
   }
@@ -1234,20 +1295,41 @@ export class TouchControls {
       this.taps.set(e.pointerId, 'Mouse0');
       this.game.input?.setVirtual?.('Mouse0', true);
     } else if (PLAY.has(st)) {
-      this.pinch.set(e.pointerId, { x: fin(e.clientX), y: fin(e.clientY) });
+      const px = fin(e.clientX), py = fin(e.clientY);
+      this.pinch.set(e.pointerId, { x: px, y: py });
       this.pinchD0 = 0;
+      if (this.pinch.size === 1) {
+        this.lookId = e.pointerId;
+        this.lookLastX = px;
+        this.lookLastY = py;
+      } else {
+        this.lookId = null;
+        this.game.cameraRig?.releaseLookPan?.();
+      }
     }
   }
 
   _onMove(e) {
     const p = this.pinch.get(e?.pointerId);
     if (!p) return;
-    p.x = fin(e.clientX, p.x);
-    p.y = fin(e.clientY, p.y);
+    const x = fin(e.clientX, p.x);
+    const y = fin(e.clientY, p.y);
+    p.x = x;
+    p.y = y;
+    const rig = this.game.cameraRig;
+    if (this.pinch.size === 1 && e.pointerId === this.lookId && rig?.nudgeLookPan) {
+      const dx = x - this.lookLastX;
+      const dy = y - this.lookLastY;
+      this.lookLastX = x;
+      this.lookLastY = y;
+      // Smooth drag-to-peek panning on open canvas space (scaled by distance)
+      const scale = Math.max(0.014, (fin(rig.distance, 24) / 860));
+      rig.nudgeLookPan(-dx * scale, -dy * scale);
+      return;
+    }
     if (this.pinch.size !== 2) return;
     const [a, b] = this.pinch.values();
     const d = Math.hypot(a.x - b.x, a.y - b.y);
-    const rig = this.game.cameraRig;
     if (!rig || !(d > 0)) return;
     if (!this.pinchD0) {
       this.pinchD0 = d;
@@ -1261,6 +1343,10 @@ export class TouchControls {
 
   _onUp(e) {
     const id = e?.pointerId;
+    if (id === this.lookId) {
+      this.lookId = null;
+      this.game.cameraRig?.releaseLookPan?.();
+    }
     if (this.pinch.delete(id)) this.pinchD0 = 0;
     this._tapUp(e);
   }
@@ -1294,6 +1380,8 @@ export class TouchControls {
     this.holds.clear();
     this.pinch.clear();
     this.pinchD0 = 0;
+    this.lookId = null;
+    this.game.cameraRig?.releaseLookPan?.();
   }
 
   _releaseAll() {

@@ -18,6 +18,8 @@ import { LobbyUi } from './lobby.js';
 import { AccountPanel } from './accountPanel.js';
 import { QuestsPanel } from './questsPanel.js';
 import { Inspector } from './inspector.js';
+import { RecordingPrefs } from './recording.js';
+import { makeTouchIcon } from './svgArt.js';
 
 // HUD (ADR-098): an ASCII overlay drawn straight on the game, with no panels in play: the player's
 // rows (HP, guard, crit, streak, flasks) and the boss's name and bars are text meters
@@ -82,7 +84,21 @@ export class Hud {
       getClass: () => game.mp?.charClass || game.heroLook || 'wizard',
       onChange: (fn) => game.mp?.onProfileChange?.(fn),
     };
-    this.titleUi = new TitleScreen(this.root, (game.state || 'title') === 'title', stage, this.newsUi, () => this.lobbyUi.openLobby('create'), account);
+    this.recording = new RecordingPrefs(game, this.root);
+    this.titleUi = new TitleScreen(
+      this.root,
+      (game.state || 'title') === 'title',
+      stage,
+      this.newsUi,
+      () => this.lobbyUi.openLobby('create'),
+      account,
+      {
+        onStart: () => game.flow?._startGame?.(),
+        onOptions: () => this.pauseUi.openOptions('controls'),
+        isModalOpen: () =>
+          Boolean(this.pauseUi?.on || this.newsUi?.on || this.accountUi?.on || this.lobbyUi?.on || this.remapUi?.on),
+      },
+    );
     this.pauseUi = new PauseMenu(game, this.root, this.newsUi);
     this.remapUi = new RemapPanel(game, this.root);
     this.feed = new CombatFeed(game, this);
@@ -199,6 +215,18 @@ export class Hud {
     this.renderChip.type = 'button';
     this.renderChip.addEventListener('click', () => this.game.toggleRenderPreset?.());
     this._syncRenderChip();
+
+    // Subtle top-corner Clean Recording / Ghost quick-toggle (PC & tablet/mobile)
+    this.recToggleBtn = el('button', 'ab-rec-quick ab-play', '', this.root);
+    this.recToggleBtn.type = 'button';
+    this.recToggleBtn.title = 'Toggle Clean Recording Mode (Esc / H to exit)';
+    this.recToggleBtn.setAttribute('aria-label', 'Toggle Clean Recording Mode');
+    const eye = makeTouchIcon('cam', 'ab-rec-ico');
+    if (eye) this.recToggleBtn.appendChild(eye);
+    this.recToggleBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.recording?.toggleCleanRecording();
+    });
   }
 
   _syncRenderChip() {

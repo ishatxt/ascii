@@ -462,6 +462,8 @@ export class GameFlow {
     if (this.game.hud?.newsUi?.on) return; // reading WHAT'S NEW: a key or click must not start the game
     if (this.game.hud?.accountUi?.on) return;
     if (this.game.hud?.lobbyUi?.on || this.game.hud?.lobbyUi?.chatOpen) return;
+    if (this.game.hud?.pauseUi?.on) return;
+    if (this.game.hud?.titleUi?.blocksDismiss?.()) return;
     if (this.stateTime > TUNE.title.minTime && this._dismissPressed()) this._startGame();
   }
 

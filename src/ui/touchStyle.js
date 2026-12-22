@@ -369,6 +369,205 @@ html.avadra-touch #game { cursor: default; image-rendering: pixelated; }
 .tc-root.fly .tc-broom { border-color: rgba(216, 184, 106, 0.75); }
 .tc-root.fly .tc-broom .g { color: var(--tc-gold); text-shadow: 0 0 8px rgba(216, 184, 106, 0.8); }
 .tc-root:not(.fly) .tc-flight { display: none; }
+
+/* ================================================================
+   Ergonomic Arcane-Glass Circular Controls, Ripple, Cooldown Sweep
+   & Control Opacity / Ghost Mode (0% visual, 100% live hitbox)
+   ================================================================ */
+.tc-root {
+  --tc-opacity: 1;
+}
+.tc-stick,
+.tc-pad,
+.tc-spells,
+.tc-btn.tc-flask,
+.tc-btn.tc-lock,
+.tc-btn.tc-pause,
+.tc-btn.tc-extra {
+  opacity: var(--tc-opacity, 1);
+  transition: opacity 0.22s ease;
+}
+.tc-root.tc-ghost .tc-stick,
+.tc-root.tc-ghost .tc-btn,
+.tc-root.tc-ghost .tc-spells {
+  opacity: 0 !important;
+}
+.tc-root.tc-ghost .tc-zone,
+.tc-root.tc-ghost .tc-pad,
+.tc-root.tc-ghost .tc-btn,
+.tc-root.tc-ghost .tc-spells,
+.tc-root.tc-ghost .tc-spell {
+  pointer-events: auto !important;
+}
+.tc-root.tc-ghost .tc-tile {
+  pointer-events: none !important;
+}
+.tc-root.tc-ghost.tc-ghost-pulse .tc-btn.rip {
+  opacity: 0.35 !important;
+  transition: opacity 0.12s ease-out;
+}
+.tc-root.off.peek {
+  opacity: 0.9 !important;
+}
+.tc-root.off.peek .tc-pad,
+.tc-root.off.peek .tc-btn.tc-flask {
+  opacity: 0.9 !important;
+}
+
+/* Circular obsidian-emerald glass buttons with luminous ivory hairline rim */
+.tc-btn {
+  border-radius: 50% !important;
+  background: radial-gradient(circle at 38% 32%, rgba(28, 48, 42, 0.42), rgba(5, 11, 10, 0.68) 74%) !important;
+  border: 1px solid rgba(232, 228, 214, 0.34) !important;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  transition: transform 0.09s ease-out, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease, opacity 0.2s ease !important;
+}
+.tc-btn::before {
+  display: none !important;
+}
+/* Non-square pad tiles & flask use crisp spaced squircles so they never stretch into ovals */
+.tc-btn.tc-tile {
+  border-radius: 20px !important;
+  transform: scale(0.92);
+}
+.tc-btn.tc-flask {
+  border-radius: 14px !important;
+}
+.tc-btn.tc-attack {
+  border-color: rgba(244, 240, 226, 0.52) !important;
+  background: radial-gradient(circle at 38% 32%, rgba(44, 66, 58, 0.5), rgba(6, 13, 12, 0.76) 76%) !important;
+}
+.tc-btn.on {
+  transform: scale(0.92);
+  border-color: rgba(216, 184, 106, 0.92) !important;
+  background: radial-gradient(circle at 50% 48%, rgba(216, 184, 106, 0.28), rgba(22, 18, 10, 0.78) 78%) !important;
+  box-shadow: 0 0 18px rgba(216, 184, 106, 0.38), inset 0 0 12px rgba(255, 232, 178, 0.24);
+}
+.tc-btn.tc-tile.on {
+  transform: scale(0.86);
+}
+.tc-btn.tc-block.on {
+  border-color: rgba(132, 232, 214, 0.92) !important;
+  box-shadow: 0 0 22px rgba(120, 234, 212, 0.48), inset 0 0 14px rgba(140, 240, 220, 0.26);
+}
+.tc-btn.tc-block::after {
+  left: 18% !important;
+  right: 18% !important;
+  bottom: 10% !important;
+  border-radius: 2px;
+}
+.tc-btn .tc-svg {
+  width: calc(22px * var(--tc-k, 1));
+  height: calc(22px * var(--tc-k, 1));
+  display: block;
+  color: #f3f0e6;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85));
+}
+.tc-btn.tc-attack .tc-svg {
+  width: calc(30px * var(--tc-k, 1));
+  height: calc(30px * var(--tc-k, 1));
+}
+.tc-btn.tc-heavy .tc-svg {
+  width: calc(25px * var(--tc-k, 1));
+  height: calc(25px * var(--tc-k, 1));
+}
+.tc-btn.tc-flask .tc-svg {
+  width: 20px;
+  height: 20px;
+  color: #e8c978;
+}
+.tc-btn.tc-lock .tc-svg,
+.tc-btn.tc-pause .tc-svg {
+  width: 18px;
+  height: 18px;
+}
+.tc-btn.tc-lock {
+  right: max(126px, calc(env(safe-area-inset-right) + 126px)) !important;
+  top: max(8px, env(safe-area-inset-top)) !important;
+}
+.tc-btn.tc-pause {
+  right: max(82px, calc(env(safe-area-inset-right) + 82px)) !important;
+  top: max(8px, env(safe-area-inset-top)) !important;
+}
+.tc-btn .g {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.tc-btn .t {
+  font-size: 7.5px !important;
+  letter-spacing: 0.14em !important;
+  color: rgba(232, 228, 214, 0.86) !important;
+  margin-top: 2px;
+}
+
+/* Radial ripple flash on touch */
+.tc-ripple {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(248, 244, 228, 0.45) 0%, rgba(216, 184, 106, 0.16) 48%, transparent 72%);
+  transform: scale(0.35);
+  opacity: 0;
+  pointer-events: none;
+}
+.tc-btn.rip .tc-ripple {
+  animation: tc-rip-anim 0.24s ease-out forwards;
+}
+@keyframes tc-rip-anim {
+  0% { transform: scale(0.35); opacity: 0.85; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+
+/* Live radial cooldown sweep on CAST button */
+.tc-btn.tc-cast::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(rgba(4, 10, 9, 0.78) calc(var(--tc-cast-cd, 0) * 360deg), transparent 0deg);
+  pointer-events: none;
+}
+
+/* Refined thumbstick ring & knob */
+.tc-disc {
+  background: radial-gradient(circle, rgba(16, 36, 30, 0.22) 0%, rgba(4, 10, 9, 0.42) 72%, rgba(226, 222, 208, 0.06) 100%) !important;
+  border: 1px solid rgba(232, 228, 214, 0.24);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.35);
+}
+.tc-knob {
+  border-radius: 50% !important;
+  background: radial-gradient(circle at 38% 34%, rgba(242, 238, 226, 0.24), rgba(8, 18, 15, 0.78) 76%) !important;
+  border: 1px solid rgba(242, 238, 226, 0.48) !important;
+  color: #f6f3ea !important;
+}
+.tc-knob::before { display: none !important; }
+.tc-stick.on .tc-knob {
+  border-color: rgba(216, 184, 106, 0.9) !important;
+  box-shadow: 0 0 14px rgba(216, 184, 106, 0.35);
+}
+
+/* Refined spell strip */
+.tc-spells {
+  border-color: rgba(232, 228, 214, 0.24) !important;
+  background: rgba(5, 11, 10, 0.62) !important;
+  backdrop-filter: blur(5px);
+}
+.tc-spell {
+  border-color: rgba(226, 222, 208, 0.16) !important;
+  background: rgba(12, 24, 20, 0.44) !important;
+}
+.tc-spell.sel {
+  border-color: rgba(216, 184, 106, 0.9) !important;
+  background: rgba(216, 184, 106, 0.18) !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-btn, .tc-stick, .tc-ripple { transition: none !important; animation: none !important; }
+}
 `;
 
 export function injectTouchStyle() {
