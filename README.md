@@ -20,6 +20,15 @@ npm test           # headless integration sims + glyph check
 npm run build      # rebuilds dist/index.html
 ```
 
+**Linux desktop launcher (AppImage):** run the game in a lightweight Tauri v2 desktop window with
+the offline bundle built in, or point it at a hosted HTTPS URL. It applies WebKitGTK/Mesa GPU flags
+before the webview starts, opens the game fullscreen or borderless, and toggles fullscreen in game
+with **F11** / **Alt+Enter** (**F10** returns to the launcher).
+```bash
+npm run launcher:build   # builds dist/ and src-tauri/target/release/bundle/appimage/*.AppImage
+```
+See [docs/LAUNCHER.md](docs/LAUNCHER.md) for prerequisites, configuration and the GPU/WebGL flags.
+
 ## Controls
 | | |
 |---|---|

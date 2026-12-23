@@ -4187,3 +4187,34 @@ there, not in `anim.js`.
   build, while Wizard/Witch tests opt into `heroLook: 'wizard'`. Sword tests on the previous
   default wizard no longer apply. New glyphs stay inside the existing atlas characters. No
   TTS/voice code is added.
+
+## ADR-142 — Linux desktop launcher: Tauri v2 AppImage with one reused window and pre-init GPU env (2026-12-22)
+
+- **Context.** The owner wanted a lightweight, high-FPS Linux x86_64 desktop launcher for the WebGL
+  game, shipped as a standalone AppImage, able to run the bundled game offline or a remote HTTPS
+  build, open a frameless dark-fantasy splash window and then switch to fullscreen or borderless
+  play. WebKitGTK reads its compositing, DMA-BUF, WebGL and sandbox switches when its processes
+  spawn, so they cannot be changed reliably after Tauri starts, and a restart is required for
+  changes. Rust dependencies had to stay minimal and no Node/React runtime may ship in the app.
+- **Decision.** `src-tauri/` is a Tauri v2 crate with only `tauri`, `serde`, `serde_json`; the
+  frontend is three static files in `launcher/` embedded at compile time (`withGlobalTauri`).
+  `main` → `run()` loads `config.json` with std/serde and applies the deterministic env table
+  (`env_setup::apply`) **before** the builder initialises GTK/WebKit; every managed key is set or
+  removed explicitly, and config changes to env flags show a Save & Restart bar (`restart_app`
+  re-executes `$APPIMAGE` when present). One frameless `WebviewWindow` is created in `setup()`
+  and reused for the game; offline mode navigates to `avadra://localhost/index.html`, served by a
+  custom URI-scheme handler from `resource_dir()/game` (bundled `dist/` via `bundle.resources`) with
+  percent-decoding, traversal rejection and MIME types, while remote mode navigates directly to a
+  validated HTTPS URL (http only for loopback). `on_navigation` intercepts the injected helper's
+  `avadra://localhost/__launcher/{toggle-fullscreen,back}` URLs and otherwise enforces an allowlist
+  (`tauri`, `avadra`, `https`, loopback `http`, `about`/`blob`). Settings auto-save atomically to
+  `$AVADRA_LAUNCHER_CONFIG` or `$XDG_CONFIG_HOME/avadra-launcher/config.json`. GPU is on by default
+  (compositing/2D/DMA-BUF enabled, Mesa/NVIDIA threaded GL); `disable_dmabuf`, `force_webgl`,
+  `uncap_fps` and `webkit_sandbox` (off by default so the AppImage works on distributions that
+  restrict unprivileged user namespaces) are opt-in toggles. The release profile is
+  `opt-level=3`, `lto=true`, `codegen-units=1`, `strip=true`, `panic="abort"`.
+- **Consequences.** The launcher ships as one AppImage built by `scripts/build-launcher.sh` (and a
+  `ubuntu-24.04` CI workflow); `npm test` for the browser game is unchanged and Vercel ignores
+  launcher-only commits. Rust unit tests cover config, env mapping, file serving and navigation.
+  `WEBKIT_FORCE_WEBGL` is a best-effort hint that some WebKitGTK versions ignore. Changes to
+  `config.json` env flags need a restart; mode/window fields apply on Play.

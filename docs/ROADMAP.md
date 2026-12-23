@@ -720,6 +720,18 @@ Spec: `docs/specs/ash-disciple.md`.
       ADR-140)
 - [ ] Owner look check on the `i++` river and waterfall at the real game camera and on the low quality preset
 
+## M6 — Linux desktop launcher (AppImage, 2026-12-22, ADR-142)
+- [x] Tauri v2 (Rust) launcher wrapping the WebGL game in one frameless window: offline bundled
+      `dist/` served over `avadra://` or a configurable HTTPS URL, fullscreen / borderless game
+      view, **F11** / **Alt+Enter** fullscreen toggle and **F10** back (`src-tauri/`, `launcher/`)
+- [x] High-FPS WebKitGTK/Mesa startup environment applied before Tauri init, with settings toggles
+      for GPU acceleration, force WebGL, DMA-BUF compatibility, uncapped FPS and the WebKit sandbox,
+      plus Save & Restart
+- [x] AppImage build script, icons, GitHub Actions workflow and launcher docs
+      (`scripts/build-launcher.sh`, `docs/LAUNCHER.md`)
+- [ ] Owner boot check on a real desktop (X11 + Wayland, AppImage) for GPU, fullscreen, remote and
+      audio behaviour
+
 ## Tech debt / ideas
 - [ ] Front-on reach: at ×1.25 the wyrm's chest sits above sword height, so only the overhead
       combo hit lands from straight ahead (flanks/behind are fine) — consider a lunge or hitbox lift

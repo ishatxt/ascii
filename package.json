@@ -5,7 +5,10 @@
     "dev": "node scripts/serve.mjs",
     "build": "node scripts/build.mjs",
     "hero-parts": "node scripts/blender/build-hero-parts.mjs",
-    "test": "node tests/run.mjs ."
+    "test": "node tests/run.mjs .",
+    "launcher:prepare": "npm run build && python3 scripts/launcher-icons.py",
+    "launcher:build": "bash scripts/build-launcher.sh",
+    "launcher:test": "bash -c 'cd src-tauri && cargo test'"
   },
   "description": "ASCII soulslike demo: a wyvern boss fight in a moonlit forest",
   "dependencies": {

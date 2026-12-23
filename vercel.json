@@ -3,5 +3,5 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": null,
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)docs' ':(exclude)*.md' ':(exclude).github' ':(exclude)tests' ':(exclude).claude'"
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)docs' ':(exclude)*.md' ':(exclude).github' ':(exclude)tests' ':(exclude).claude' ':(exclude)src-tauri' ':(exclude)launcher' ':(exclude)scripts/launcher-icons.py' ':(exclude)scripts/build-launcher.sh'"
 }

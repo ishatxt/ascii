@@ -18,6 +18,16 @@ export const RELEASES = [
     summary: 'Everything since 0.4.0. It reaches the site as each piece lands.',
     entries: [
       {
+        date: '2026-12-22',
+        title: 'Linux desktop launcher (AppImage)',
+        notes: [
+          'A new lightweight desktop launcher for Linux wraps the game in a single frameless dark-fantasy window and packages as a standalone AppImage.',
+          'Choose the bundled offline game or a hosted web address, and open it fullscreen or in a borderless window.',
+          'Settings cover GPU acceleration, forced WebGL, DMA-BUF compatibility, uncapped frame rate and the WebKit sandbox, with a restart button when a change needs one.',
+          'Press F11 or Alt+Enter to toggle fullscreen and F10 to return to the launcher.',
+        ],
+      },
+      {
         date: '2026-12-19',
         title: 'Free-cast wand spellcasting, the owl companion and the horse overhaul',
         notes: [
