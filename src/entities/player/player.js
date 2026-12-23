@@ -360,7 +360,7 @@ export class Player {
     // the one magical horse of the Grass Field (entities/horse/horse.js): riding it is state 'ride';
     // it disables itself on every other level (no horse in a boss arena)
     this.horse = new MagicalHorse(game, this);
-    // Sleek compact obsidian-emerald rideable dragon (default public mount on every map)
+    // Rideable Cinderwood obsidian-and-ember drake (default public mount on every map)
     this.dragonMount = new RideableDragon(game, this);
     // camera lean (model.js LEAN): visual only; hits and the dragon's aim use unleaned positions
     this.lean = installLean(this.object3d, this.drawScale);
@@ -966,7 +966,7 @@ export class Player {
       return;
     }
     if (inp.actPressed('mount')) this.flight?.requestMount?.();
-    // G summons/mounts the compact obsidian-emerald dragon (default public mount on every map).
+    // G summons/mounts the rideable Cinderwood drake (default public mount on every map).
     if (inp.pressed?.('KeyG') && isDragonMountOn() && this.dragonMount?.toggleMount?.()) return;
     // E beside the perched dragon or Dev Vault horse mounts it; bonfire rest keeps its own E.
     if (inp.actPressed('interact') && (this.dragonMount?.tryMount?.() || this.horse?.tryMount?.())) return;

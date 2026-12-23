@@ -692,11 +692,29 @@ function buildOldHead(headVis, mats) {
   return { eyes, nostrils, jaw, whiskers: [] };
 }
 
-export function buildDrake(U) {
+export function buildDrake(U, opts = {}) {
   const mats = createDragonMaterials(U);
+  let heat = null, heatFrom = null, letGo = null;
+  if (opts.isolateUniforms) {
+    // Give this drake instance independent copies of the boss-driven global uniforms so
+    // boss throat-charge glow and death dissolve never bleed onto the player's mount.
+    const uLetGo = { value: new THREE.Vector4(0, 20, 40, 60) };
+    const uHeat = { value: new THREE.Vector4(0, 0, 0, 0) };
+    const uHeatFrom = { value: new THREE.Vector4(0, 0, 0, 0) };
+    for (const k in mats) {
+      const u = mats[k].uniforms;
+      if (!u) continue;
+      if (u.uWyrmLetGo) u.uWyrmLetGo = uLetGo;
+      if (u.uWyrmHeat) u.uWyrmHeat = uHeat;
+      if (u.uWyrmHeatFrom) u.uWyrmHeatFrom = uHeatFrom;
+    }
+    letGo = uLetGo.value;
+    heat = uHeat.value;
+    heatFrom = uHeatFrom.value;
+  }
   const root = new THREE.Group();
-  root.name = 'dragon';
-  root.scale.setScalar(SCALE); // model units -> world metres (see tuning.js SCALE)
+  root.name = opts.name ?? 'dragon';
+  root.scale.setScalar(Number.isFinite(opts.scale) && opts.scale > 0 ? opts.scale : SCALE); // model units -> world metres (see tuning.js SCALE)
 
   // ============================================================ torso (spec §2.3)
   const hips = joint(root, HIP[0], HIP[1], HIP[2], 'hips');
@@ -1012,6 +1030,7 @@ export function buildDrake(U) {
   return {
     root, mats, glow: GLOW, hips, torso, chest, chestMesh, neckBase, neck, head, headVis, jaw, eyes, nostrils, mouth, face, whiskers,
     tailBase, tail, tailRadii, tailTip, legs, arms, wings,
+    ...(opts.isolateUniforms ? { heat, heatFrom, letGo } : {}),
   };
 }
 

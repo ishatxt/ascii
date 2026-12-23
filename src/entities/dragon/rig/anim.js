@@ -351,13 +351,15 @@ const mixParams = (a, b, t, out) => {
 };
 
 export class Rig {
-  constructor(model, dragon) {
+  constructor(model, dragon, opts = {}) {
     this.m = model;
     this.d = dragon;
+    const S0 = Number.isFinite(opts.scale) && opts.scale > 0 ? opts.scale : S;
+    this.S = S0;
     // `neck` = the visible chain (applied to the joints, read by the hurt spheres); `_neckSim` = the
     // measured solve every attack was tuned on (see _updateNeck)
-    this.neck = new Chain(model.neck, A.neckLen * S, { minY: 0.5 * S, maxBend: 0.62, baseBend: 1.25 });
-    this._neckSim = new Chain(model.neck, A.neckLen * S, { minY: 0.5 * S, maxBend: 0.62, baseBend: 1.25 });
+    this.neck = new Chain(model.neck, A.neckLen * S0, { minY: 0.5 * S0, maxBend: 0.62, baseBend: 1.25 });
+    this._neckSim = new Chain(model.neck, A.neckLen * S0, { minY: 0.5 * S0, maxBend: 0.62, baseBend: 1.25 });
     this.headPosR = V();
     this._headDir = V(); // last frame's head aim (world), for the turn-rate limit
     this._qNeckEndM = new THREE.Quaternion(); // the measured neck's end rotation (head pinning)
@@ -372,13 +374,13 @@ export class Rig {
     this._br = 0; // breath (-1..1), shared with the neck / wings
     this._stalk = 0; // 0..1 the idle stalking stance (REST_POSE.stance.stalk / crouch)
     this._lookT = V();
-    const tailMin = [0, ...model.tailRadii.map((r) => (r * 0.8 + 0.05) * S)];
-    this.tail = new Chain(model.tail, A.tailLen * S, { minY: tailMin, maxBend: 0.56, baseBend: 0.8, groundGlide: true, stableTwist: true });
+    const tailMin = [0, ...model.tailRadii.map((r) => (r * 0.8 + 0.05) * S0)];
+    this.tail = new Chain(model.tail, A.tailLen * S0, { minY: tailMin, maxBend: 0.56, baseBend: 0.8, groundGlide: true, stableTwist: true });
     // a sculpted head's whiskers (the loong's, model.whiskers): springy chains that trail off the nose
     // and lag behind the head's turns (_updateWhiskers); none for the other heads
     this.whiskers = (model.whiskers ?? []).map((w) => ({
       w,
-      chain: new Chain(w.joints, w.len * S, { minY: 0.05, maxBend: 0.55, baseBend: 0.7 }),
+      chain: new Chain(w.joints, w.len * S0, { minY: 0.05, maxBend: 0.55, baseBend: 0.7 }),
       rest: { ...w.rest, wavePhase: 0 },
       live: false,
     }));
@@ -386,7 +388,7 @@ export class Rig {
     this._whiskerO = V();
     this._whiskerQ = new THREE.Quaternion();
     this._whiskerQE = new THREE.Quaternion();
-    this.gait = new Gait((limb) => dragon.onStep?.(limb), S);
+    this.gait = new Gait((limb) => dragon.onStep?.(limb), S0);
     this.s = {
       pitch: 0, roll: 0, lower: 0, twist: 0, alt: 0, airborne: 0, rear: 0, sleep: 0, dead: 0, stagger: 0,
       jaw: 0, spread: [0, 0], pawW: [0, 0], flapAmp: 0, flapPhase: 0, eyes: 0, tailCurl: 0, tailWave: 0.07,
@@ -469,11 +471,32 @@ export class Rig {
     this.needsSnap = true;
   }
 
+  setScale(scale) {
+    const sc = Number.isFinite(scale) && scale > 0 ? scale : S;
+    if (Math.abs(sc - this.S) < 1e-4) return;
+    this.S = sc;
+    this.neck.len = A.neckLen * sc;
+    this._neckSim.len = A.neckLen * sc;
+    this.neck.minY.fill(0.5 * sc);
+    this._neckSim.minY.fill(0.5 * sc);
+    this.tail.len = A.tailLen * sc;
+    this.tail.minY[0] = 0;
+    for (let i = 0; i < this.m.tailRadii.length; i++) {
+      this.tail.minY[i + 1] = (this.m.tailRadii[i] * 0.8 + 0.05) * sc;
+    }
+    this.gait.scale = sc;
+    for (let i = 0; i < this.whiskers.length; i++) {
+      this.whiskers[i].chain.len = this.whiskers[i].w.len * sc;
+    }
+    this.needsSnap = true;
+  }
+
   /**
    * Clamp world point `p` (in place, y = 0) into front paw k's planted reach: the spot a straight-ish
    * foreleg can still put the paw on the ground from the current shoulder (wrist 0.42 up).
    */
   clampPaw(k, p) {
+    const S = this.S;
     const sh = this.pt.arms[k]?.shoulder;
     if (!sh || !Number.isFinite(sh.x + sh.y + sh.z) || (sh.x === 0 && sh.y === 0 && sh.z === 0)) {
       p.y = 0;
@@ -492,6 +515,7 @@ export class Rig {
   }
 
   update(dt, pose) {
+    const S = this.S;
     const s = this.s, m = this.m, pt = this.pt;
     const snap = this.needsSnap;
     this.needsSnap = false;
@@ -710,6 +734,7 @@ export class Rig {
 
   /** Look yaw (chest frame, distributed along the neck) toward `target`; writes this._under. */
   _lookYaw(target, awakeW) {
+    const S = this.S;
     const s = this.s;
     const to = this._v[0].subVectors(target, this.pt.neckBase).applyQuaternion(this._qChestInv);
     const u = (1 - clamp((Math.hypot(to.x, to.z) - 2.5 * S) / (2 * S), 0, 1)) * (1 - clamp(to.z / (1.5 * S), 0, 1));
@@ -718,6 +743,7 @@ export class Rig {
   }
 
   _updateNeck(dt, pose, snap, qChest, qNeckBase) {
+    const S = this.S;
     const s = this.s, m = this.m, pt = this.pt;
     // two neck solves: `sim` is the measured one (NECK_UP rest + the pose's head goal, FABRIK), the
     // one every attack's head path and hit spheres were tuned on; `neck` (the visible chain, applied
@@ -955,6 +981,7 @@ export class Rig {
 
   /** Hind legs + forelegs: homes, gait, 2-bone IK. */
   _updateLegs(dt, pose, snap, lying, fwd, up, left, fwdFlat) {
+    const S = this.S;
     const s = this.s, m = this.m, pt = this.pt, gait = this.gait;
     const v = this._v;
     const awake = 1 - lying;
@@ -1194,6 +1221,7 @@ export class Rig {
 
   /** Wings: arm IK to the keyed wrist (+ flap about the root), two-joint fingers, thumb. */
   _updateWings(dt, lying, qChest, fwdFlat, up, snap = false) {
+    const S = this.S;
     const s = this.s, m = this.m, pt = this.pt;
     const v = this._v;
     const qa = this._q[3], qb = this._q[4], qc = this._q[5], qd = this._q[6], qe = this._q[7];

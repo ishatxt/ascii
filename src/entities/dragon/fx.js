@@ -578,12 +578,24 @@ export class DragonFx {
   }
 
   // ---------------------------------------------------------------- fire breath
+  _bS() {
+    const bs = this.d?.breathScale;
+    return Number.isFinite(bs) && bs > 0 ? bs : S;
+  }
+
+  _bG() {
+    const bg = this.d?.breathGroundY;
+    return Number.isFinite(bg) ? bg : 0;
+  }
+
   breathBegin() {
     if (this.breathing) return;
     this.breathing = true;
     this.breathLights.length = 0;
+    const s = this._bS();
+    const gy = this._bG();
     for (let i = 0; i < 3; i++) {
-      const l = this._light({ x: 0, y: 1.2, z: 0, color: [1, 0.5, 0.16], intensity: 4.2 - i * 0.5, radius: (10 + i) * S, fadeIn: 0.15, fade: 0.35, flicker: 0.5 });
+      const l = this._light({ x: 0, y: gy + 1.2, z: 0, color: [1, 0.5, 0.16], intensity: 4.2 - i * 0.5, radius: (10 + i) * s, fadeIn: 0.15, fade: 0.35, flicker: 0.5 });
       if (l) this.breathLights.push(l);
     }
   }
@@ -649,10 +661,12 @@ export class DragonFx {
       this._brAcc[4] -= n;
       while (n-- > 0) {
         const off = rand(-HA, HA) * 0.85, dd = R * rand(0.72, 1.0), y = aimYaw + off;
-        const gy = Math.max(1.0, mouth.y - Math.sin(pitch) * dd) + rand(0, 0.8);
+        const gy0 = this._bG();
+        const kB = this._bS() / S;
+        const gy = Math.max(gy0 + 1.0 * Math.max(0.6, kB), mouth.y - Math.sin(pitch) * dd) + rand(0, 0.8);
         this._blob(
           mouth.x + Math.sin(y) * dd, gy, mouth.z + Math.cos(y) * dd, Math.sin(y) * rand(1, 4), rand(1.5, 4), Math.cos(y) * rand(1, 4),
-          rand(0.6, 1.0), rand(1.4, 2.0), rand(3.0, 4.2), rand(0.14, 0.2), 0, 1, 3,
+          rand(0.6, 1.0), rand(1.4, 2.0) * kB, rand(3.0, 4.2) * kB, rand(0.14, 0.2), 0, 1, 3,
         );
       }
     }
@@ -665,6 +679,7 @@ export class DragonFx {
    * gravity > 0 climbs.
    */
   _brStreams(dt, slot, rate, mouth, aim, pitch, aMin, aMax, dMin, dMax, lMin, lMax, drag, size, sizeEnd, heat, heatEnd, gravity, bell = false) {
+    const s = this._bS();
     this._brAcc[slot] += dt * rate;
     let n = Math.min(14, Math.floor(this._brAcc[slot]));
     this._brAcc[slot] -= n;
@@ -680,13 +695,15 @@ export class DragonFx {
       const back = Math.random() * dt; // born part-way through this frame: spread along its path
       this._blob(
         mouth.x + vx * back + rand(-0.08, 0.08), mouth.y + vy * back + rand(-0.08, 0.08), mouth.z + vz * back + rand(-0.08, 0.08),
-        vx, vy, vz, life, size * S * rand(0.8, 1.2), sizeEnd * S * rand(0.75, 1.2), heat * rand(0.8, 1.15), heatEnd, drag, gravity,
+        vx, vy, vz, life, size * s * rand(0.8, 1.2), sizeEnd * s * rand(0.75, 1.2), heat * rand(0.8, 1.15), heatEnd, drag, gravity,
       );
     }
   }
 
   /** Liquid fire (breath look c): an arc that rains down onto the ground and spreads there as a carpet of flame. */
   _breathLiquid(dt, mouth, aim, pitch, R, HA, k = 1) {
+    const s = this._bS();
+    const gy0 = this._bG();
     // three jets (left, middle, right of the cone) of hot drops that arc down and rain onto the ground
     this._brAcc[1] += dt * 165 * k;
     let n = Math.min(12, Math.floor(this._brAcc[1]));
@@ -697,9 +714,9 @@ export class DragonFx {
       const sway = 0.12 * Math.sin(t * 2.3 + jet * 2.1);
       const y = aim + Math.max(-HA, Math.min(HA, jet * HA * 0.62 + sway + rand(-0.04, 0.04)));
       const dl = R * rand(0.5, 0.95), tf = rand(0.8, 0.95);
-      const vh = dl / tf, vy = (1.0 - mouth.y + 0.5 * g * tf * tf) / tf;
+      const vh = dl / tf, vy = (gy0 + 1.0 - mouth.y + 0.5 * g * tf * tf) / tf;
       const vx = Math.sin(y) * vh, vz = Math.cos(y) * vh, back = Math.random() * dt;
-      this._blob(mouth.x + vx * back, mouth.y + vy * back, mouth.z + vz * back, vx, vy, vz, tf, rand(0.22, 0.3) * S, rand(0.3, 0.42) * S, rand(0.6, 0.75), 0.5, 0, -g);
+      this._blob(mouth.x + vx * back, mouth.y + vy * back, mouth.z + vz * back, vx, vy, vz, tf, rand(0.22, 0.3) * s, rand(0.3, 0.42) * s, rand(0.6, 0.75), 0.5, 0, -g);
     }
     // the rod at the jaws before it splits into the jets
     this._brStreams(dt, 0, 50 * k, mouth, aim, pitch - 0.1, 0, 0.05, R * 0.15, R * 0.25, 0.2, 0.28, 2.0, 0.32, 0.7, 0.5, 0.15, -4);
@@ -711,8 +728,8 @@ export class DragonFx {
       const off = rand(-HA, HA) * 0.9, y = aim + off, dd = R * rand(0.45, 1.0);
       const sp = rand(0.5, 2.5);
       this._blob(
-        mouth.x + Math.sin(y) * dd, rand(0.75, 0.9), mouth.z + Math.cos(y) * dd, Math.sin(y) * sp + rand(-1.2, 1.2), rand(0.4, 1.2), Math.cos(y) * sp + rand(-1.2, 1.2),
-        rand(1.1, 1.9), rand(1.8, 2.4), rand(2.8, 3.6), rand(0.24, 0.3), 0.12, 1.4, 0.2,
+        mouth.x + Math.sin(y) * dd, gy0 + rand(0.75, 0.9), mouth.z + Math.cos(y) * dd, Math.sin(y) * sp + rand(-1.2, 1.2), rand(0.4, 1.2), Math.cos(y) * sp + rand(-1.2, 1.2),
+        rand(1.1, 1.9), rand(1.8, 2.4) * (s / S), rand(2.8, 3.6) * (s / S), rand(0.24, 0.3), 0.12, 1.4, 0.2,
       );
     }
     // drops splashing where the jets land: sparks thrown up off the pool
@@ -733,14 +750,17 @@ export class DragonFx {
 
   /** What every breath look shares: sparks, the maw, smoke, the splash on the ground, lights, scorch. */
   _breathCommon(dt, mouth, aimYaw, pitch, ca, sa, R, HA) {
+    const s = this._bS();
+    const gy0 = this._bG();
+    const kB = s / S;
     const add = this.add;
     // sparks torn off the stream: they arc out sideways and fall
     this._sparkAcc += dt * 55;
     let n = Math.min(5, Math.floor(this._sparkAcc));
     this._sparkAcc -= n;
     while (n-- > 0) {
-      const dd = rand(1.5, 11) * S, sd = Math.random() < 0.5 ? -1 : 1, lat = rand(2, 7) * sd;
-      const o = this._rec(mouth.x + sa * dd, Math.max(0.3, mouth.y - Math.sin(pitch) * dd) + rand(-0.3, 0.3), mouth.z + ca * dd, rand(0.5, 1.0), rand(0.3, 0.46), 0.08, EMBER_STAR);
+      const dd = rand(1.5, 11) * s, sd = Math.random() < 0.5 ? -1 : 1, lat = rand(2, 7) * sd;
+      const o = this._rec(mouth.x + sa * dd, Math.max(gy0 + 0.3, mouth.y - Math.sin(pitch) * dd) + rand(-0.3, 0.3), mouth.z + ca * dd, rand(0.5, 1.0), rand(0.3, 0.46) * Math.max(0.65, kB), 0.08, EMBER_STAR);
       o.vx = sa * rand(6, 14) + ca * lat;
       o.vy = rand(1.5, 6.5);
       o.vz = ca * rand(6, 14) - sa * lat;
@@ -754,8 +774,8 @@ export class DragonFx {
     const flare = this._hold(this._held, 'flare', dt);
     if (flare > 0) {
       for (let i = 0; i < 3; i++) {
-        const f = (0.25 + 0.2 * i) * S;
-        this._blob(mouth.x + sa * f + rand(-0.15, 0.15) * S, mouth.y + rand(-0.1, 0.1) * S, mouth.z + ca * f + rand(-0.15, 0.15) * S, 0, 0, 0, flare, rand(0.7, 1.0) * S, 0.9 * S, 0.26, 0.26);
+        const f = (0.25 + 0.2 * i) * s;
+        this._blob(mouth.x + sa * f + rand(-0.15, 0.15) * s, mouth.y + rand(-0.1, 0.1) * s, mouth.z + ca * f + rand(-0.15, 0.15) * s, 0, 0, 0, flare, rand(0.7, 1.0) * s, 0.9 * s, 0.26, 0.26);
       }
     }
     // smoke: curling up off the jaws, rolling off the top of the stream and its far end
@@ -764,14 +784,14 @@ export class DragonFx {
       this.smokeAcc -= 1;
       const u = Math.random();
       if (u < 0.2) {
-        this._blob(mouth.x + rand(-0.3, 0.3), mouth.y + 0.4 * S, mouth.z + rand(-0.3, 0.3), sa * 1.5, rand(1.5, 2.5), ca * 1.5, rand(0.7, 1.0), 0.6 * S, 1.6 * S, 0.45, 0, 1, 1, 1);
+        this._blob(mouth.x + rand(-0.3, 0.3), mouth.y + 0.4 * s, mouth.z + rand(-0.3, 0.3), sa * 1.5, rand(1.5, 2.5), ca * 1.5, rand(0.7, 1.0), 0.6 * s, 1.6 * s, 0.45, 0, 1, 1, 1);
         continue;
       }
       const off = rand(-HA, HA) * 0.8, y = aimYaw + off, dd = R * (u < 0.6 ? rand(0.4, 0.8) : rand(0.85, 1.1));
       this._blob(
-        mouth.x + Math.sin(y) * dd + rand(-1, 1), Math.max(1.5, mouth.y - Math.sin(pitch) * dd) + rand(1.2, 2.8), mouth.z + Math.cos(y) * dd + rand(-1, 1),
+        mouth.x + Math.sin(y) * dd + rand(-1, 1), Math.max(gy0 + 1.5, mouth.y - Math.sin(pitch) * dd) + rand(1.2, 2.8) * Math.max(0.65, kB), mouth.z + Math.cos(y) * dd + rand(-1, 1),
         Math.sin(y) * 2 + rand(-0.6, 0.6), rand(1.2, 2.6), Math.cos(y) * 2 + rand(-0.6, 0.6),
-        rand(1.0, 1.6), 1.4 * S, 3.4 * S, 0.5, 0, 0.8, 1.5, 1,
+        rand(1.0, 1.6), 1.4 * s, 3.4 * s, 0.5, 0, 0.8, 1.5, 1,
       );
     }
     // the splash where the stream meets the ground: flames thrown out sideways and forward
@@ -783,16 +803,17 @@ export class DragonFx {
         const off = rand(-HA, HA) * 0.9, y = aimYaw + off, dd = R * rand(0.62, 1.0);
         const lat = rand(-5, 5), fw = rand(2, 5);
         this._blob(
-          mouth.x + Math.sin(y) * dd, rand(0.8, 1.1), mouth.z + Math.cos(y) * dd,
+          mouth.x + Math.sin(y) * dd, Math.max(gy0 + 0.8, mouth.y - Math.sin(pitch) * dd), mouth.z + Math.cos(y) * dd,
           Math.sin(y) * fw + Math.cos(y) * lat, rand(1.5, 3.5), Math.cos(y) * fw - Math.sin(y) * lat,
-          rand(0.4, 0.7), rand(1.0, 1.4), rand(1.8, 2.4), rand(0.2, 0.28), 0, 1.5, 2,
+          rand(0.4, 0.7), rand(1.0, 1.4) * Math.max(0.6, kB), rand(1.8, 2.4) * Math.max(0.6, kB), rand(0.2, 0.28), 0, 1.5, 2,
         );
       }
     }
     // lights along the stream
     for (let i = 0; i < this.breathLights.length; i++) {
-      const dd = (3 + i * 4) * S;
-      this.breathLights[i].set(mouth.x + sa * dd, 1.2, mouth.z + ca * dd);
+      const dd = (3 + i * 4) * s;
+      const ly = Math.max(gy0 + 1.2, mouth.y - Math.sin(pitch) * dd);
+      this.breathLights[i].set(mouth.x + sa * dd, ly, mouth.z + ca * dd);
     }
     // scorch: the ground under the cone glows, then chars; what the breath lands on catches
     this.scorchTimer -= dt;
@@ -800,15 +821,15 @@ export class DragonFx {
       this.scorchTimer = 0.08;
       const scorch = this.game.world?.scorch;
       for (const [d0, r0] of SCORCH_STEPS) {
-        const dd = d0 * S, r = r0 * S;
+        const dd = d0 * s, r = r0 * s;
         const x = mouth.x + sa * dd + rand(-0.4, 0.4), z = mouth.z + ca * dd + rand(-0.4, 0.4);
         scorch?.burnCircle?.(x, z, r, 0.05, 0.9);
         this.game.world?.ignite?.(x, z, r, TUNING.world.ignite.breath); // what the breath lands on catches
         this.game.world?.fire?.hush?.(x, z, r * 1.6, 0.3); // (and its flames burn low while the breath is on them)
       }
       // ... and it does not stop there: on along its way to the first wood, which catches (wallReach.js)
-      const end = SCORCH_STEPS[SCORCH_STEPS.length - 1][0] * S;
-      carryFire(this.d, mouth.x + sa * end, mouth.z + ca * end, sa, ca, 'breath');
+      const end = SCORCH_STEPS[SCORCH_STEPS.length - 1][0] * s;
+      carryFire(this.d, mouth.x + sa * end, mouth.z + ca * end, sa, ca, 'breath', Math.max(gy0 + 1.2, mouth.y - Math.sin(pitch) * end));
     }
   }
 

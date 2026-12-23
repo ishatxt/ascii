@@ -91,8 +91,8 @@ function buildRemoteHorseMesh() {
 function buildRemoteDragonMesh() {
   const root = new THREE.Group();
   root.name = 'remoteDragon';
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x102822, roughness: 0.45, metalness: 0.25 });
-  const crestMat = new THREE.MeshBasicMaterial({ color: 0x4ef0a4 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x171413, roughness: 0.45, metalness: 0.25 });
+  const crestMat = new THREE.MeshBasicMaterial({ color: 0xff6820 });
   const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8c38, transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
 
   const body = new THREE.Mesh(ellipsoidGeometry(0.46, 0.36, 1.38, { widthSegs: 12, heightSegs: 8 }), bodyMat);
@@ -469,14 +469,14 @@ export class RemotePlayers {
           rp.horse.tail.rotation.x = -0.35 - amp * 0.55 + Math.sin(rp.time * 3.5) * 0.08;
         }
       }
-      // Compact obsidian-emerald rideable dragon visual sync.
+      // Cinderwood obsidian-and-ember rideable dragon visual sync.
       if (rp.dragon) {
         const showDragon = rp.mountType === 'dragon' && rp.alive;
         rp.dragon.root.visible = showDragon;
         if (showDragon) {
           const sc = rp.mountScale || 1;
           rp.dragon.root.scale.setScalar(sc);
-          rp.dragon.root.position.set(rp.x, Math.max(0, rp.y - 1.55 * sc), rp.z);
+          rp.dragon.root.position.set(rp.x, Math.max(0, rp.y - 1.97 * sc), rp.z);
           rp.dragon.root.rotation.y = dampAngle(rp.dragon.root.rotation.y, rp.horseYaw, 12, dt);
           rp.dragon.root.rotation.x = damp(rp.dragon.root.rotation.x, rp.mountPitch || 0, 10, dt);
           rp.dragon.root.rotation.z = damp(rp.dragon.root.rotation.z, rp.mountBank, 10, dt);
