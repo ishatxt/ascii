@@ -442,6 +442,10 @@ export class AudioEngine {
     }
   }
 
+  playSplash(intensity = 0.7) {
+    this.ambience?.playSplash?.(intensity);
+  }
+
   _reap(now) {
     for (const list of this._poolLists) {
       for (let i = list.length - 1; i >= 0; i--) {

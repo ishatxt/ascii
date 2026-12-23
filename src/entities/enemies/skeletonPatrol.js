@@ -158,7 +158,10 @@ export class SkeletonPatrol {
       if (u.hitT > 0) u.hitT = Math.max(0, u.hitT - dt);
       if (u.flinch > 0) {
         u.flinch = Math.max(0, u.flinch - dt);
-        u.root.position.set(u.x - Math.sin(u.yaw) * 0.25 * u.flinch, 0, u.z - Math.cos(u.yaw) * 0.25 * u.flinch);
+        const fx = u.x - Math.sin(u.yaw) * 0.25 * u.flinch;
+        const fz = u.z - Math.cos(u.yaw) * 0.25 * u.flinch;
+        const gy = game.world?.heightAt?.(fx, fz) ?? 0;
+        u.root.position.set(fx, gy, fz);
         u.armPivot.rotation.x = -0.6;
         continue;
       }
@@ -253,7 +256,8 @@ export class SkeletonPatrol {
       }
 
       const bob = Math.abs(Math.sin(this._t * (u.state === 'chase' ? 6.2 : 2.8) + u.phase)) * 0.05;
-      u.root.position.set(u.x, bob, u.z);
+      const gy = game.world?.heightAt?.(u.x, u.z) ?? 0;
+      u.root.position.set(u.x, gy + bob, u.z);
       u.root.rotation.y = u.yaw;
     }
   }

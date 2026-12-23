@@ -23,6 +23,13 @@ import {
 } from './riverWorld/architecture.js';
 import { createWater } from './riverWorld/water.js';
 import { createPilgrimageAmbience } from './riverWorld/ambience.js';
+import {
+  POIS, SWITCHBACK_TRAIL, terrainY, resolveDeepWater, rawWaterDepth, biomeLabel,
+} from './riverWorld/terrain.js';
+import { createTerrainMesh, buildNaturalStoneArch, buildSwitchbackMasonry } from './riverWorld/terrainMesh.js';
+import { createWaterfallsAndGrotto } from './riverWorld/waterfall.js';
+import { createRichFlora } from './riverWorld/flora.js';
+import { createWildlife } from './creatures.js';
 
 // `i++` — THE LONG PILGRIMAGE (layout in riverWorld/layout.js, ~500 m playable diameter)
 //
@@ -461,33 +468,113 @@ export function createRiverWorld(U, colliders) {
     boulderCount++;
   }
 
-  // 13. Merge static meshes: 3 draw calls for the whole ~640 m world (trees + timber, carved
-  //     stone, carved trail slabs). markCaster() adds them to the shadow layer; the water is
-  //     added after it so the flat discs never cast a shadow.
+  // Sculpted Natural Mossy Stone Arch spanning the river canyon + switchback steps/retaining walls
+  stoneGeos.push(...buildNaturalStoneArch(rng, colliders));
+  stoneGeos.push(...buildSwitchbackMasonry(rng, colliders));
+
+  // Translate merged static tree/stone/slab vertices vertically onto the analytical terrainY(x, z)
+  // heightfield so every landmark, trunk, boulder, arch, lantern, and flagstone rests flush!
+  const groundGeoList = (geos) => {
+    for (const g of geos) {
+      const p = g.attributes?.position;
+      if (!p) continue;
+      // Compute geometry base centroid (xz) so rigid buildings/arches stay level on their plateau
+      let sx = 0, sz = 0, minY = Infinity;
+      for (let i = 0; i < p.count; i++) {
+        sx += p.getX(i);
+        sz += p.getZ(i);
+        if (p.getY(i) < minY) minY = p.getY(i);
+      }
+      const cx = sx / Math.max(1, p.count);
+      const cz = sz / Math.max(1, p.count);
+      // Skip geometries already elevated on mountain switchbacks / natural arch / grotto
+      if (minY > 1.2 || Math.hypot(cx - POIS.stoneArch.x, cz - POIS.stoneArch.z) < 16) continue;
+      const gy = terrainY(cx, cz);
+      if (Math.abs(gy) > 0.02) g.translate(0, gy, 0);
+    }
+  };
+  groundGeoList(treeGeos);
+  groundGeoList(stoneGeos);
+  groundGeoList(slabGeos);
+
+  // 13. Merge static meshes + sculpted 680x680 stratified terrain mesh.
   const mat = createAsciiObjectMaterial(U, { fadeNearPlayer: true, side: THREE.DoubleSide });
   const stoneMat = createCarvedGlyphMaterial(U, STONE_LOOK);
   const slabMat = createCarvedGlyphMaterial(U, SLAB_LOOK);
 
+  const terrain = createTerrainMesh(U, { segments: 210 });
+  group.add(terrain.mesh);
+
+  const staticMeshes = [];
   if (treeGeos.length) {
     const treesMesh = new THREE.Mesh(mergeGeometries(treeGeos), mat);
     treesMesh.name = 'pilgrimageTrees';
     group.add(treesMesh);
+    staticMeshes.push(treesMesh);
   }
   if (stoneGeos.length) {
     const stonesMesh = new THREE.Mesh(mergeGeometries(stoneGeos), stoneMat);
     stonesMesh.name = 'pilgrimageStones';
     group.add(stonesMesh);
+    staticMeshes.push(stonesMesh);
   }
   if (slabGeos.length) {
     const slabsMesh = new THREE.Mesh(mergeGeometries(slabGeos), slabMat);
     slabsMesh.name = 'pilgrimageTrails';
     group.add(slabsMesh);
+    staticMeshes.push(slabsMesh);
   }
   markCaster(group);
 
-  // 14. Custom ASCII water bodies (4 original in w.bodies + 4 Duskmere Vale showcase in w.extraBodies).
+  // 14. Custom ASCII water bodies (4 original in w.bodies + showcase + unified next-gen river/lake).
   const water = createWater(U, L, { poolStones });
   group.add(water.group);
+
+  // 14b. Twin-Tier Grand Waterfall, 2 jungle cascades, Secret Cave / Hidden Grotto & glowing Rune Shrine.
+  const waterfalls = createWaterfallsAndGrotto(U, colliders, { stoneMaterial: stoneMat, water });
+  group.add(waterfalls.group);
+  if (waterfalls.light) water.shrineLight = waterfalls.light;
+
+  // 14c. Dense 6-species GPU-instanced forest + jungle undergrowth + aquatic flora.
+  const flora = createRichFlora(U, L, colliders, { existingTreeSpots: treeSpots });
+  group.add(flora.group);
+
+  // 14d. Living wildlife ecosystem (hawks, startled crows, stag herds, fish, leaping frogs, serpents, foxes).
+  const wildlife = createWildlife(U, { water });
+  group.add(wildlife.group);
+
+  // Wrap ambience methods directly so getters (phase, timeOfDay) remain live
+  const baseAmbience = createPilgrimageAmbience({ treeSpots, poolStones });
+  const _origSetup = baseAmbience.setup.bind(baseAmbience);
+  const _origSetVisible = baseAmbience.setVisible.bind(baseAmbience);
+  const _origUpdate = baseAmbience.update.bind(baseAmbience);
+  baseAmbience.waterfalls = waterfalls;
+  baseAmbience.wildlife = wildlife;
+  baseAmbience.flora = flora;
+  baseAmbience.setup = (game) => {
+    _origSetup(game);
+    game.pipeline?.setWaterReflector?.({
+      waterY: water.waterY,
+      hideList: [water.group, game.world?.grass?.mesh].filter(Boolean),
+      onUpdate: (tex, mat4, on) => water.onReflectUpdate(tex, mat4, on),
+    });
+    game.events?.on?.('player:spell', () => {
+      const pp = game.player?.position;
+      if (pp) water.addRipple(pp.x, pp.z, 1.85);
+    });
+  };
+  baseAmbience.setVisible = (on) => {
+    _origSetVisible(on);
+    waterfalls.group.visible = on;
+    flora.group.visible = on;
+    wildlife.group.visible = on;
+  };
+  baseAmbience.update = (dt, game) => {
+    _origUpdate(dt, game);
+    waterfalls.update(dt, game);
+    wildlife.update(dt, game);
+  };
+  const ambience = baseAmbience;
 
   // 15. Smart grass density: concentrates the instanced grass budget along every trail, clearing,
   //     and all 6 Duskmere Vale zones, while keeping water, flagstone footpaths, and stone floors bare.
@@ -549,8 +636,18 @@ export function createRiverWorld(U, colliders) {
   return {
     worldId: 'i++',
     extent: L.extent,
+    hideFlatGround: true,
+    heightAt: terrainY,
+    waterDepthAt: (x, z) => Math.max(0, rawWaterDepth(x, z)),
+    resolveBarrier: resolveDeepWater,
+    biomeAt: biomeLabel,
+    pois: POIS,
+    switchbackTrail: SWITCHBACK_TRAIL,
     group,
     water,
+    waterfalls,
+    flora,
+    wildlife,
     treeSpots,
     bare,
     slabs,
@@ -565,6 +662,18 @@ export function createRiverWorld(U, colliders) {
     grass: { replace: true, density, height: 1, ash: 0 },
     sky: SKY_STORM,
     scarInk: [0.025, 0.032, 0.042],
-    ambience: createPilgrimageAmbience({ treeSpots, poolStones }),
+    ambience,
+    dispose() {
+      terrain.geometry?.dispose?.();
+      terrain.material?.dispose?.();
+      for (const m of staticMeshes) m.geometry?.dispose?.();
+      mat.dispose?.();
+      stoneMat.dispose?.();
+      slabMat.dispose?.();
+      water.dispose?.();
+      waterfalls.dispose?.();
+      flora.dispose?.();
+      wildlife.dispose?.();
+    },
   };
 }

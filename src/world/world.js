@@ -53,6 +53,7 @@ export class World {
     // both return the same shape, kept under the name `forest`
     const buildSet = typeof game.level?.buildSet === 'function' ? game.level.buildSet : createForest;
     this.forest = buildSet(U, this.colliders);
+    if (this.forest.hideFlatGround && this.ground) this.ground.visible = false;
     game.scene.add(this.forest.group);
     this.water = this.forest.water ?? null;
     if (this.water?.light) game.lights?.add?.(this.water.light);
@@ -61,16 +62,11 @@ export class World {
     const extent = this.forest.extent ?? 150;
 
     const G = this.forest.grass ?? null;
-    // a set may thin and shorten its grass (`grass: { density(x, z) → 0..1 factor, height, ash }`):
-    // the Ashfall courtyard's burned hillside. `replace: true` uses the set's density on its own
-    // (the Grass Field: the forest meadow's radial thinning is Cinderwood's layout, not a field's).
     const replace = !!G?.replace && typeof G.density === 'function';
     const meadow = replace ? null : meadowDensity(this.colliders, this.forest.treeSpots, this.forest.bare, extent, this.forest.slabs);
     let density = replace ? G.density : typeof G?.density === 'function' ? (x, z) => meadow(x, z) * G.density(x, z) : meadow;
     const hk = Number.isFinite(G?.height) ? G.height : 1;
     let height = hk === 1 ? meadowHeight : (x, z, rng) => meadowHeight(x, z, rng) * hk;
-    // the set's own water (Cinderwood's river): no grass in the water, thinner and shorter grass
-    // right on the banks so the river sits in the meadow instead of cutting a hard hole in it
     if (this.water) {
       const wf = this.water.grassFactor, wh = this.water.grassHeight;
       const d0 = density, h0 = height;
@@ -78,7 +74,12 @@ export class World {
       height = (x, z, rng) => h0(x, z, rng) * wh(x, z);
     }
     const q = CONFIG.quality[CONFIG.quality.length - 1];
-    this.grass = createGrass(U, { count: q.grass, extent, density, height, ash: G?.ash ?? 0 });
+    this.heightAt = typeof this.forest.heightAt === 'function' ? this.forest.heightAt : () => 0;
+    this.waterDepthAt = typeof this.forest.waterDepthAt === 'function' ? this.forest.waterDepthAt : () => 0;
+    this.grass = createGrass(U, {
+      count: q.grass, extent, density, height, ash: G?.ash ?? 0,
+      heightAt: typeof this.forest.heightAt === 'function' ? this.forest.heightAt : null,
+    });
     game.scene.add(this.grass.mesh);
     // destruction: what burns (the grass is the fuel), what breaks (the set's `breakables`), what is left
     this.fire = new GroundFire(game, this, density);
@@ -166,7 +167,15 @@ export class World {
 
   /** `soft`: pass through breakable wood (the wyrm's body: it fells what it walks into). */
   resolve(pos, radius, bound = Infinity, soft = false) {
-    return this.colliders.resolve(pos, radius, bound, soft);
+    const hit = this.colliders.resolve(pos, radius, bound, soft);
+    if (typeof this.forest?.resolveBarrier === 'function' && this.forest.resolveBarrier(pos, radius)) return true;
+    return hit;
+  }
+
+  dispose() {
+    this.game?.pipeline?.setWaterReflector?.(null);
+    this.forest?.dispose?.();
+    this.grass?.dispose?.();
   }
 
   setPusher(slot, x, y, z, radius) {

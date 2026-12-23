@@ -7,7 +7,7 @@ import { pathToFileURL } from 'url';
 // HTML-only glyphs (HUD text) are exempt: src/ui is not scanned, and the HUD label glyphs in
 // combat/rules.js TELL_STYLE are skipped — but world-side code must never feed them to the atlas.
 const root = process.argv[2];
-const SRC = " .,'`:;-~_=+*^<>/\\|!ilIjtYVvXxyoOcaeszr0Q@#%&8$BNMWwmnuqpdbkh{}()[]?\"1234567890ACDEFGHJKLPRSTUZ·•°×";
+const SRC = " .,'`:;-~_=+*^<>/\\|!ilIjtYVvXxyoOcaeszr0Q@#%&8$BNMWwmnuqpdbkh{}()[]?\"1234567890ACDEFGHJKLPRSTUZ·•°×≈¦║░▒▓";
 const OK = new Set([...SRC]);
 const dirs = ['src/entities', 'src/game', 'src/audio', 'src/dev', 'src/combat'];
 // blocks of HTML-only glyphs: [file, first line regex, last line regex]

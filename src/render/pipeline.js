@@ -1551,6 +1551,7 @@ export class Pipeline {
     this.sceneRT.setSize(W, H);
     this.seenRT.setSize(W, H);
     this.compRT.setSize(W, H);
+    this._sizeReflectRT(W, H);
     this.brightRT.setSize(Math.max(1, W >> 1), Math.max(1, H >> 1));
     this.blur[0].setSize(Math.max(1, W >> 2), Math.max(1, H >> 2));
     this.blur[1].setSize(Math.max(1, W >> 2), Math.max(1, H >> 2));
@@ -1627,7 +1628,8 @@ export class Pipeline {
     const dir = this.U.uMoonDir.value;
     // snap to texel grid to avoid shimmering when the center moves
     const texel = (2 * E) / this.shadowSize;
-    this.shadowCenter.set(Math.round(center.x / texel) * texel, 0, Math.round(center.z / texel) * texel);
+    const cy = Number.isFinite(center?.y) ? center.y : 0;
+    this.shadowCenter.set(Math.round(center.x / texel) * texel, cy, Math.round(center.z / texel) * texel);
     this.shadowCam.position.copy(this.shadowCenter).addScaledVector(dir, 160);
     this.shadowCam.lookAt(this.shadowCenter);
     this.shadowCam.updateMatrixWorld();
@@ -1635,6 +1637,131 @@ export class Pipeline {
       .copy(this.shadowBias)
       .multiply(this.shadowCam.projectionMatrix)
       .multiply(this.shadowCam.matrixWorldInverse);
+  }
+
+  /** Register an optional planar water reflector ({ waterY, hideList, onUpdate(tex, matrix, on) }). */
+  setWaterReflector(reflector) {
+    this._waterReflector = reflector ?? null;
+    if (!reflector) {
+      if (this.reflectRT) {
+        this.reflectRT.dispose();
+        this.reflectRT = null;
+      }
+      return;
+    }
+    this._sizeReflectRT(this.width || 640, this.height || 360);
+  }
+
+  _sizeReflectRT(W, H) {
+    if (!this._waterReflector) return;
+    const isMobile = this.camera?.userData?.zoomArtOff === true || (W < 640 && H < 640);
+    const scale = this.renderPreset === 'dense' && !isMobile ? 0.5 : 0.33;
+    const rw = Math.max(64, Math.floor(W * scale));
+    const rh = Math.max(64, Math.floor(H * scale));
+    if (!this.reflectRT) {
+      this.reflectRT = new THREE.WebGLRenderTarget(rw, rh, {
+        type: this.rtType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: true,
+        stencilBuffer: false,
+      });
+    } else if (this.reflectRT.width !== rw || this.reflectRT.height !== rh) {
+      this.reflectRT.setSize(rw, rh);
+    }
+  }
+
+  _renderWaterReflection() {
+    const refl = this._waterReflector;
+    if (!refl || !this.reflectRT || !this.renderer?.capabilities) return;
+    const r = this.renderer;
+    const scene = this.scene;
+    const cam = this.camera;
+    const wy = Number.isFinite(refl.waterY) ? refl.waterY : 0.04;
+    if (cam.position.y <= wy + 0.1) {
+      refl.onUpdate?.(null, null, false);
+      return;
+    }
+    if (!this._reflCam) {
+      this._reflCam = new THREE.PerspectiveCamera();
+      this._reflPos = new THREE.Vector3();
+      this._reflLook = new THREE.Vector3();
+      this._reflTarget = new THREE.Vector3();
+      this._reflUp = new THREE.Vector3();
+      this._reflMat = new THREE.Matrix4();
+      this._reflBias = new THREE.Matrix4().set(
+        0.5, 0.0, 0.0, 0.5,
+        0.0, 0.5, 0.0, 0.5,
+        0.0, 0.0, 0.5, 0.5,
+        0.0, 0.0, 0.0, 1.0,
+      );
+      this._reflClip = new THREE.Plane(new THREE.Vector3(0, 1, 0), -wy + 0.05);
+      this._reflClipArr = [this._reflClip];
+      this._reflSavedVis = [];
+    }
+    const mc = this._reflCam;
+    mc.fov = cam.fov;
+    mc.aspect = cam.aspect;
+    mc.near = cam.near;
+    mc.far = cam.far;
+    mc.updateProjectionMatrix();
+
+    // Mirror camera position & look target across horizontal plane y = wy
+    cam.getWorldPosition(this._reflPos);
+    cam.getWorldDirection(this._reflLook);
+    this._reflTarget.copy(this._reflPos).addScaledVector(this._reflLook, 25);
+    this._reflPos.y = 2 * wy - this._reflPos.y;
+    this._reflTarget.y = 2 * wy - this._reflTarget.y;
+    this._reflUp.set(0, 1, 0).applyQuaternion(cam.quaternion);
+    this._reflUp.y = -this._reflUp.y;
+    mc.position.copy(this._reflPos);
+    mc.up.copy(this._reflUp).normalize();
+    mc.lookAt(this._reflTarget);
+    mc.updateMatrixWorld();
+
+    // Texture projection matrix mapping world coords -> reflection RT UV
+    this._reflMat.copy(this._reflBias)
+      .multiply(mc.projectionMatrix)
+      .multiply(mc.matrixWorldInverse);
+
+    // Hide water meshes and ultra-dense grass blades during the planar mirror pass
+    const hideList = refl.hideList ?? [];
+    const savedVis = this._reflSavedVis;
+    savedVis.length = hideList.length;
+    for (let i = 0; i < hideList.length; i++) {
+      const o = hideList[i];
+      savedVis[i] = o ? o.visible : false;
+      if (o) o.visible = false;
+    }
+    const prevClip = r.clippingPlanes;
+    const prevLocalClip = r.localClippingEnabled;
+    const prevRT = r.getRenderTarget();
+    this._reflClip.normal.set(0, 1, 0);
+    this._reflClip.constant = -wy + 0.06;
+    r.clippingPlanes = this._reflClipArr;
+    r.localClippingEnabled = true;
+
+    try {
+      const fog = this.U.uFogColor.value;
+      r.setRenderTarget(this.reflectRT);
+      r.setClearColor(fog, 0);
+      r.clear();
+      r.render(scene, mc);
+      refl.onUpdate?.(this.reflectRT.texture, this._reflMat, true);
+    } catch {
+      refl.onUpdate?.(null, null, false);
+    } finally {
+      r.setRenderTarget(prevRT);
+      r.clippingPlanes = prevClip;
+      r.localClippingEnabled = prevLocalClip;
+      for (let i = 0; i < hideList.length; i++) if (hideList[i]) hideList[i].visible = savedVis[i];
+    }
+  }
+
+  dispose() {
+    this.reflectRT?.dispose();
+    this.reflectRT = null;
+    this._waterReflector = null;
   }
 
   /**
@@ -1748,6 +1875,11 @@ export class Pipeline {
         r.autoClear = false;
         r.render(scene, this.shadowCam);
       }
+
+      // 1b. planar mirror reflection pass (i++ river, waterfalls, Mirror Lake)
+      scene.overrideMaterial = null;
+      r.autoClear = prevAutoClear;
+      this._renderWaterReflection();
 
       // 2. world
       scene.overrideMaterial = null;

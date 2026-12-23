@@ -18,10 +18,11 @@ const FLOWERS = [['o', 4], ['*', 3], ['·', 5], ['°', 2], ['.', 3]];
  * density(x, z) -> 0..1 acceptance, height(x, z, rng) -> blade height in meters.
  * ash 0..1: how far the blades are dried to ash grey (0 = the green meadow; the Ashfall level: ~0.85).
  */
-export function createGrass(U, { count = 260000, extent = 150, density, height, seed = 7, ash = 0 } = {}) {
+export function createGrass(U, { count = 260000, extent = 150, density, height, seed = 7, ash = 0, heightAt = null } = {}) {
   const rng = mulberry32(seed);
   const root = new Float32Array(count * 4);
   const data = new Float32Array(count * 4);
+  const rootY = new Float32Array(count);
   const blades = BLADES.map(([c, w]) => [gi(c), w]);
   const flowers = FLOWERS.map(([c, w]) => [gi(c), w]);
   let n = 0;
@@ -36,6 +37,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
     root[n * 4 + 1] = z;
     root[n * 4 + 2] = h;
     root[n * 4 + 3] = rng();
+    rootY[n] = typeof heightAt === 'function' ? heightAt(x, z) : 0;
     data[n * 4] = flower ? pickWeighted(rng, flowers) : pickWeighted(rng, blades);
     data[n * 4 + 1] = (rng() - 0.5) * 0.55; // in-plane tilt
     data[n * 4 + 2] = rng(); // colour variation
@@ -52,6 +54,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
   geo.setAttribute('position', quad.attributes.position);
   geo.setAttribute('uv', quad.attributes.uv);
   geo.setAttribute('iRoot', new THREE.InstancedBufferAttribute(root, 4));
+  geo.setAttribute('iY', new THREE.InstancedBufferAttribute(rootY, 1));
   geo.setAttribute('iData', new THREE.InstancedBufferAttribute(data, 4));
   geo.instanceCount = n;
 
@@ -77,6 +80,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
     vertexShader: /* glsl */ `
       ${COMMON_GLSL}
       attribute vec4 iRoot;  // x, z, height, rand
+      attribute float iY;    // terrain elevation at (x, z)
       attribute vec4 iData;  // glyph, tilt, colour var, kind (1 = flower)
       uniform vec3 uCamRight;
       uniform vec3 uBladeUp;
@@ -93,7 +97,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
       varying vec3 vCol;
       varying float vGlyph;
       void main() {
-        vec3 root = vec3(iRoot.x, 0.0, iRoot.y);
+        vec3 root = vec3(iRoot.x, iY, iRoot.y);
         vec2 rel = root.xz - uFocus.xz;
         // cheap cull: outside the visible ellipse around the focus
         if (length(rel * vec2(0.75, 1.0)) > uCullDist) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
@@ -170,7 +174,7 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
         rootC = mix(rootC, vec3(0.032, 0.027, 0.014), warmBiome);
         vec3 alb = mix(rootC, tipC, tip);
         alb = mix(alb, vec3(0.014, 0.012, 0.011) * (0.6 + tip), burn);
-        float sh = shadowAtFast(vec3(root.x, 0.3, root.z));
+        float sh = shadowAtFast(vec3(root.x, root.y + 0.3, root.z));
         vec3 ambG = uAmbient * mix(1.6, 1.55, uDenseMode);
         vec3 moonG = uMoonColor * mix(0.62, 1.32, uDenseMode) * sh;
         vec3 ptG = pointLights(root + vec3(0.0, 0.35, 0.0), vec3(0.0, 1.0, 0.0), 1.0) * mix(1.0, 1.65, uDenseMode);
@@ -221,6 +225,11 @@ export function createGrass(U, { count = 260000, extent = 150, density, height, 
     total: n,
     setCount(c) {
       geo.instanceCount = Math.max(0, Math.min(n, c));
+    },
+    dispose() {
+      geo.dispose();
+      mat.dispose();
+      trailZero.dispose();
     },
   };
 }

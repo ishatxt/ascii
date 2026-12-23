@@ -432,19 +432,43 @@ async function boot() {
     runFrame(realDt, simulate, endEdges, steps, one);
     game.simSteps = steps.n;
     safe('lab', () => game.lab.postUpdate?.()); // hitbox overlay matches this frame
-    safe('camera', () => updateCameraFocus(realDt));
-    let viewAt = null;
-    safe('view', () => (viewAt = applyViewOverride()));
-    lightsAt = viewAt;
-    updateSharedUniforms(viewAt);
-    safe('hud', () => game.hud.update(realDt));
-    safe('audio', () => game.audio.update(realDt));
 
-    pipeline.updateShadowCamera(viewAt ?? game.cameraRig.focus);
-    pipeline.render();
-    safe('lab', () => game.lab.postRender?.()); // the model viewer's sheet reads the frame back
-    if (inspect.rect) inspect.draw();
+    // Terrain grounding bridge: simulate() keeps entity position.y as height-above-ground (lift),
+    // while camera/shadows/reflections/rendering see true world elevation on i++ (0 on all other levels).
+    const hFn = game.world?.heightAt;
+    const pObj = game.player?.object3d;
+    const dObj = game.dragon?.object3d;
+    const oObj = game.owl?.group;
+    const pGY = hFn && pObj ? hFn(pObj.position.x, pObj.position.z) : 0;
+    const dGY = hFn && dObj ? hFn(dObj.position.x, dObj.position.z) : 0;
+    const oGY = hFn && oObj ? hFn(oObj.position.x, oObj.position.z) : 0;
+    if (pObj && pGY) pObj.position.y += pGY;
+    if (dObj && dGY) dObj.position.y += dGY;
+    if (oObj && oGY) oObj.position.y += oGY;
+
+    try {
+      safe('camera', () => updateCameraFocus(realDt));
+      let viewAt = null;
+      safe('view', () => (viewAt = applyViewOverride()));
+      lightsAt = viewAt;
+      updateSharedUniforms(viewAt);
+      safe('hud', () => game.hud.update(realDt));
+      safe('audio', () => game.audio.update(realDt));
+
+      pipeline.updateShadowCamera(viewAt ?? game.cameraRig.focus);
+      pipeline.render();
+      safe('lab', () => game.lab.postRender?.()); // the model viewer's sheet reads the frame back
+      if (inspect.rect) inspect.draw();
+    } finally {
+      if (pObj && pGY) pObj.position.y -= pGY;
+      if (dObj && dGY) dObj.position.y -= dGY;
+      if (oObj && oGY) oObj.position.y -= oGY;
+    }
   };
+  addEventListener('pagehide', () => {
+    game.world?.dispose?.();
+    pipeline.dispose?.();
+  });
   requestAnimationFrame(frame);
   loader.hideAfterFrames(2);
 

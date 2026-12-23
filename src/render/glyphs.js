@@ -9,7 +9,7 @@ import * as THREE from 'three';
 export const FONT_STACK = '"JetBrains Mono", "Cascadia Mono", Consolas, "Courier New", monospace';
 
 const CHAR_SOURCE =
-  " .,'`:;-~_=+*^<>/\\|!ilIjtYVvXxyoOcaeszr0Q@#%&8$BNMWwmnuqpdbkh{}()[]?\"1234567890ACDEFGHJKLPRSTUZ·•°×";
+  " .,'`:;-~_=+*^<>/\\|!ilIjtYVvXxyoOcaeszr0Q@#%&8$BNMWwmnuqpdbkh{}()[]?\"1234567890ACDEFGHJKLPRSTUZ·•°×≈¦║░▒▓";
 export const CHARS = [...new Set([...CHAR_SOURCE])];
 if (CHARS.length > 128) throw new Error(`glyph atlas overflow: ${CHARS.length} > 128`);
 

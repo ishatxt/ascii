@@ -149,7 +149,10 @@ export function createPilgrimageAmbience(opts = {}) {
     { x: L.cryptIsle.x, y: 2.0, z: L.cryptIsle.z, color: [0.35, 0.56, 0.68], intensity: 1.6, radius: 18 },
     { x: L.watchtower.x + L.watchtower.towerR + 2.6, y: 1.6, z: L.watchtower.z, color: [1.45, 0.76, 0.24], intensity: 3.6, radius: 20 },
     { x: L.floodedSanctum.x, y: 1.8, z: L.floodedSanctum.z, color: [0.18, 0.88, 0.96], intensity: 3.2, radius: 28 },
-    { x: L.dragonRoost.x, y: 3.2, z: L.dragonRoost.z, color: [1.32, 0.62, 0.18], intensity: 2.6, radius: 26 },
+    { x: L.dragonRoost.x, y: 15.2, z: L.dragonRoost.z, color: [1.32, 0.62, 0.18], intensity: 2.6, radius: 26 },
+    // Hidden Grotto Cascade Rune Shrine & Grand Waterfall basin glow
+    { x: -121, y: 2.2, z: -121, color: [0.35, 1.38, 1.55], intensity: 3.4, radius: 20 },
+    { x: -102, y: 2.8, z: -102, color: [0.45, 0.92, 1.15], intensity: 1.8, radius: 24 },
   ];
   for (const [lx, lz, tone] of L.lanterns) {
     sources.push({ x: lx, y: 2.3, z: lz, color: LANTERN_COLOR[tone] ?? LANTERN_COLOR.storm, intensity: 1.0, radius: 8.5 });

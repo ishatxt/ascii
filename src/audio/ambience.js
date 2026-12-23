@@ -87,6 +87,32 @@ export class ForestAmbience extends NodeBag {
     this.crackleNext = now + 0.1;
 
     this.owlNext = now + rnd(14, 26);
+
+    // i++ wilderness spatial beds: waterfall roar, babbling river, highland wind
+    this.waterfallGain = this.gain(0);
+    this.waterfallPan = this.panner(0);
+    this.waterfallGain.connect(this.waterfallPan).connect(this.out);
+    const wfNoise = this.noise('brown', now);
+    const wfLp = this.filter('lowpass', 640, 0.55);
+    const wfHp = this.filter('highpass', 95, 0.5);
+    wfNoise.connect(wfHp).connect(wfLp).connect(this.waterfallGain);
+    const wfMist = this.noise('pink', now);
+    const wfBp = this.filter('bandpass', 1800, 0.45);
+    wfMist.connect(wfBp).connect(this.gain(0.28)).connect(this.waterfallGain);
+
+    this.riverGain = this.gain(0);
+    const rvNoise = this.noise('pink', now);
+    const rvBp = this.filter('bandpass', 920, 0.8);
+    rvNoise.connect(rvBp).connect(this.riverGain).connect(this.out);
+    this._lfo(0.22, 180, rvBp.frequency, now);
+
+    this.peakWindGain = this.gain(0);
+    const pwNoise = this.noise('pink', now);
+    const pwBp = this.filter('bandpass', 520, 3.2);
+    pwNoise.connect(pwBp).connect(this.peakWindGain).connect(this.out);
+    this._lfo(0.08, 160, pwBp.frequency, now);
+
+    this.frogNext = now + rnd(2.5, 6.0);
   }
 
   _lfo(hz, depth, param, now) {
@@ -111,6 +137,7 @@ export class ForestAmbience extends NodeBag {
     }
 
     this._bonfire(now, game);
+    this._wilderness(now, game, tense);
 
     if (tense) {
       if (this.owlNext < now + 8) this.owlNext = now + 8;
@@ -118,6 +145,54 @@ export class ForestAmbience extends NodeBag {
       this.owlNext = now + rnd(26, 60);
       this._owl(now + 0.05);
     }
+  }
+
+  _wilderness(now, game, tense) {
+    const ambFn = game.world?.water?.ambienceAt;
+    const pp = game.player?.position;
+    if (!ambFn || !pp || !Number.isFinite(pp.x) || !Number.isFinite(pp.z)) {
+      follow(this.waterfallGain.gain, 0, now, 0.4, 0.01);
+      follow(this.riverGain.gain, 0, now, 0.4, 0.01);
+      follow(this.peakWindGain.gain, 0, now, 0.4, 0.01);
+      return;
+    }
+    const info = ambFn(pp.x, pp.z);
+    follow(this.waterfallGain.gain, info.waterfall * 0.65, now, 0.25, 0.008);
+    follow(this.waterfallPan.pan, info.waterfallPan ?? 0, now, 0.25, 0.03);
+    follow(this.riverGain.gain, info.river * 0.22, now, 0.28, 0.006);
+    const elev = game.world?.heightAt?.(pp.x, pp.z) ?? 0;
+    const windK = clamp((elev - 12) / 36, 0, 1);
+    follow(this.peakWindGain.gain, windK * 0.34, now, 0.35, 0.008);
+
+    // Occasional distant dusk/night pond frog croak near water
+    if (!tense && info.river > 0.15 && now > this.frogNext) {
+      this.frogNext = now + rnd(3.2, 8.5);
+      this._frog(now + 0.04);
+    }
+  }
+
+  _frog(t) {
+    const v = this.E._voice('amb', { bus: this.out, pan: rnd(-0.7, 0.7), gain: 0.28, rev: 0.35, prio: 1 });
+    if (!v) return;
+    const f = rnd(145, 220);
+    const o = v.osc('sawtooth', f, t, t + 0.22);
+    const lp = v.filter('lowpass', 480, 2.2);
+    const g = v.gain(0);
+    env(g.gain, t, [[0, 0], [0.02, 0.08], [0.08, 0.02], [0.12, 0.07], [0.22, 0]]);
+    o.connect(lp).connect(g).connect(v.out);
+  }
+
+  playSplash(intensity = 0.7) {
+    const E = this.E;
+    if (!E?.ctx) return;
+    const now = E.ctx.currentTime;
+    const v = E._voice('sfx', { bus: E.sfxBus, pan: rnd(-0.2, 0.2), gain: clamp(intensity, 0.2, 1.2) * 0.32, rev: 0.18, prio: 2 });
+    if (!v) return;
+    const n = v.noise('white', now, now + 0.26);
+    const bp = v.filter('bandpass', rnd(1200, 1900), 1.4);
+    const g = v.gain(0);
+    env(g.gain, now, [[0, 0], [0.015, 0.45], [0.22, 0]]);
+    n.connect(bp).connect(g).connect(v.out);
   }
 
   _cricket(c, now) {
