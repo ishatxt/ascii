@@ -10720,7 +10720,7 @@ async function scenarioHorse() {
   assert(other.game.player.dragonMount?.enabled && other.game.player.dragonMount.group.visible, 'the rideable dragon also spawns on boss arenas');
 
   // Unlock Dev Vault and enable the archived Horse mount to test all Horse mechanics.
-  const unlocked = await verifyDevPassphrase('avadra2026');
+  const unlocked = await verifyDevPassphrase('satan');
   assert(unlocked.ok, 'Dev Vault unlocks with default passphrase');
   setDevFlag('enableHorseMount', true);
   h.setActive(true, { summon: false });

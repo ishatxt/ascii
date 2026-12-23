@@ -13,6 +13,7 @@ import { setCutStyle, cutStyle } from '../combat/cutFx.js';
 import { SWORD_PARAM } from '../entities/player/gear/index.js';
 import { buildLooks } from './labLooks.js';
 import { BOSS_CHOICES, spawnBoss, clearBoss } from './spawner.js';
+import { devState, setDevFlag } from '../core/devState.js';
 
 // The Lab — a debug panel to test the boss without playing the fight (contract: docs/ARCHITECTURE.md
 // → Lab; usage: src/dev/README.md). It talks only to the actors' `debug` APIs (dragon.debug,
@@ -1107,6 +1108,21 @@ export class Lab {
       setText(this.ui.atkSpeedVal, `x${v.toFixed(2)}`);
     });
     this.ui.atkSpeedVal = el('span', 'lab-val', 'x1.00', sp);
+    // rideable dragon size (mountDragon.js; shared with Dev Vault dragonScale)
+    const ds = el('div', 'lab-row', null, body);
+    el('span', 'lab-lbl', 'drake', ds).title = 'rideable dragon size multiplier (0.7×–2.0×)';
+    this.ui.dragonScale = slider(ds, { min: 0.7, max: 2.0, step: 0.05, value: devState.dragonScale }, (v) => {
+      setDevFlag('dragonScale', v);
+      this.game.player?.dragonMount?.setScale?.(v);
+      setText(this.ui.dragonScaleVal, `x${v.toFixed(2)}`);
+    });
+    this.ui.dragonScaleVal = el('span', 'lab-val', `x${devState.dragonScale.toFixed(2)}`, ds);
+    button(ds, '1×', () => {
+      setDevFlag('dragonScale', 1.0);
+      this.game.player?.dragonMount?.setScale?.(1.0);
+      if (this.ui.dragonScale?.el) this.ui.dragonScale.el.value = '1';
+      setText(this.ui.dragonScaleVal, 'x1.00');
+    }).title = 'reset rideable dragon size to default 1.0×';
     // the stance he stands in (stances.js; player.debug.fightStance): the game's choice (the fight
     // stance while locked on or in a boss fight), or hold one of the two to look at it
     const stc = el('div', 'lab-row', null, body);
@@ -1500,6 +1516,11 @@ export class Lab {
       const v = Math.round(Math.max(0, Math.min(1, hpFrac)) * 100);
       if (Number(u.hp.el.value) !== v) u.hp.el.value = String(v);
       setText(u.hpVal, `${v}%`);
+    }
+    if (u.dragonScale && !u.dragonScale.drag) {
+      const ds = Number(devState.dragonScale) || 1.0;
+      if (Math.abs(Number(u.dragonScale.el.value) - ds) > 1e-4) u.dragonScale.el.value = String(ds);
+      setText(u.dragonScaleVal, `x${ds.toFixed(2)}`);
     }
     const c = this.overlay?.count;
     setText(u.hitInfo, this.hitboxes ? (c ? `${c.hurt} hurt · ${c.attack} attack · ${c.source}` : '') : 'off');

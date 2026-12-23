@@ -442,8 +442,8 @@ export class DevPanel {
     });
 
     const scaleRow = el('div', 'ab-dev-row', null, pane);
-    el('span', '', 'Dragon Scale (Dev Override)', scaleRow);
-    this.scaleLbl = el('span', '', `${devState.dragonScale.toFixed(1)}×`, scaleRow);
+    el('span', '', 'Dragon Size', scaleRow);
+    this.scaleLbl = el('span', '', `${devState.dragonScale.toFixed(2)}×`, scaleRow);
     this.scaleSlider = el('input', 'ab-dev-slider', null, pane);
     this.scaleSlider.type = 'range';
     this.scaleSlider.min = '0.7';

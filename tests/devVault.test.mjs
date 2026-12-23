@@ -20,8 +20,8 @@ function nodeSha256(s) {
 }
 
 test('hashPassphrase matches Node SHA-256 digest', async () => {
-  const h = await hashPassphrase('avadra2026');
-  assert.equal(h, nodeSha256('avadra2026'));
+  const h = await hashPassphrase('satan');
+  assert.equal(h, nodeSha256('satan'));
 });
 
 test('locked default exposes dragon mount at 1.0x and hides all dev-vault features including horse', () => {
@@ -30,6 +30,9 @@ test('locked default exposes dragon mount at 1.0x and hides all dev-vault featur
   assert.equal(devState.enableDragonMount, true);
   assert.equal(isDragonMountOn(), true);
   assert.equal(effectiveDragonScale(), 1.0);
+  setDevFlag('dragonScale', 1.35);
+  assert.equal(effectiveDragonScale(), 1.35, 'normal Lab can adjust rideable dragon scale while locked');
+  resetDevFlagsForTests();
   assert.equal(devState.enableHorseMount, false);
   for (const key of ['enableCraft', 'enableBreathingStyles', 'enableOwl', 'enableHorseMount', 'godMode']) {
     assert.equal(isDevFeatureOn(key), false, `${key} should be off when locked`);
@@ -51,7 +54,7 @@ test('verifyDevPassphrase rejects wrong password and triggers cooldown after 3 f
 
 test('verifyDevPassphrase unlocks with default passphrase, enables horse/scale tuning, and restores defaults on lock', async () => {
   resetDevFlagsForTests();
-  const res = await verifyDevPassphrase('avadra2026');
+  const res = await verifyDevPassphrase('satan');
   assert.equal(res.ok, true);
   assert.equal(devState.devUnlocked, true);
 
@@ -76,13 +79,13 @@ test('verifyDevPassphrase unlocks with default passphrase, enables horse/scale t
 
 test('changeDevPassphrase updates active SHA-256 digest', async () => {
   resetDevFlagsForTests();
-  assert.equal((await verifyDevPassphrase('avadra2026')).ok, true);
+  assert.equal((await verifyDevPassphrase('satan')).ok, true);
   const changed = await changeDevPassphrase('obsidian99');
   assert.equal(changed.ok, true);
   lockDevMode();
-  assert.equal((await verifyDevPassphrase('avadra2026')).ok, false);
+  assert.equal((await verifyDevPassphrase('satan')).ok, false);
   assert.equal((await verifyDevPassphrase('obsidian99')).ok, true);
   // Restore default for clean state
-  await changeDevPassphrase('avadra2026');
+  await changeDevPassphrase('satan');
   lockDevMode();
 });

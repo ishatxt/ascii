@@ -5,7 +5,7 @@
 const HASH_KEY = 'avadra.devHash.v1';
 const SESSION_KEY = 'avadra.devSession.v1';
 // SHA-256 hex digest of the default Dev Vault passphrase (never stored in plaintext).
-const DEFAULT_HASH = 'ee29f095bb10b1cbe966b58625fdc2a43ea87297170ac08370571c49ee5dffc0';
+const DEFAULT_HASH = '3815914799634fbdadf211431b8e372390fa35c0d54ed510993adb5b61525f48';
 
 // Pure-JS SHA-256 fallback for environments without crypto.subtle (e.g., plain HTTP or minimal mocks).
 const K256 = new Uint32Array([
@@ -238,12 +238,12 @@ export function isDevFeatureOn(flagName) {
   return devState.devUnlocked && Boolean(devState[flagName]);
 }
 
-/** Rideable Dragon is the default public mount on every map (scale slider stays inside Dev Vault). */
+/** Rideable Dragon is the default public mount on every map. */
 export function isDragonMountOn() {
   return Boolean(devState.enableDragonMount);
 }
 
-/** Effective dragon scale: locked to sleek 1.0x in Normal Mode, customizable (0.7x-2.0x) in Dev Vault. */
+/** Effective dragon scale (0.7x-2.0x), adjustable from both the normal Lab (F1) and Dev Vault. */
 export function effectiveDragonScale() {
-  return devState.devUnlocked ? Math.max(0.7, Math.min(2.0, Number(devState.dragonScale) || 1.0)) : 1.0;
+  return Math.max(0.7, Math.min(2.0, Number(devState.dragonScale) || 1.0));
 }
