@@ -3224,10 +3224,69 @@ function horseRidePose(p, A) {
   p[P.flask] = 0;
 }
 
+// ================================================================ DRAGON RIDE (mountDragon.js, player state 'dragonRide')
+const DRAGON_SEAT = -0.72;
+function dragonRidePose(p, A) {
+  guard(p, A);
+  const dm = A.player?.dragonMount;
+  const t = A.time;
+  const inAir = Boolean(dm?.airborne);
+  const boost = Boolean(dm?.boosting);
+  const pitch = clamp(fin(dm?.pitch), -0.45, 0.45);
+  const bank = clamp(fin(dm?.bank), -0.5, 0.5);
+  const breath = Boolean(dm?.breathing);
+  const bob = Math.sin(t * (inAir ? 4.4 : 2.1)) * (inAir ? 0.012 : 0.005);
+
+  p[P.bodyX] = 0;
+  p[P.bodyY] = DRAGON_SEAT + bob;
+  p[P.bodyZ] = 0.04;
+  p[P.pitch] = 0.24 + (boost ? 0.24 : inAir ? 0.14 : 0) + pitch * 0.45;
+  p[P.roll] = bank * 0.65;
+  p[P.yaw] = 0;
+  p[P.pelvX] = 0;
+  p[P.pelvY] = 0.05;
+  p[P.pelvZ] = 0;
+  p[P.spX] = 0.18 + (boost ? 0.12 : 0) + (breath ? 0.08 : 0);
+  p[P.spY] = 0;
+  p[P.spZ] = 0;
+  p[P.hdX] = -0.22 - (boost ? 0.12 : 0) - pitch * 0.35;
+  p[P.hdY] = 0;
+  p[P.hdZ] = -bank * 0.35;
+  // Left hand low gripping neck ridge crest, right hand free for balance or commanding flame breath
+  v3(p, P.lH, -0.15, -0.32, 0.32);
+  v3(p, P.lP, 0.65, -0.22, -0.55);
+  if (breath) {
+    v3(p, P.rH, 0.18, -0.12, 0.48);
+    v3(p, P.rP, -0.55, -0.28, -0.45);
+    v3(p, P.swD, 0.08, 0.05, 0.99);
+    v3(p, P.swF, 0.2, 0.05, 1);
+  } else {
+    v3(p, P.rH, 0.15, -0.31, 0.31);
+    v3(p, P.rP, -0.65, -0.22, -0.55);
+    v3(p, P.swD, -0.08, -0.15, 0.97);
+    v3(p, P.swF, 0.9, 0.18, 0.25);
+  }
+  p[P.twoHand] = 0;
+  p[P.offAt] = 0;
+  freeLimp(p, 1);
+  // Knees tucked tighter around compact drake saddle flanks
+  v3(p, P.rF, -0.46, -0.48, 0.1);
+  v3(p, P.lF, 0.46, -0.48, 0.1);
+  v3(p, P.rK, -0.96, 0.08, 0.48);
+  v3(p, P.lK, 0.96, 0.08, 0.48);
+  p[P.footFlat] = 0.08;
+  p[P.rFy] = -0.38;
+  p[P.lFy] = 0.38;
+  p[P.rFf] = 1;
+  p[P.lFf] = 1;
+  p[P.flask] = 0;
+}
+
 const POSES = {
   loco: locoGuard,
   ride: ridePose,
   horseRide: horseRidePose,
+  dragonRide: dragonRidePose,
   attack: attackPose,
   charge: chargePose,
   block: blockPose,

@@ -2,6 +2,7 @@
 // Routes short-range messages (< owlChatDistance) instantly and dispatches
 // the 3D ASCII Owl carrying a wax-sealed scroll when sender & recipient are far apart.
 import { OwlCompanion } from '../entities/owl.js';
+import { isDevFeatureOn } from '../core/devState.js';
 import { CONFIG } from '../core/config.js';
 
 export class OwlChat {
@@ -64,6 +65,10 @@ export class OwlChat {
   }
 
   handleOwlDispatch(msg) {
+    if (!isDevFeatureOn('enableOwl')) {
+      this.handleProximityChat(msg);
+      return;
+    }
     const fromId = msg.fromId;
     const toId = msg.toId;
     const msgId = msg.msgId;

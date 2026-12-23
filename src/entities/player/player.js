@@ -16,6 +16,8 @@ import { CUT_LOOK } from '../../combat/cutFx.js';
 import { Flurry } from './flurry.js';
 import { BroomFlight } from './flight.js';
 import { MagicalHorse } from '../horse/horse.js';
+import { RideableDragon } from '../dragon/mountDragon.js';
+import { devState, isDevFeatureOn } from '../../core/devState.js';
 import { DEFAULT_STANCE_ID, getBreathingStyle, nextBreathingStyle, stanceShiftEnvelope } from './breathing.js';
 
 // The Wanderer. Owns input → state machine → movement/collision → animation → sword hits → FX.
@@ -358,6 +360,8 @@ export class Player {
     // the one magical horse of the Grass Field (entities/horse/horse.js): riding it is state 'ride';
     // it disables itself on every other level (no horse in a boss arena)
     this.horse = new MagicalHorse(game, this);
+    // Sleek compact obsidian-emerald rideable dragon (gated behind Dev Vault -> enableDragonMount)
+    this.dragonMount = new RideableDragon(game, this);
     // camera lean (model.js LEAN): visual only; hits and the dragon's aim use unleaned positions
     this.lean = installLean(this.object3d, this.drawScale);
     this.sweep = new SwordSweep(this.rig.sword, (v) => this.unlean(v));
@@ -444,6 +448,7 @@ export class Player {
     if (this.state === 'fly') this.flight?.cancel?.('hit');
     // ... and out of the saddle (the horse sets him down beside it; no blow lands on the horse)
     if (this.state === 'ride') this.horse?.cancel?.('hit');
+    if (this.state === 'dragonRide' && !this.dragonMount?.airborne) this.dragonMount?.cancel?.('hit');
     const kind = typeof hit.kind === 'string' ? hit.kind : 'hit';
     const tell = tellOf(hit.tell);
     const def = tellDefaults(tell);
@@ -735,6 +740,7 @@ export class Player {
     this.fx.reset();
     this.sweep.valid = false;
     this.horse?.reset?.(); // the meadow's horse goes back to its point (it never moves the hero)
+    this.dragonMount?.forceDismount?.();
     this._updateMaterials(0);
     this.game.world?.setPusher?.(0, this.position.x, 0, this.position.z, TUNE.pusher);
   }
@@ -811,15 +817,16 @@ export class Player {
     return this.state === 'fly' && this.position.y > 0.1;
   }
 
-  /** In the saddle of the horse (the field's mount; flow does not offer the bonfire's rest to a rider). */
+  /** In the saddle of the horse or compact rideable dragon. */
   get mounted() {
-    return this.state === 'ride';
+    return this.state === 'ride' || this.state === 'dragonRide';
   }
 
   restAtBonfire() {
     if (!this.alive) return;
     this.flight?.cancel?.('rest');
     this.horse?.cancel?.('rest');
+    this.dragonMount?.cancel?.('rest');
     this.hp = this.maxHp;
     this.guard = this.maxGuard;
     this.guardWait = 0;
@@ -838,6 +845,7 @@ export class Player {
     // not riding it idles, breathes and offers the mount prompt. It must run before the input read so
     // a mount / dismount starts on this frame's edge.
     this.horse?.update(dt);
+    this.dragonMount?.update(dt);
     const control = this.alive && CONTROL.has(g.state);
     // skip input on the first controllable frame (the click that dismissed a menu)
     this._readInput(control && this.control, dt);
@@ -930,7 +938,7 @@ export class Player {
     }
     // astride the horse: horse.js reads the reins itself; none of the hero's own combat actions are
     // read from the saddle, so Space / Shift / LMB never fire a dodge, a sprint or a swing
-    if (this.state === 'ride') {
+    if (this.state === 'ride' || this.state === 'dragonRide') {
       I.x = I.z = I.len = 0;
       I.sprint = false;
       L.held = false;
@@ -956,17 +964,18 @@ export class Player {
       return;
     }
     if (inp.actPressed('mount')) this.flight?.requestMount?.();
-    // E beside the meadow's horse mounts it (the horse refuses when it is not in reach, so the
-    // bonfire's rest keeps its own E)
-    if (inp.actPressed('interact') && this.horse?.tryMount?.()) return;
+    // G summons/mounts the compact obsidian-emerald dragon when enabled in the Dev Vault.
+    if (inp.pressed?.('KeyG') && isDevFeatureOn('enableDragonMount') && this.dragonMount?.toggleMount?.()) return;
+    // E beside the dragon (Dev) or meadow horse mounts it; bonfire rest keeps its own E.
+    if (inp.actPressed('interact') && (this.dragonMount?.tryMount?.() || this.horse?.tryMount?.())) return;
     if (inp.actPressed('teleport')) this.game.teleport?.use?.();
     if (inp.actPressed('dodge')) this._buffer('roll');
     if (inp.actPressed('flask')) this._buffer('heal');
     if (inp.actPressed('lockOn')) this._toggleLock();
     // the wizard's tools: swap the wand / staff, and the five spells (phase 1C; bindings.js)
     if (inp.actPressed('swap')) this.switchWeapon();
-    // Q cycles Breathing Style on foot ONLY (KeyQ remains Horse Starlight Dash while riding!)
-    if (inp.pressed?.('KeyQ') && this.state !== 'ride') this.cycleStance(1);
+    // Q cycles Breathing Style ONLY when enabled in the Dev Vault (and never while riding!)
+    if (inp.pressed?.('KeyQ') && this.state !== 'ride' && isDevFeatureOn('enableBreathingStyles')) this.cycleStance(1);
     this._readCast(inp);
 
     // LMB + RMB chord: pressed together (same frame or within CHORD_WINDOW) the two cast Avada
@@ -1250,6 +1259,7 @@ export class Player {
         if (this.debug.castWhileFlying) this._tickFlyCast(dt);
         break;
       case 'ride': // the horse (horse.js) already wrote his position and yaw this frame; no walking
+      case 'dragonRide': // the rideable dragon (mountDragon.js) writes his position & yaw
         break;
       case 'flurry':
         this.flurry.tick(dt);
@@ -3160,6 +3170,7 @@ export class Player {
     if (this.state === 'dead') return;
     this.flight?.cancel?.('death'); // off the broom first: he falls where he hovers
     this.horse?.cancel?.('death'); // ... and out of the saddle (he falls where the horse stood)
+    this.dragonMount?.cancel?.('death');
     this.hp = 0;
     this.atk = null;
     this.buf.action = null;
@@ -3186,7 +3197,7 @@ export class Player {
 
   /** Lose HP unless the Lab's god mode is on (the hit still reacts and reports). */
   _damage(amount) {
-    if (this.debug.god) return;
+    if (this.debug.god || (devState.devUnlocked && devState.godMode)) return;
     this.hp = Math.max(0, this.hp - Math.max(0, fin(amount)));
   }
 
@@ -3223,6 +3234,7 @@ export class Player {
     if (dt <= 0) return;
     if (this.state === 'fly') return; // the broom sets his position (flight.tick)
     if (this.state === 'ride') return; // the horse sets his position (horse.js)
+    if (this.state === 'dragonRide') return; // the rideable dragon sets his position (mountDragon.js)
     const v = this.vel, w = this.want;
     if ((this.state === 'plunge' && this.pl.phase < PL.LAND) || this.state === 'flurry') {
       // in the air / on the head / cutting through his foe: the move's own tick placed him (no body
@@ -4016,7 +4028,7 @@ const AP = {
   dodgeCooldown: 0.18,
 };
 // states the bot must not talk over: a move with its own clock / no input of its own
-const AP_BUSY = new Set(['plunge', 'flurry', 'ghostep', 'mikiri', 'lock', 'knockdown', 'getup', 'dead', 'ride', 'fly']);
+const AP_BUSY = new Set(['plunge', 'flurry', 'ghostep', 'mikiri', 'lock', 'knockdown', 'getup', 'dead', 'ride', 'dragonRide', 'fly']);
 const AP_URL = () => {
   try {
     return new URLSearchParams(globalThis.location?.search ?? '').get('auto') === '1';

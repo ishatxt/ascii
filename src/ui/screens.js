@@ -48,16 +48,20 @@ export class TitleScreen {
     el('div', 'ab-hk-shafts', null, atmo);
     el('div', 'ab-hk-vignette', null, atmo);
     const particles = el('div', 'ab-hk-particles', null, atmo);
+    const setCss = (node, k, v) => {
+      if (typeof node?.style?.setProperty === 'function') node.style.setProperty(k, v);
+      else if (node?.style) node.style[k] = v;
+    };
     for (let i = 0; i < SPORE_LIGHT; i++) {
       const sp = el('span', 'ab-hk-spore light', null, particles);
       const sz = 2 + (i % 3) * 1.3;
       sp.style.width = `${sz}px`;
       sp.style.height = `${sz}px`;
       sp.style.left = `${(i * 5.7 + 3) % 94}%`;
-      sp.style.setProperty('--d', `${10 + (i % 6) * 2.5}s`);
-      sp.style.setProperty('--dl', `${-(i * 1.1)}s`);
-      sp.style.setProperty('--dx', `${(i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 10)}px`);
-      sp.style.setProperty('--op', String(0.2 + (i % 4) * 0.14));
+      setCss(sp, '--d', `${10 + (i % 6) * 2.5}s`);
+      setCss(sp, '--dl', `${-(i * 1.1)}s`);
+      setCss(sp, '--dx', `${(i % 2 === 0 ? 1 : -1) * (14 + (i % 4) * 10)}px`);
+      setCss(sp, '--op', String(0.2 + (i % 4) * 0.14));
     }
     for (let i = 0; i < SPORE_DARK; i++) {
       const sp = el('span', 'ab-hk-spore dark', null, particles);
@@ -65,9 +69,9 @@ export class TitleScreen {
       sp.style.width = `${sz}px`;
       sp.style.height = `${sz}px`;
       sp.style.left = `${(i * 9.3 + 7) % 92}%`;
-      sp.style.setProperty('--d', `${12 + (i % 5) * 2.8}s`);
-      sp.style.setProperty('--dl', `${-(i * 1.4)}s`);
-      sp.style.setProperty('--dx', `${(i % 2 === 0 ? -1 : 1) * (12 + (i % 3) * 12)}px`);
+      setCss(sp, '--d', `${12 + (i % 5) * 2.8}s`);
+      setCss(sp, '--dl', `${-(i * 1.4)}s`);
+      setCss(sp, '--dx', `${(i % 2 === 0 ? -1 : 1) * (12 + (i % 3) * 12)}px`);
     }
 
     // 2. Top corner minimalist utility chips (Account & What's New)
@@ -528,6 +532,23 @@ export class PauseMenu {
       this.btnNews,
       this.btnQuit,
     ].filter(Boolean);
+
+    // Quiet version mark in drawer footer (tap 5x within 2.5s on mobile/PC to open Dev Vault gate)
+    let devTaps = 0;
+    let devTapAt = 0;
+    const verBtn = el('button', 'ab-hk-ver-tap', `v${GAME_VERSION}`, panel);
+    verBtn.type = 'button';
+    verBtn.style.cssText = 'align-self:flex-end;margin-top:6px;background:transparent;border:0;color:rgba(207,214,230,0.34);font:10px/1 monospace;letter-spacing:0.1em;cursor:pointer;padding:4px 2px;';
+    verBtn.addEventListener('click', () => {
+      const now = Date.now();
+      if (now - devTapAt > 2500) devTaps = 0;
+      devTapAt = now;
+      devTaps += 1;
+      if (devTaps >= 5) {
+        devTaps = 0;
+        game.hud?.devUi?.open?.();
+      }
+    });
 
     // Click outside drawer closes when opened from Title
     this.root.addEventListener('mousedown', (e) => {

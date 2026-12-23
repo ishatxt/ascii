@@ -20,6 +20,8 @@ import { AccountPanel } from './accountPanel.js';
 import { QuestsPanel } from './questsPanel.js';
 import { Inspector } from './inspector.js';
 import { RecordingPrefs } from './recording.js';
+import { DevPanel } from './devPanel.js';
+import { isDevFeatureOn, subscribeDevState } from '../core/devState.js';
 import { makeTouchIcon } from './svgArt.js';
 
 // HUD (ADR-098): an ASCII overlay drawn straight on the game, with no panels in play: the player's
@@ -86,6 +88,7 @@ export class Hud {
       onChange: (fn) => game.mp?.onProfileChange?.(fn),
     };
     this.recording = new RecordingPrefs(game, this.root);
+    this.devUi = new DevPanel(game, this.root);
     this.titleUi = new TitleScreen(
       this.root,
       (game.state || 'title') === 'title',
@@ -97,12 +100,14 @@ export class Hud {
         onStart: () => game.flow?._startGame?.(),
         onOptions: () => this.pauseUi.openOptions('controls'),
         isModalOpen: () =>
-          Boolean(this.pauseUi?.on || this.newsUi?.on || this.accountUi?.on || this.lobbyUi?.on || this.remapUi?.on),
+          Boolean(this.pauseUi?.on || this.newsUi?.on || this.accountUi?.on || this.lobbyUi?.on || this.remapUi?.on || this.devUi?.on),
       },
     );
     this.pauseUi = new PauseMenu(game, this.root, this.newsUi);
     this.remapUi = new RemapPanel(game, this.root);
     this.feed = new CombatFeed(game, this);
+    this._syncDevVisibility();
+    this._unsubDev = subscribeDevState(() => this._syncDevVisibility());
     this._ghostAt = -10;
 
     const ev = game.events;
@@ -196,12 +201,22 @@ export class Hud {
       (dt) => this.map.update(dt),
       (dt) => this.quests.update(dt),
       (dt) => this.inspector.update(dt),
+      (dt) => this.devUi?.update?.(dt),
       (dt) => this.bannerUi.update(dt),
       (dt) => this.titleUi.update(dt),
       (dt) => this.lobbyUi.update(dt),
       () => this.pauseUi.refresh(),
       (dt) => this.feed.flush(dt),
     ];
+  }
+
+  _syncDevVisibility() {
+    if (this.craftChip) {
+      this.craftChip.style.display = isDevFeatureOn('enableCraft') ? '' : 'none';
+    }
+    if (this.stanceRow) {
+      this.stanceRow.style.display = isDevFeatureOn('enableBreathingStyles') ? '' : 'none';
+    }
   }
 
   _buildCornerChips() {
@@ -212,6 +227,7 @@ export class Hud {
     const craft = el('button', 'ab-chip', '[K] CRAFT', bar);
     craft.type = 'button';
     craft.addEventListener('click', () => this.inspector?.toggleCraft?.());
+    this.craftChip = craft;
     this.renderChip = el('button', 'ab-chip', '', bar);
     this.renderChip.type = 'button';
     this.renderChip.addEventListener('click', () => this.game.toggleRenderPreset?.());
@@ -579,8 +595,8 @@ export class Hud {
           this.critBar.snap(w);
         }
       }
-      // Breathing Style badge & live Form combo pip (I · II · III)
-      if (this.stanceRow) {
+      // Breathing Style badge & live Form combo pip (I · II · III); hidden when locked in Normal Mode
+      if (this.stanceRow && isDevFeatureOn('enableBreathingStyles')) {
         const stInfo = getBreathingStyle(p.stanceId);
         const sId = stInfo.id;
         const form = Math.max(0, Math.min(3, Math.round(num(p.castForm, 0))));
@@ -603,6 +619,15 @@ export class Hud {
             if (on) flashClass(pip, 'pop');
           }
         }
+      }
+      // Show subtle mount prompt when standing near the Dev Vault rideable drake
+      const dmPrompt = p.dragonMount?.promptText?.();
+      if (dmPrompt && !this._prompt) {
+        this._dmPromptShown = true;
+        this.prompt(dmPrompt);
+      } else if (!dmPrompt && this._dmPromptShown && this._prompt === '[@interact] Mount Drake') {
+        this._dmPromptShown = false;
+        this.prompt(null);
       }
     }
     this.hpBar.update(dt);

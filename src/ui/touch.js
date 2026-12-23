@@ -4,6 +4,7 @@ import { injectTouchStyle } from './touchStyle.js';
 import { aimWithoutCursor } from './aim.js';
 import { makeTouchIcon } from './svgArt.js';
 import { getBreathingStyle } from '../entities/player/breathing.js';
+import { isDevFeatureOn } from '../core/devState.js';
 
 // Touch controls for phones / tablets (contract: docs/ARCHITECTURE.md → Touch controls).
 // A thin layer ON TOP of core/input.js: the left-thumb stick feeds input.setVirtualAxis(), the
@@ -51,6 +52,11 @@ const BUTTONS = [
   { id: 'broom', code: '@mount', glyph: '~', label: 'BROOM', extra: true },
   { id: 'ascend', code: '@dodge', glyph: '▲', label: 'UP', flight: true, extra: true },
   { id: 'descend', code: '@sprint', glyph: '▼', label: 'DOWN', flight: true, extra: true },
+  { id: 'dAscend', code: '@dodge', glyph: '▲', label: 'CLIMB', dragon: true, extra: true },
+  { id: 'dDescend', code: '@dragonDown', glyph: '▼', label: 'DIVE', dragon: true, extra: true },
+  { id: 'dBreath', code: '@dragonBreath', glyph: '✦', label: 'FLAME', dragon: true, extra: true },
+  { id: 'dBoost', code: '@sprint', glyph: '»', label: 'BOOST', dragon: true, extra: true },
+  { id: 'dLand', code: '@dragonLand', glyph: '↓', label: 'LAND', dragon: true, extra: true },
 ];
 
 // The wizard's five spells: the display marks match the HUD's SP strip; the action is the player's
@@ -524,7 +530,7 @@ export class TouchControls {
   }
 
   _button(root, def) {
-    const cs = `tc-btn tc-${def.id}${def.tile ? ' tc-tile' : ''}${def.flight ? ' tc-flight' : ''}${def.extra ? ' tc-extra' : ''}`;
+    const cs = `tc-btn tc-${def.id}${def.tile ? ' tc-tile' : ''}${def.flight ? ' tc-flight' : ''}${def.dragon ? ' tc-dragon-btn' : ''}${def.extra ? ' tc-extra' : ''}`;
     const b = el(def.tile ? 'div' : 'button', cs, null, root);
     if (!def.tile) {
       b.type = 'button';
@@ -545,10 +551,16 @@ export class TouchControls {
       if (!this._live() || rec.ids.has(e.pointerId)) return;
       if (def.id === 'cast' && this._castBlocked()) return; // in flight: spells are off, as on PC
       if (def.id === 'stance') {
+        if (!isDevFeatureOn('enableBreathingStyles')) return;
         this.game.player?.cycleStance?.(1);
         b.classList.add('on');
         setTimeout(() => b.classList.remove('on'), 140);
-        try { navigator.vibrate?.(12); } catch { /* optional haptic */ }
+        this._hapticPulse(12);
+        return;
+      }
+      if (def.id === 'dLand') {
+        this.game.player?.dragonMount?.requestDismount?.();
+        this._hapticPulse(10);
         return;
       }
       try {
@@ -791,8 +803,8 @@ export class TouchControls {
     }
     const input = this.game.input;
     input?.setVirtualAxis?.(ax, ay);
-    // while flying, @sprint is DESCEND (Shift): the stick's rim must not sink the broom
-    const flying = this.game.player?.state === 'fly';
+    // while flying (broom or dragon), @sprint is DESCEND/BOOST explicitly: the stick's rim must not press it
+    const flying = this.game.player?.state === 'fly' || this.game.player?.state === 'dragonRide';
     const sprint = !flying && (m >= T.sprintAt || (S.sprint && m >= T.sprintAt - SPRINT_OFF));
     if (sprint !== S.sprint) {
       S.sprint = sprint;
@@ -862,8 +874,8 @@ export class TouchControls {
   _syncButtons() {
     const p = this.game.player, B = this.btn, K = this._keys;
     if (!p || !B) return;
-    // flight: the rim is not sprint; landing with the stick still at the rim resumes sprint
-    const flying = p.state === 'fly';
+    // flight (broom or dragon): the rim is not sprint; dismounting with the stick still at the rim resumes sprint
+    const flying = p.state === 'fly' || p.state === 'dragonRide';
     const S = this.stick, T = CONFIG.touch;
     if (flying) {
       if (S.sprint) {
@@ -925,17 +937,24 @@ export class TouchControls {
       K.lock = lock;
       B.lock.el.classList.toggle('lit', lock);
     }
-    // STANCE: sync aura tint and icon to active Breathing Style
+    // STANCE: hidden in Normal Mode (locked), synced to active Breathing Style when unlocked in Dev Vault
     if (B.stance) {
-      const stInfo = getBreathingStyle(p.stanceId);
-      if (stInfo.id !== K.stance) {
-        K.stance = stInfo.id;
-        setVar(B.stance.el, '--tc-stance', stInfo.hex);
-        B.stance.g.textContent = '';
-        const svg = makeTouchIcon(stInfo.icon, 'tc-svg');
-        if (svg) B.stance.g.appendChild(svg);
-        else B.stance.g.textContent = '◈';
-        if (B.stance.t) B.stance.t.textContent = stInfo.id === 'flame' ? 'FLAME' : stInfo.short;
+      const stanceOn = isDevFeatureOn('enableBreathingStyles');
+      if (stanceOn !== this._stanceOn) {
+        this._stanceOn = stanceOn;
+        B.stance.el.style.display = stanceOn ? '' : 'none';
+      }
+      if (stanceOn) {
+        const stInfo = getBreathingStyle(p.stanceId);
+        if (stInfo.id !== K.stance) {
+          K.stance = stInfo.id;
+          setVar(B.stance.el, '--tc-stance', stInfo.hex);
+          B.stance.g.textContent = '';
+          const svg = makeTouchIcon(stInfo.icon, 'tc-svg');
+          if (svg) B.stance.g.appendChild(svg);
+          else B.stance.g.textContent = '◈';
+          if (B.stance.t) B.stance.t.textContent = stInfo.id === 'flame' ? 'FLAME' : stInfo.short;
+        }
       }
     }
   }
@@ -961,6 +980,22 @@ export class TouchControls {
         if (B.cast?.hold) this._releaseButton(B.cast);
       } else {
         for (const id of ['ascend', 'descend']) if (B[id]?.hold) this._releaseButton(B[id]);
+      }
+    }
+    const dragonRide = p?.state === 'dragonRide';
+    if (dragonRide !== this._dragonRide) {
+      this._dragonRide = dragonRide;
+      u.root.classList.toggle('dragon', dragonRide);
+      // Safely release held buttons when swapping between ground pad and dragon flight arc
+      if (dragonRide) {
+        for (const id of ['attack', 'heavy', 'block', 'dodge', 'cast', 'broom', 'ascend', 'descend']) {
+          if (B[id]?.hold) this._releaseButton(B[id]);
+        }
+        this.padHeld.clear();
+      } else {
+        for (const id of ['dAscend', 'dDescend', 'dBreath', 'dBoost', 'dLand']) {
+          if (B[id]?.hold) this._releaseButton(B[id]);
+        }
       }
     }
     const dim = flying && !p?.debug?.castWhileFlying;
@@ -1291,6 +1326,24 @@ export class TouchControls {
     put('cast', 'cast');
     put('stance', 'stance');
     put('broom', 'broom');
+    // Contextual Dragon flight arc anchored inside the right-thumb zone
+    const dSize = Math.round(58 * bs);
+    const dBig = Math.round(74 * bs);
+    const dRight = maxX - 16;
+    const dBottom = maxY - 18;
+    const placeDragon = (id, x, y, sz = dSize) => {
+      const rec = this.btn?.[id];
+      if (!rec) return;
+      rec.el.style.left = `${Math.max(minX, Math.min(maxX - sz, x)).toFixed(1)}px`;
+      rec.el.style.top = `${Math.max(minY, Math.min(maxY - sz, y)).toFixed(1)}px`;
+      rec.el.style.width = `${sz}px`;
+      rec.el.style.height = `${sz}px`;
+    };
+    placeDragon('dBreath', dRight - dBig, dBottom - dBig, dBig);
+    placeDragon('dAscend', dRight - dSize, dBottom - dBig - dSize - 10, dSize);
+    placeDragon('dDescend', dRight - dBig - dSize - 12, dBottom - dSize, dSize);
+    placeDragon('dBoost', dRight - dBig - dSize - 8, dBottom - dBig - dSize * 0.72, dSize);
+    placeDragon('dLand', dRight - dSize, dBottom - dBig - dSize * 2 - 20, Math.round(52 * bs));
     this.extraGeo = { box: [bx, by, bx + bw, by + cellH], buttons: placed };
   }
 

@@ -245,7 +245,9 @@ export class Multiplayer {
   _sendLocalState() {
     const pl = this.game.player;
     if (!pl) return;
-    const mounted = pl.state === 'ride' && Boolean(pl.horse);
+    const dm = pl.dragonMount;
+    const dmActive = pl.state === 'dragonRide' && Boolean(dm?.active);
+    const horseMounted = pl.state === 'ride' && Boolean(pl.horse);
     this.client.send({
       type: 'state',
       x: pl.position.x,
@@ -260,9 +262,15 @@ export class Multiplayer {
       castForm: pl.castForm ?? 0,
       hp: Math.round(this.isPvp ? this.localHp : (pl.hp ?? 100)),
       maxHp: Math.round(this.isPvp ? this.localMaxHp : (pl.maxHp ?? 100)),
-      mounted,
-      horseYaw: mounted ? (pl.horse.yaw ?? pl.yaw) : pl.yaw,
-      horseSpeed: mounted ? (pl.horse.speed ?? 0) : 0,
+      mounted: horseMounted || dmActive,
+      mountType: dmActive ? 'dragon' : horseMounted ? 'horse' : null,
+      mountAlt: dmActive ? (dm.alt ?? 0) : 0,
+      mountBank: dmActive ? (dm.bank ?? 0) : 0,
+      mountScale: dmActive ? (dm.scale ?? 1) : 1,
+      wingPhase: dmActive ? (dm.wingPhase ?? 0) : 0,
+      breathing: dmActive ? Boolean(dm.breathing) : false,
+      horseYaw: dmActive ? (dm.yaw ?? pl.yaw) : horseMounted ? (pl.horse.yaw ?? pl.yaw) : pl.yaw,
+      horseSpeed: dmActive ? (dm.speed ?? 0) : horseMounted ? (pl.horse.speed ?? 0) : 0,
     });
   }
 

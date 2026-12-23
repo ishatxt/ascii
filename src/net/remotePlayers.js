@@ -88,6 +88,57 @@ function buildRemoteHorseMesh() {
   return { root, legs, mats: [coatMat, maneMat, tackMat], tail };
 }
 
+function buildRemoteDragonMesh() {
+  const root = new THREE.Group();
+  root.name = 'remoteDragon';
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x102822, roughness: 0.45, metalness: 0.25 });
+  const crestMat = new THREE.MeshBasicMaterial({ color: 0x4ef0a4 });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff8c38, transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+
+  const body = new THREE.Mesh(ellipsoidGeometry(0.46, 0.36, 1.38, { widthSegs: 12, heightSegs: 8 }), bodyMat);
+  body.position.set(0, 1.24, 0);
+  root.add(body);
+  const neck = new THREE.Mesh(limbGeometry({ length: 1.05, r0: 0.24, r1: 0.16, radial: 8, rings: 4 }), bodyMat);
+  neck.position.set(0, 1.48, 1.08);
+  neck.rotation.x = 0.88;
+  root.add(neck);
+  const head = new THREE.Mesh(ellipsoidGeometry(0.22, 0.18, 0.42, { widthSegs: 8, heightSegs: 6 }), bodyMat);
+  head.position.set(0, 1.72, 1.72);
+  root.add(head);
+  const tail = new THREE.Mesh(limbGeometry({ length: 2.1, r0: 0.2, r1: 0.04, radial: 8, rings: 4 }), bodyMat);
+  tail.position.set(0, 1.12, -2.15);
+  tail.rotation.x = -1.46;
+  root.add(tail);
+  for (let i = 0; i < 4; i++) {
+    const spike = new THREE.Mesh(ellipsoidGeometry(0.05, 0.16, 0.08, { widthSegs: 6, heightSegs: 4 }), crestMat);
+    spike.position.set(0, 1.62 - i * 0.04, 0.72 - i * 0.56);
+    root.add(spike);
+  }
+  const makeWing = (side) => {
+    const piv = new THREE.Group();
+    piv.position.set(side * 0.42, 1.42, 0.22);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.06, 1.15), bodyMat);
+    blade.position.set(side * 1.18, 0, -0.18);
+    piv.add(blade);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.04, 0.12), crestMat);
+    trim.position.set(side * 1.16, 0.03, 0.36);
+    piv.add(trim);
+    root.add(piv);
+    return piv;
+  };
+  const wingL = makeWing(-1);
+  const wingR = makeWing(1);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.95, 5.2, 10, 1, true), flameMat);
+  flame.rotation.x = -Math.PI * 0.5;
+  flame.position.set(0, 1.66, 4.4);
+  flame.visible = false;
+  root.add(flame);
+
+  markCaster(root);
+  root.visible = false;
+  return { root, wingL, wingR, flame, mats: [bodyMat, crestMat, flameMat] };
+}
+
 function makeActorProxy(rp) {
   return {
     get position() { return rp.root.position; },
@@ -211,6 +262,12 @@ export class RemotePlayers {
     }
     if (typeof msg.castForm === 'number') rp.castForm = msg.castForm;
     rp.mounted = Boolean(msg.mounted);
+    rp.mountType = msg.mountType === 'dragon' ? 'dragon' : msg.mountType === 'horse' ? 'horse' : (msg.mounted ? 'horse' : null);
+    rp.mountAlt = Number.isFinite(msg.mountAlt) ? msg.mountAlt : 0;
+    rp.mountBank = Number.isFinite(msg.mountBank) ? msg.mountBank : 0;
+    rp.mountScale = Number.isFinite(msg.mountScale) ? clamp(msg.mountScale, 0.7, 2.0) : 1;
+    rp.wingPhase = Number.isFinite(msg.wingPhase) ? msg.wingPhase : rp.wingPhase;
+    rp.breathing = Boolean(msg.breathing);
     rp.horseYaw = Number.isFinite(msg.horseYaw) ? msg.horseYaw : rp.netYaw;
     rp.horseSpeed = Number.isFinite(msg.horseSpeed) ? msg.horseSpeed : 0;
 
@@ -313,6 +370,12 @@ export class RemotePlayers {
       for (const m of rp.horse.mats) m.dispose();
       rp.horse = null;
     }
+    if (rp.dragon) {
+      this.game.scene?.remove?.(rp.dragon.root);
+      rp.dragon.root.traverse((o) => { if (o.isMesh) o.geometry?.dispose(); });
+      for (const m of rp.dragon.mats) m.dispose();
+      rp.dragon = null;
+    }
     this.game.scene?.remove?.(rp.root);
   }
 
@@ -393,7 +456,7 @@ export class RemotePlayers {
 
       // Mounted horse visual sync.
       if (rp.horse) {
-        rp.horse.root.visible = rp.mounted && rp.alive;
+        rp.horse.root.visible = rp.mounted && rp.mountType !== 'dragon' && rp.alive;
         if (rp.horse.root.visible) {
           rp.horse.root.position.set(rp.x, Math.max(0, rp.y - 1.65), rp.z);
           rp.horse.root.rotation.y = dampAngle(rp.horse.root.rotation.y, rp.horseYaw, 12, dt);
@@ -403,6 +466,23 @@ export class RemotePlayers {
             L.pivot.rotation.x = Math.sin(rp.horsePhase + L.phase) * amp;
           }
           rp.horse.tail.rotation.x = -0.35 - amp * 0.55 + Math.sin(rp.time * 3.5) * 0.08;
+        }
+      }
+      // Compact obsidian-emerald rideable dragon visual sync.
+      if (rp.dragon) {
+        const showDragon = rp.mountType === 'dragon' && rp.alive;
+        rp.dragon.root.visible = showDragon;
+        if (showDragon) {
+          const sc = rp.mountScale || 1;
+          rp.dragon.root.scale.setScalar(sc);
+          rp.dragon.root.position.set(rp.x, Math.max(0, rp.y - 1.55 * sc), rp.z);
+          rp.dragon.root.rotation.y = dampAngle(rp.dragon.root.rotation.y, rp.horseYaw, 12, dt);
+          rp.dragon.root.rotation.z = damp(rp.dragon.root.rotation.z, rp.mountBank, 10, dt);
+          const inAir = rp.mountAlt > 0.35;
+          const flap = inAir ? Math.sin(rp.wingPhase || rp.time * 5.2) * 0.55 : -1.05;
+          rp.dragon.wingL.rotation.z = flap;
+          rp.dragon.wingR.rotation.z = -flap;
+          rp.dragon.flame.visible = Boolean(rp.breathing);
         }
       }
     }
@@ -446,6 +526,12 @@ export class RemotePlayers {
       castId: null,
       castT: 0,
       mounted: Boolean(data.mounted),
+      mountType: data.mountType ?? null,
+      mountAlt: 0,
+      mountBank: 0,
+      mountScale: 1,
+      wingPhase: 0,
+      breathing: false,
       horseYaw: data.horseYaw ?? Math.PI,
       horseSpeed: data.horseSpeed ?? 0,
       horsePhase: 0,
@@ -456,6 +542,7 @@ export class RemotePlayers {
       anim: null,
       batch: null,
       horse: null,
+      dragon: null,
     };
     rp.root.name = `remotePlayer_${rp.id}`;
     rp.root.position.set(rp.x, rp.y, rp.z);
@@ -464,7 +551,9 @@ export class RemotePlayers {
     if (this.game.scene) {
       this._rebuildRig(rp);
       rp.horse = buildRemoteHorseMesh();
+      rp.dragon = buildRemoteDragonMesh();
       this.game.scene.add(rp.horse.root);
+      this.game.scene.add(rp.dragon.root);
       this.game.scene.add(rp.root);
     }
     return rp;

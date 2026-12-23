@@ -52,8 +52,8 @@ export const ACTIONS = [
 ];
 const BY_ID = Object.fromEntries(ACTIONS.map((a) => [a.id, a]));
 
-/** Keys no remap may take: pause, the Lab, quality, fps. */
-export const RESERVED_KEYS = new Set(['Escape', 'F1', 'F2', 'F3', 'Backquote']);
+/** Keys no remap may take: pause, the Lab, quality, fps, Dev Vault. */
+export const RESERVED_KEYS = new Set(['Escape', 'F1', 'F2', 'F3', 'F9', 'Backquote']);
 /** Pad buttons no remap may take: Menu (pause). The sticks' axes are never bindable. */
 export const RESERVED_PAD = new Set([9]);
 export const PAD_BUTTONS = 16;

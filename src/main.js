@@ -17,7 +17,8 @@ import { Player } from './entities/player/player.js';
 import { Spellbook } from './entities/player/spells.js';
 import { OwlCompanion } from './entities/owl.js';
 import { Teleport } from './entities/player/teleport.js';
-import { LEVELS, levelFromSearch, applyLevel, levelUrl, withStage } from './levels/index.js';
+import { DEFAULT_LEVEL, LEVELS, levelFromSearch, applyLevel, levelUrl, withStage } from './levels/index.js';
+import { devState } from './core/devState.js';
 import { HERO_LOOKS, LOOK_IDS, heroLookFromSearch, heroLookUrl } from './entities/player/gear/looks.js';
 import { Hud } from './ui/hud.js';
 import { LoadingScreen } from './ui/loading.js';
@@ -72,7 +73,9 @@ async function boot() {
   // the level (`?level=ash`; levels/index.js): its world overrides land in CONFIG.world before any
   // module reads them
   // (`?stage=lab`: the same boss on the training room, the lab stage)
-  const level = withStage(levelFromSearch(location.search), location.search);
+  const rawLevel = levelFromSearch(location.search);
+  const gatedLevel = rawLevel.id === 'i++' && !devState.devUnlocked ? DEFAULT_LEVEL : rawLevel;
+  const level = withStage(gatedLevel, location.search);
   applyLevel(level);
   // the hero's look (`?heroLook=knight`; gear/looks.js): the wizard by default, the knight, grim,
   // vampire and witch one parameter away
@@ -95,8 +98,9 @@ async function boot() {
     THREE,
     CONFIG,
     level,
-    // the stage picker (title screen, Lab): every level, and a reload into one of them
-    levels: LEVELS.map((L) => ({ id: L.id, name: L.name })),
+    // Public Realm Select excludes experimental Dev realms (`i++`); Dev Vault uses `allLevels`.
+    levels: LEVELS.filter((L) => L.id !== 'i++').map((L) => ({ id: L.id, name: L.name })),
+    allLevels: LEVELS.map((L) => ({ id: L.id, name: L.name })),
     pickLevel(id) {
       loader.show('Traversing the Mist...', 0.25);
       setTimeout(() => location.assign(levelUrl(id, location.href)), 90);
@@ -295,6 +299,10 @@ async function boot() {
       const k = 1 - clamp((dist - DC.within) / Math.max(0.5, DC.fade ?? 4), 0, 1);
       zoomOut += DC.zoom * k * (game.cameraRig.defaultDistance / CONFIG.camera.distance);
     }
+    if (game.player?.dragonMount?.active && game.player.dragonMount.airborne) {
+      const baseD = game.cameraRig.defaultDistance || CONFIG.camera.distance;
+      zoomOut = Math.max(zoomOut, baseD * 0.25);
+    }
     game.cameraRig.extraZoom = damp(game.cameraRig.extraZoom, zoomOut, 2.5, dt);
     game.cameraRig.update(dt, focus);
   };
@@ -406,7 +414,9 @@ async function boot() {
     safe('spells', () => game.spells.update(dt));
     safe('owl', () => game.owl.update(dt));
     safe('mp', () => game.mp?.update(dt));
-    safe('dragon', () => game.dragon?.update?.(dt)); // no boss on a testing ground (the Grass Field)
+    if (!(devState.devUnlocked && devState.bossAiPaused)) {
+      safe('dragon', () => game.dragon?.update?.(dt)); // no boss on a testing ground (the Grass Field)
+    }
     safe('pilot', () => game.pilot?.update(dt)); // the Lab's keys on the boss, after his own update
     safe('world', () => game.world.update(dt));
     game.lights.update(fxDt, lightsAt ?? game.player.position);
@@ -439,12 +449,15 @@ async function boot() {
     const pObj = game.player?.object3d;
     const dObj = game.dragon?.object3d;
     const oObj = game.owl?.group;
+    const dmObj = game.player?.dragonMount?.enabled ? game.player.dragonMount.group : null;
     const pGY = hFn && pObj ? hFn(pObj.position.x, pObj.position.z) : 0;
     const dGY = hFn && dObj ? hFn(dObj.position.x, dObj.position.z) : 0;
     const oGY = hFn && oObj ? hFn(oObj.position.x, oObj.position.z) : 0;
+    const dmGY = hFn && dmObj ? hFn(dmObj.position.x, dmObj.position.z) : 0;
     if (pObj && pGY) pObj.position.y += pGY;
     if (dObj && dGY) dObj.position.y += dGY;
     if (oObj && oGY) oObj.position.y += oGY;
+    if (dmObj && dmGY) dmObj.position.y += dmGY;
 
     try {
       safe('camera', () => updateCameraFocus(realDt));
@@ -452,6 +465,9 @@ async function boot() {
       safe('view', () => (viewAt = applyViewOverride()));
       lightsAt = viewAt;
       updateSharedUniforms(viewAt);
+      if (devState.devUnlocked && Number.isFinite(devState.fogFar) && U?.uFogFar) {
+        U.uFogFar.value = devState.fogFar;
+      }
       safe('hud', () => game.hud.update(realDt));
       safe('audio', () => game.audio.update(realDt));
 
@@ -463,9 +479,11 @@ async function boot() {
       if (pObj && pGY) pObj.position.y -= pGY;
       if (dObj && dGY) dObj.position.y -= dGY;
       if (oObj && oGY) oObj.position.y -= oGY;
+      if (dmObj && dmGY) dmObj.position.y -= dmGY;
     }
   };
   addEventListener('pagehide', () => {
+    game.player?.dragonMount?.dispose?.();
     game.world?.dispose?.();
     pipeline.dispose?.();
   });

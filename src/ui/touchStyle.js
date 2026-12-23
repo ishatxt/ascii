@@ -369,6 +369,26 @@ html.avadra-touch #game { cursor: default; image-rendering: pixelated; }
 .tc-root.fly .tc-broom { border-color: rgba(216, 184, 106, 0.75); }
 .tc-root.fly .tc-broom .g { color: var(--tc-gold); text-shadow: 0 0 8px rgba(216, 184, 106, 0.8); }
 .tc-root:not(.fly) .tc-flight { display: none; }
+.tc-root:not(.dragon) .tc-dragon-btn { display: none; }
+.tc-root.dragon .tc-pad,
+.tc-root.dragon .tc-spells,
+.tc-root.dragon .tc-cast,
+.tc-root.dragon .tc-broom,
+.tc-root.dragon .tc-stance,
+.tc-root.dragon .tc-flight { display: none !important; }
+.tc-btn.tc-dragon-btn {
+  border-color: rgba(88, 224, 152, 0.55);
+  background: radial-gradient(circle at 42% 35%, rgba(16, 44, 34, 0.74), rgba(4, 10, 9, 0.86));
+  color: #e6f7ee;
+}
+.tc-btn.tc-dBreath {
+  border-color: rgba(255, 138, 61, 0.82);
+  box-shadow: 0 0 18px rgba(255, 110, 42, 0.24), inset 0 0 14px rgba(255, 138, 61, 0.14);
+}
+.tc-btn.tc-dBreath .g { font-size: 24px; color: #ffad5c; }
+.tc-btn.tc-dLand {
+  border-color: rgba(216, 184, 106, 0.62);
+}
 
 /* ================================================================
    Ergonomic Arcane-Glass Circular Controls, Ripple, Cooldown Sweep

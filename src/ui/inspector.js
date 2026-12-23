@@ -1,4 +1,5 @@
 import { CONFIG } from '../core/config.js';
+import { isDevFeatureOn, subscribeDevState } from '../core/devState.js';
 import { el, num } from './dom.js';
 
 // Toggleable hairline Inventory / Gear [I] & Craft / Look 3D curved-glyph turntable [K] modal.
@@ -461,8 +462,15 @@ export class Inspector {
         e.preventDefault();
         this.toggleInventory();
       } else if (e.code === 'KeyK' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (!isDevFeatureOn('enableCraft')) return;
         e.preventDefault();
         this.toggleCraft();
+      }
+    });
+    subscribeDevState(() => {
+      if (!isDevFeatureOn('enableCraft') && this.craftOpen) {
+        this.craftOpen = false;
+        this._syncOpen();
       }
     });
   }
@@ -569,6 +577,7 @@ export class Inspector {
 
   toggleCraft(force) {
     const next = typeof force === 'boolean' ? force : !this.craftOpen;
+    if (next && !isDevFeatureOn('enableCraft')) return;
     this.craftOpen = next;
     if (next) this._seenCraft = true;
     this._syncOpen();

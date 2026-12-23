@@ -4,6 +4,7 @@ import { clamp, damp, dampAngle, lerp, smoothstep, wrapAngle } from '../core/mat
 import { createSurfaceGlyphMaterial, FLAG } from '../render/materials.js';
 import { markCaster } from '../render/pipeline.js';
 import { ellipsoidGeometry, limbGeometry, hornGeometry } from '../render/glyphGeometry.js';
+import { isDevFeatureOn } from '../core/devState.js';
 
 // The wizard's owl companion: a clean, high-density articulated 3D ASCII owl rendered through
 // the surface-glyph material (`FLAG.ART`). Uses smooth, high-segment sculpted forms, clean
@@ -105,11 +106,37 @@ export class OwlCompanion {
     this._letterMesh = null;
     this._mats = null;
 
+    this._built = false;
+    this.enabled = !!game.scene && isDevFeatureOn('enableOwl');
     if (this.enabled) {
       this._build();
+      this._built = true;
       this.game.scene.add(this.group);
       markCaster(this.group);
       this._resetPose();
+    } else {
+      this.group.visible = false;
+    }
+  }
+
+  /** Live-toggle the Owl companion from the Dev Vault without reloading. */
+  setActive(on) {
+    const want = Boolean(on) && !!this.game.scene;
+    if (want && !this._built) {
+      this._build();
+      this._built = true;
+      markCaster(this.group);
+    }
+    this.enabled = want;
+    if (want) {
+      if (!this.group.parent) this.game.scene.add(this.group);
+      this.group.visible = true;
+      this._resetPose();
+    } else {
+      this.group.visible = false;
+      if (this.group.parent) this.group.parent.remove(this.group);
+      this._carryingLetter = false;
+      this._pendingMessage = null;
     }
   }
 
