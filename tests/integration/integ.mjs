@@ -39,6 +39,7 @@ const { ARTS } = await imp('src/entities/player/bossArts.js');
 const { Teleport, TELEPORT } = await imp('src/entities/player/teleport.js');
 const { FLIGHT } = await imp('src/entities/player/flight.js');
 const { HORSE } = await imp('src/entities/horse/horse.js');
+const { verifyDevPassphrase, setDevFlag, lockDevMode } = await imp('src/core/devState.js');
 const { DIM: HERO_DIM, setHeroGlyphScale } = await imp('src/entities/player/model.js');
 const { P: POSE, WARD_CAST } = await imp('src/entities/player/anim.js');
 const { Dragon } = await imp('src/entities/dragon/dragon.js');
@@ -10710,8 +10711,23 @@ async function scenarioHorse() {
   const states = new Set();
   G.watch = (n, d) => { if (n === 'player:horse') states.add(d?.state); };
 
+  // Normal Mode (Dev Vault locked): Dragon is the default public mount on every map; Horse is completely hidden.
+  lockDevMode();
+  assert(!h?.enabled && !h.group.visible && h.group.parent === null, 'in Normal Mode, the horse is hidden and unmounted');
+  assert(p.dragonMount?.enabled && p.dragonMount.group.visible && p.dragonMount.group.parent === game.scene, 'in Normal Mode, the rideable dragon spawns automatically on field');
+  const other = build({ level: { id: 'ash' } });
+  assert(!other.game.player.horse.enabled && other.game.player.horse.group.parent === null, 'no horse is built on a boss level while locked');
+  assert(other.game.player.dragonMount?.enabled && other.game.player.dragonMount.group.visible, 'the rideable dragon also spawns on boss arenas');
+
+  // Unlock Dev Vault and enable the archived Horse mount to test all Horse mechanics.
+  const unlocked = await verifyDevPassphrase('avadra2026');
+  assert(unlocked.ok, 'Dev Vault unlocks with default passphrase');
+  setDevFlag('enableHorseMount', true);
+  h.setActive(true, { summon: false });
+  run(G, 0.15, { passive: true });
+
   // one horse, at a clear meadow point, inside the walking bound
-  assert(h?.enabled && h.group.visible && h.group.parent === game.scene, 'the field has its one horse, drawn in the scene');
+  assert(h?.enabled && h.group.visible && h.group.parent === game.scene, 'with Dev Vault Horse enabled, the field has its one horse, drawn in the scene');
   assert(game.scene.children.filter((c) => c.name === 'magicalHorse').length === 1, 'exactly one horse object is in the scene');
   const home = { x: h.group.position.x, z: h.group.position.z };
   assert(Number.isFinite(home.x + home.z), `the horse spawns at a finite point (${home.x.toFixed(1)}, ${home.z.toFixed(1)})`);
@@ -10720,9 +10736,6 @@ async function scenarioHorse() {
   for (const c of game.world.colliders.circles) {
     assert(Math.hypot(home.x - c.x, home.z - c.z) >= c.r + HORSE.radius - 1e-6, `the spawn clears the ${c.tag} collider`);
   }
-  // no horse on a boss level
-  const other = build({ level: { id: 'ash' } });
-  assert(!other.game.player.horse.enabled && other.game.player.horse.group.parent === null, 'no horse is built on a boss level');
 
   // the contextual prompt beside it
   p.position.set(home.x, 0, home.z + 1.4);
@@ -10860,6 +10873,7 @@ async function scenarioHorse() {
   const e0 = errors.length;
   run(G, 0.3, { passive: true });
   assert(errors.length === e0, 'the ride runs without errors');
+  lockDevMode();
   CONFIG.world.bossTriggerZ = trig.z;
   CONFIG.world.wakeRadius = trig.r;
   return G;

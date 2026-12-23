@@ -620,13 +620,18 @@ export class Hud {
           }
         }
       }
-      // Show subtle mount prompt when standing near the Dev Vault rideable drake
-      const dmPrompt = p.dragonMount?.promptText?.();
-      if (dmPrompt && !this._prompt) {
-        this._dmPromptShown = true;
-        this.prompt(dmPrompt);
-      } else if (!dmPrompt && this._dmPromptShown && this._prompt === '[@interact] Mount Drake') {
+      // Show clean flight hint while riding or contextual mount prompt beside perched drake
+      const dmFlightHint = p.state === 'dragonRide' ? 'Space Climb · C/Ctrl Land · Shift Boost · LMB Flame · G Dismount' : null;
+      const dmPrompt = dmFlightHint ?? p.dragonMount?.promptText?.();
+      if (dmPrompt && (dmFlightHint || !this._prompt || this._dmPromptShown)) {
+        if (this._prompt !== dmPrompt) {
+          this._dmPromptShown = true;
+          this._dmPromptText = dmPrompt;
+          this.prompt(dmPrompt);
+        }
+      } else if (!dmPrompt && this._dmPromptShown && this._prompt === this._dmPromptText) {
         this._dmPromptShown = false;
+        this._dmPromptText = null;
         this.prompt(null);
       }
     }

@@ -17,7 +17,7 @@ import { Flurry } from './flurry.js';
 import { BroomFlight } from './flight.js';
 import { MagicalHorse } from '../horse/horse.js';
 import { RideableDragon } from '../dragon/mountDragon.js';
-import { devState, isDevFeatureOn } from '../../core/devState.js';
+import { devState, isDevFeatureOn, isDragonMountOn } from '../../core/devState.js';
 import { DEFAULT_STANCE_ID, getBreathingStyle, nextBreathingStyle, stanceShiftEnvelope } from './breathing.js';
 
 // The Wanderer. Owns input → state machine → movement/collision → animation → sword hits → FX.
@@ -360,7 +360,7 @@ export class Player {
     // the one magical horse of the Grass Field (entities/horse/horse.js): riding it is state 'ride';
     // it disables itself on every other level (no horse in a boss arena)
     this.horse = new MagicalHorse(game, this);
-    // Sleek compact obsidian-emerald rideable dragon (gated behind Dev Vault -> enableDragonMount)
+    // Sleek compact obsidian-emerald rideable dragon (default public mount on every map)
     this.dragonMount = new RideableDragon(game, this);
     // camera lean (model.js LEAN): visual only; hits and the dragon's aim use unleaned positions
     this.lean = installLean(this.object3d, this.drawScale);
@@ -372,6 +372,7 @@ export class Player {
     game.scene.add(this.object3d);
     const s = CONFIG.world.playerSpawn;
     this.respawn(s.x, s.z);
+    this.dragonMount?.spawnForLevel?.();
   }
 
   // ------------------------------------------------------------------ contract
@@ -739,8 +740,9 @@ export class Player {
     this.anim.reset();
     this.fx.reset();
     this.sweep.valid = false;
-    this.horse?.reset?.(); // the meadow's horse goes back to its point (it never moves the hero)
-    this.dragonMount?.forceDismount?.();
+    this.horse?.reset?.(); // Dev Vault horse goes back to its point (it never moves the hero)
+    if (this.dragonMount?.active) this.dragonMount.forceDismount();
+    else if (this.dragonMount?.enabled) this.dragonMount.spawnForLevel();
     this._updateMaterials(0);
     this.game.world?.setPusher?.(0, this.position.x, 0, this.position.z, TUNE.pusher);
   }
@@ -964,9 +966,9 @@ export class Player {
       return;
     }
     if (inp.actPressed('mount')) this.flight?.requestMount?.();
-    // G summons/mounts the compact obsidian-emerald dragon when enabled in the Dev Vault.
-    if (inp.pressed?.('KeyG') && isDevFeatureOn('enableDragonMount') && this.dragonMount?.toggleMount?.()) return;
-    // E beside the dragon (Dev) or meadow horse mounts it; bonfire rest keeps its own E.
+    // G summons/mounts the compact obsidian-emerald dragon (default public mount on every map).
+    if (inp.pressed?.('KeyG') && isDragonMountOn() && this.dragonMount?.toggleMount?.()) return;
+    // E beside the perched dragon or Dev Vault horse mounts it; bonfire rest keeps its own E.
     if (inp.actPressed('interact') && (this.dragonMount?.tryMount?.() || this.horse?.tryMount?.())) return;
     if (inp.actPressed('teleport')) this.game.teleport?.use?.();
     if (inp.actPressed('dodge')) this._buffer('roll');

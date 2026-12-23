@@ -299,9 +299,12 @@ async function boot() {
       const k = 1 - clamp((dist - DC.within) / Math.max(0.5, DC.fade ?? 4), 0, 1);
       zoomOut += DC.zoom * k * (game.cameraRig.defaultDistance / CONFIG.camera.distance);
     }
-    if (game.player?.dragonMount?.active && game.player.dragonMount.airborne) {
+    const dm = game.player?.dragonMount;
+    if (dm?.active && dm.airborne) {
       const baseD = game.cameraRig.defaultDistance || CONFIG.camera.distance;
       zoomOut = Math.max(zoomOut, baseD * 0.25);
+    } else if (game.player?.state !== 'ride' && game.cameraRig?.rideFeel > 0) {
+      game.cameraRig.setRideFeel(0);
     }
     game.cameraRig.extraZoom = damp(game.cameraRig.extraZoom, zoomOut, 2.5, dt);
     game.cameraRig.update(dt, focus);

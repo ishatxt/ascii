@@ -374,8 +374,16 @@ html.avadra-touch #game { cursor: default; image-rendering: pixelated; }
 .tc-root.dragon .tc-spells,
 .tc-root.dragon .tc-cast,
 .tc-root.dragon .tc-broom,
+.tc-root.dragon .tc-dragon,
 .tc-root.dragon .tc-stance,
 .tc-root.dragon .tc-flight { display: none !important; }
+.tc-btn.tc-dragon {
+  border-color: rgba(88, 224, 152, 0.56) !important;
+  color: #8bf0bd !important;
+}
+.tc-btn.tc-dragon .t {
+  color: rgba(214, 246, 228, 0.92) !important;
+}
 .tc-btn.tc-dragon-btn {
   border-color: rgba(88, 224, 152, 0.55);
   background: radial-gradient(circle at 42% 35%, rgba(16, 44, 34, 0.74), rgba(4, 10, 9, 0.86));

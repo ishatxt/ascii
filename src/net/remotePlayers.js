@@ -264,6 +264,7 @@ export class RemotePlayers {
     rp.mounted = Boolean(msg.mounted);
     rp.mountType = msg.mountType === 'dragon' ? 'dragon' : msg.mountType === 'horse' ? 'horse' : (msg.mounted ? 'horse' : null);
     rp.mountAlt = Number.isFinite(msg.mountAlt) ? msg.mountAlt : 0;
+    rp.mountPitch = Number.isFinite(msg.mountPitch) ? msg.mountPitch : 0;
     rp.mountBank = Number.isFinite(msg.mountBank) ? msg.mountBank : 0;
     rp.mountScale = Number.isFinite(msg.mountScale) ? clamp(msg.mountScale, 0.7, 2.0) : 1;
     rp.wingPhase = Number.isFinite(msg.wingPhase) ? msg.wingPhase : rp.wingPhase;
@@ -477,6 +478,7 @@ export class RemotePlayers {
           rp.dragon.root.scale.setScalar(sc);
           rp.dragon.root.position.set(rp.x, Math.max(0, rp.y - 1.55 * sc), rp.z);
           rp.dragon.root.rotation.y = dampAngle(rp.dragon.root.rotation.y, rp.horseYaw, 12, dt);
+          rp.dragon.root.rotation.x = damp(rp.dragon.root.rotation.x, rp.mountPitch || 0, 10, dt);
           rp.dragon.root.rotation.z = damp(rp.dragon.root.rotation.z, rp.mountBank, 10, dt);
           const inAir = rp.mountAlt > 0.35;
           const flap = inAir ? Math.sin(rp.wingPhase || rp.time * 5.2) * 0.55 : -1.05;
@@ -528,6 +530,7 @@ export class RemotePlayers {
       mounted: Boolean(data.mounted),
       mountType: data.mountType ?? null,
       mountAlt: 0,
+      mountPitch: 0,
       mountBank: 0,
       mountScale: 1,
       wingPhase: 0,

@@ -211,6 +211,11 @@ const TOUCH_ICON_PATHS = {
   tempest: `<g stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
     <path d="M13.5 3 L6 13 H12 L10.5 21 L18 11 H12 Z" fill="currentColor" fill-opacity="0.22"/>
   </g>`,
+  dragon: `<g stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 6 C9 4 5.5 4.5 3 8 C6 8.5 7.5 10 8.5 12 C6.5 12.5 5 14 4.5 16 C7.5 15 10 14.8 12 17 C14 14.8 16.5 15 19.5 16 C19 14 17.5 12.5 15.5 12 C16.5 10 18 8.5 21 8 C18.5 4.5 15 4 12 6 Z" fill="currentColor" fill-opacity="0.22"/>
+    <path d="M12 6 L12 18.5" stroke-width="1.3"/>
+    <circle cx="12" cy="9.5" r="1.2" fill="currentColor" stroke="none"/>
+  </g>`,
 };
 
 /** Crisp inline SVG icon for mobile controls and quick-toggle HUD actions. */

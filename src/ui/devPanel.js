@@ -279,7 +279,7 @@ export class DevPanel {
     xBtn.type = 'button';
     xBtn.addEventListener('click', () => this.close());
 
-    el('div', '', 'Enter the Dev passphrase to unlock i++, Craft, Breathing Styles, Owl, Rideable Dragon, and archived sandbox tools.', this.lockCard);
+    el('div', '', 'Enter the Dev passphrase to unlock i++, Craft, Breathing Styles, Owl, Horse Mount, and archived sandbox tools.', this.lockCard);
 
     this.pwForm = el('form', '', null, this.lockCard);
     this.pwInput = el('input', 'ab-dev-input', null, this.pwForm);
@@ -409,8 +409,24 @@ export class DevPanel {
       this.game.owl?.setActive?.(on);
     });
 
-    el('div', 'ab-dev-sec', 'Compact Rideable Dragon (Obsidian-Emerald)', pane);
-    this._mkToggle(pane, 'enableDragonMount', 'Enable Rideable Dragon [G]', (on) => {
+    el('div', 'ab-dev-sec', 'Horse Mount (Dev Vault)', pane);
+    this._mkToggle(pane, 'enableHorseMount', 'Enable Starlit Horse Mount [E]', (on) => {
+      this.game.player?.horse?.setActive?.(on, { summon: on });
+    });
+    const hGrid = el('div', 'ab-dev-grid', null, pane);
+    this._mkBtn(hGrid, 'Summon Horse Here', () => {
+      setDevFlag('enableHorseMount', true);
+      this.game.player?.horse?.setActive?.(true, { summon: true });
+      this.game.hud?.log?.('Summoned Starlit Horse beside player.', 'system');
+      this.close();
+    });
+    this._mkBtn(hGrid, 'Dismiss Horse', () => {
+      setDevFlag('enableHorseMount', false);
+      this.game.player?.horse?.setActive?.(false);
+    });
+
+    el('div', 'ab-dev-sec', 'Rideable Dragon Tuning (Default Public Mount [G])', pane);
+    this._mkToggle(pane, 'enableDragonMount', 'Show Rideable Dragon [G]', (on) => {
       if (on) this.game.player?.dragonMount?.summonNearPlayer?.();
       else this.game.player?.dragonMount?.enable?.(false);
     });
@@ -420,13 +436,13 @@ export class DevPanel {
       this.game.player?.dragonMount?.toggleMount?.();
       this.close();
     });
-    this._mkBtn(dGrid, 'Dismount / Dismiss', () => {
-      this.game.player?.dragonMount?.enable?.(false);
-      setDevFlag('enableDragonMount', false);
+    this._mkBtn(dGrid, 'Respawn at Clearing', () => {
+      setDevFlag('enableDragonMount', true);
+      this.game.player?.dragonMount?.spawnForLevel?.();
     });
 
     const scaleRow = el('div', 'ab-dev-row', null, pane);
-    el('span', '', 'Dragon Scale', scaleRow);
+    el('span', '', 'Dragon Scale (Dev Override)', scaleRow);
     this.scaleLbl = el('span', '', `${devState.dragonScale.toFixed(1)}×`, scaleRow);
     this.scaleSlider = el('input', 'ab-dev-slider', null, pane);
     this.scaleSlider.type = 'range';
@@ -576,9 +592,12 @@ export class DevPanel {
 
   lockAndRestore() {
     this.game.owl?.setActive?.(false);
-    this.game.player?.dragonMount?.enable?.(false);
+    this.game.player?.horse?.setActive?.(false);
     this.game.hud?.inspector?.toggleCraft?.(false);
     lockDevMode();
+    // Keep the Rideable Dragon active as the default public mount at sleek 1.0x scale
+    this.game.player?.dragonMount?.setScale?.(1.0);
+    this.game.player?.dragonMount?.enable?.(true);
     this.close();
     this.game.hud?.log?.('Dev Vault locked. Returned to Normal Mode.', 'system');
     // If currently inside Dev-only realm i++, return cleanly to default stable realm

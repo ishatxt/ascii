@@ -4,6 +4,7 @@ import { clamp, damp, dampAngle, lerp, smoothstep, TAU, wrapAngle } from '../../
 import { createSurfaceGlyphMaterial, FLAG } from '../../render/materials.js';
 import { markCaster } from '../../render/pipeline.js';
 import { ellipsoidGeometry, limbGeometry, hornGeometry } from '../../render/glyphGeometry.js';
+import { isDevFeatureOn } from '../../core/devState.js';
 
 // Realistic White Horse (clean equine anatomy + spring-damper mane & tail physics).
 // Drop-in compatible with world/field.js (`horseSpawn`), player.js / anim.js (`horseRide`),
@@ -105,6 +106,7 @@ export class MagicalHorse {
     this.bodyGroup = new THREE.Group();
 
     this._mats = null;
+    this._built = false;
     this._legs = [];
     this._maneLocks = [];
     this._forelock = null;
@@ -129,13 +131,67 @@ export class MagicalHorse {
     };
 
     this._build();
-    if (!this.enabled) {
+    if (!this.enabled || !isDevFeatureOn('enableHorseMount')) {
+      this.enabled = false;
       this.group.visible = false;
       return;
     }
     this.game.scene?.add(this.group);
     markCaster(this.group);
     this._placeAtHome();
+  }
+
+  /** Enable/disable the horse dynamically from the Dev Vault (optionally summoning beside the player). */
+  setActive(on, { summon = false } = {}) {
+    const want = Boolean(on) && isDevFeatureOn('enableHorseMount');
+    if (!want) {
+      if (this.player?.state === 'ride') this.cancel('devLock');
+      this.enabled = false;
+      this.mode = 'idle';
+      this.speed = 0;
+      this.dashT = 0;
+      this.group.visible = false;
+      if (this.group.parent) this.group.parent.remove(this.group);
+      return false;
+    }
+    if (!this._built) this._build({ force: true });
+    if (!this.group.parent && this.game.scene) {
+      this.game.scene.add(this.group);
+      markCaster(this.group);
+    }
+    this.enabled = true;
+    this.group.visible = true;
+    if (summon) {
+      this.summonNearPlayer();
+    } else if (!Number.isFinite(this._home.x + this._home.z) || (this._home.x === 0 && this._home.z === 0)) {
+      this.summonNearPlayer();
+    } else {
+      this._placeAtHome();
+    }
+    return true;
+  }
+
+  summonNearPlayer() {
+    if (!isDevFeatureOn('enableHorseMount')) return false;
+    const p = this.player;
+    const base = p?.position
+      ? { x: p.position.x + Math.sin((p.yaw ?? 0) + 1.05) * 3.0, z: p.position.z + Math.cos((p.yaw ?? 0) + 1.05) * 3.0 }
+      : (this._spawnPreference() ?? { x: 4, z: 4 });
+    const spot = this._safeSpawn(base);
+    this._home.set(spot.x, 0, spot.z);
+    if (!this._built) this._build({ force: true });
+    if (!this.group.parent && this.game.scene) {
+      this.game.scene.add(this.group);
+      markCaster(this.group);
+    }
+    this.enabled = true;
+    this.mode = 'idle';
+    this.speed = 0;
+    this.dashT = 0;
+    this.yaw = p?.yaw ?? 0;
+    this.group.visible = true;
+    this._placeAtHome();
+    return true;
   }
 
   // ------------------------------------------------------------------ build / spawn
@@ -182,29 +238,37 @@ export class MagicalHorse {
     return out;
   }
 
-  _build() {
+  _build({ force = false } = {}) {
+    if (this._built) return;
+    if (!force && !isDevFeatureOn('enableHorseMount')) {
+      this.enabled = false;
+      return;
+    }
     const U = this.game.U;
     if (!U) return;
-    const coat = createSurfaceGlyphMaterial(U, { ...COAT, wyrm: COAT, flag: FLAG.ART, glowMask: 1, seed: 1.7 });
-    const mane = createSurfaceGlyphMaterial(U, { ...MANE, wyrm: MANE, flag: FLAG.ART, glowMask: 1, seed: 4.3 });
-    const tack = createSurfaceGlyphMaterial(U, { ...TACK, wyrm: TACK, flag: FLAG.ART, glowMask: 1, seed: 7.1 });
-    const gold = createSurfaceGlyphMaterial(U, { ...GOLD, wyrm: GOLD, flag: FLAG.ART, glowMask: 1, seed: 11.3 });
-    const steel = createSurfaceGlyphMaterial(U, { ...STEEL, wyrm: STEEL, flag: FLAG.ART, glowMask: 1, seed: 14.7 });
-    const eye = createSurfaceGlyphMaterial(U, { ...EYE, wyrm: EYE, flag: FLAG.ART, glowMask: 1, seed: 9.9 });
-
-    this.coatMat = coat;
-    this.maneMat = mane;
-    this.tackMat = tack;
-    this.goldMat = gold;
-    this.steelMat = steel;
-    this.eyeMat = eye;
-    this._mats = [coat, mane, tack, gold, steel, eye];
-
-    const pref = this._spawnPreference();
+    const pref = this._spawnPreference() ?? (force ? { x: (this.player?.position?.x ?? 0) + 3, z: (this.player?.position?.z ?? 0) + 2 } : null);
     if (!pref) {
       this.enabled = false;
       return;
     }
+    if (!this._mats) {
+      const coat = createSurfaceGlyphMaterial(U, { ...COAT, wyrm: COAT, flag: FLAG.ART, glowMask: 1, seed: 1.7 });
+      const mane = createSurfaceGlyphMaterial(U, { ...MANE, wyrm: MANE, flag: FLAG.ART, glowMask: 1, seed: 4.3 });
+      const tack = createSurfaceGlyphMaterial(U, { ...TACK, wyrm: TACK, flag: FLAG.ART, glowMask: 1, seed: 7.1 });
+      const gold = createSurfaceGlyphMaterial(U, { ...GOLD, wyrm: GOLD, flag: FLAG.ART, glowMask: 1, seed: 11.3 });
+      const steel = createSurfaceGlyphMaterial(U, { ...STEEL, wyrm: STEEL, flag: FLAG.ART, glowMask: 1, seed: 14.7 });
+      const eye = createSurfaceGlyphMaterial(U, { ...EYE, wyrm: EYE, flag: FLAG.ART, glowMask: 1, seed: 9.9 });
+
+      this.coatMat = coat;
+      this.maneMat = mane;
+      this.tackMat = tack;
+      this.goldMat = gold;
+      this.steelMat = steel;
+      this.eyeMat = eye;
+      this._mats = [coat, mane, tack, gold, steel, eye];
+    }
+    const { coatMat: coat, maneMat: mane, tackMat: tack, goldMat: gold, steelMat: steel, eyeMat: eye } = this;
+    this._built = true;
     const home = this._safeSpawn(pref);
     this.enabled = true;
     this._home.set(home.x, 0, home.z);
@@ -491,7 +555,7 @@ export class MagicalHorse {
 
   /** A reset (respawn / retry / level reset): off the horse, put it back at its meadow point. */
   reset() {
-    if (!this.enabled) return;
+    if (!this.enabled || !isDevFeatureOn('enableHorseMount')) return;
     if (this.player.state === 'ride') this.player._toLoco(0.12);
     this.mode = 'idle';
     this.modeT = 0;
@@ -513,7 +577,7 @@ export class MagicalHorse {
   }
 
   canMount() {
-    if (!this.enabled || this.riding || !this.player?.alive) return false;
+    if (!this.enabled || !isDevFeatureOn('enableHorseMount') || this.riding || !this.player?.alive) return false;
     const st = this.player.state;
     if (st !== 'idle' && st !== 'run' && st !== 'sprint') return false;
     const g = this.game;
@@ -633,6 +697,10 @@ export class MagicalHorse {
 
   // ------------------------------------------------------------------ per frame
   update(dt) {
+    if (!isDevFeatureOn('enableHorseMount')) {
+      if (this.enabled) this.setActive(false);
+      return;
+    }
     if (!this.enabled) return;
     dt = Number.isFinite(dt) ? clamp(dt, 0, 0.1) : 0;
     this.time += dt;
@@ -1047,6 +1115,7 @@ export class MagicalHorse {
 
   /** The HUD's contextual line (the flow writes the bonfire prompt first; this wins beside the horse). */
   _prompt() {
+    if (!this.enabled || !isDevFeatureOn('enableHorseMount')) return;
     const g = this.game;
     if (g.state !== 'explore' && g.state !== 'boss') return;
     if (g.player?.alive === false) return;

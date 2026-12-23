@@ -129,7 +129,8 @@ function makeDefaultFlags() {
     enableCraft: false,
     enableBreathingStyles: false,
     enableOwl: false,
-    enableDragonMount: false,
+    enableDragonMount: true,
+    enableHorseMount: false,
     dragonScale: 1.0,
     godMode: false,
     speedMul: 1.0,
@@ -235,4 +236,14 @@ export function resetDevFlagsForTests() {
 /** True only when both Dev Mode is unlocked and the named experimental flag is toggled on. */
 export function isDevFeatureOn(flagName) {
   return devState.devUnlocked && Boolean(devState[flagName]);
+}
+
+/** Rideable Dragon is the default public mount on every map (scale slider stays inside Dev Vault). */
+export function isDragonMountOn() {
+  return Boolean(devState.enableDragonMount);
+}
+
+/** Effective dragon scale: locked to sleek 1.0x in Normal Mode, customizable (0.7x-2.0x) in Dev Vault. */
+export function effectiveDragonScale() {
+  return devState.devUnlocked ? Math.max(0.7, Math.min(2.0, Number(devState.dragonScale) || 1.0)) : 1.0;
 }

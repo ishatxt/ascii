@@ -3,31 +3,33 @@ import { clamp, damp, dampAngle, lerp, TAU, wrapAngle } from '../../core/math.js
 import { createSurfaceGlyphMaterial, FLAG } from '../../render/materials.js';
 import { markCaster } from '../../render/pipeline.js';
 import { ellipsoidGeometry, limbGeometry, hornGeometry } from '../../render/glyphGeometry.js';
-import { devState } from '../../core/devState.js';
+import { devState, effectiveDragonScale, isDragonMountOn } from '../../core/devState.js';
 
 // Sleek, compact Rideable Dragon (obsidian-emerald scales + amber-crimson flame breath).
-// Distinct from the giant raid boss: sized ~1.5x the Horse's length so its silhouette reads
-// razor-sharp in the micro-glyph renderer, folds its wings tightly on the ground (zero clipping),
-// and unfurls into articulated flapping climbs and swept-back banking glides in flight.
+// Default public mount across every map: spawns folded in a safe clearing near playerSpawn,
+// rises into articulated flapping climbs and swept-back banking glides, auto-flares to land,
+// and breathes real scorching, rippling, damaging amber-crimson flame cones.
 
 export const RIDE_DRAGON = Object.freeze({
-  mountRange: 4.2,
-  mountTime: 0.45,
-  dismountTime: 0.36,
+  mountRange: 4.5,
+  mountTime: 0.42,
+  dismountTime: 0.34,
   saddleY: 1.56,
   radius: 0.92,
-  groundWalk: 4.6,
-  groundRun: 11.2,
+  groundWalk: 4.8,
+  groundRun: 11.4,
   flySpeed: 19.5,
-  boostSpeed: 31.0,
-  climbSpeed: 12.5,
-  descendSpeed: 11.0,
+  boostSpeed: 31.5,
+  climbSpeed: 12.8,
+  descendSpeed: 11.2,
   swoopSpeed: 18.0,
   minAlt: 0.0,
-  maxAltOffset: 130,
-  turnGround: 2.9,
-  turnAir: 1.75,
-  breathRange: 19.0,
+  maxAltOpen: 130,
+  maxAltArena: 36,
+  maxAltLab: 18,
+  turnGround: 2.95,
+  turnAir: 1.8,
+  breathRange: 19.5,
   breathHalfAngle: 0.36,
   breathDps: 92,
   boundFallback: 320,
@@ -41,6 +43,18 @@ const WING_SKIN = { ...LIT, light: [0.95, 0.62, 0.36, 0.03], strokes: 'axis', st
 const BONE_HORN = { ...LIT, light: [1.08, 0.78, 0.50, 0.03], strokes: 'axis', strokeEdge: 0.46, ink: [0.22, 0.26, 0.24] };
 const SPINE_GLOW = { ...LIT, light: [1.55, 1.15, 0.72, 0.12], strokes: 'none', ink: [0.28, 0.92, 0.64] };
 const EYE_EMBER = { ...LIT, light: [1.85, 1.25, 0.35, 0.18], strokes: 'none', ink: [1.65, 0.76, 0.16] };
+
+const FLAME_CORE = [1.45, 0.88, 0.22];
+const FLAME_MID = [1.22, 0.34, 0.10];
+const FLAME_END = [0.42, 0.08, 0.05];
+const EMBER_HOT = [1.60, 0.78, 0.20];
+const EMBER_END = [0.85, 0.18, 0.06];
+const DUST_COL = [0.76, 0.74, 0.66];
+const DUST_END = [0.34, 0.36, 0.34];
+const STEAM_COL = [0.82, 0.90, 0.95];
+const STEAM_END = [0.55, 0.62, 0.68];
+const WIND_COL = [0.78, 0.94, 0.86];
+const WIND_END = [0.36, 0.58, 0.50];
 
 const ell = (rx, ry, rz, w = 16, h = 12) => ellipsoidGeometry(rx, ry, rz, { widthSegs: w, heightSegs: h });
 
@@ -63,13 +77,21 @@ export class RideableDragon {
     this.boosting = false;
     this.scale = 1.0;
     this.modeT = 0;
+    this._takeoffT = 0;
+    this._wasAirborne = false;
+    this._flare = 0;
+    this._tailLagY = 0;
+    this._tailLagV = 0;
+    this._tailTipLagY = 0;
     this._breathFxT = 0;
     this._breathDmgT = 0;
     this._windFxT = 0;
     this._scorchT = 0;
+    this._breathLight = null;
     this._from = new THREE.Vector3();
     this._fwd = new THREE.Vector3();
     this._jawPos = new THREE.Vector3();
+    this._spawnOut = { x: 0, z: 0 };
     this._mats = [];
     this._geos = [];
 
@@ -123,6 +145,7 @@ export class RideableDragon {
     const chest = new THREE.Mesh(this._geo(ell(0.46, 0.36, 0.72)), mScale);
     chest.position.set(0, 1.18, 0.28);
     this.bodyGroup.add(chest);
+    this.chestMesh = chest;
 
     const belly = new THREE.Mesh(this._geo(ell(0.36, 0.20, 0.92, 12, 8)), mBelly);
     belly.position.set(0, 0.98, 0.02);
@@ -132,14 +155,14 @@ export class RideableDragon {
     pelvis.position.set(0, 1.14, -0.58);
     this.bodyGroup.add(pelvis);
 
-    // Subtle saddle cradle between shoulders (keeps rider's fiery halo unmistakably visible)
+    // Subtle saddle cradle between shoulders (keeps rider's silhouette unmistakably readable)
     const saddle = new THREE.Mesh(this._geo(ell(0.30, 0.07, 0.28, 10, 6)), mHorn);
     saddle.position.set(0, 1.48, 0.08);
     this.bodyGroup.add(saddle);
 
     // Luminous obsidian-emerald dorsal spine crests
     for (let i = 0; i < 6; i++) {
-      const sp = new THREE.Mesh(this._geo(hornGeometry({ length: 0.22 - i * 0.015, r0: 0.055, r1: 0.01, bend: -0.25 })), mSpine);
+      const sp = new THREE.Mesh(this._geo(hornGeometry(0.24 - i * 0.016, 0.055, { radial: 6, curve: -0.25 })), mSpine);
       sp.position.set(0, 1.45 - Math.abs(i - 2) * 0.03, 0.56 - i * 0.26);
       sp.rotation.x = Math.PI * 0.38;
       this.bodyGroup.add(sp);
@@ -184,13 +207,13 @@ export class RideableDragon {
       eye.position.set(s * 0.14, 0.08, 0.24);
       this.headPivot.add(eye);
 
-      const horn = new THREE.Mesh(this._geo(hornGeometry({ length: 0.46, r0: 0.05, r1: 0.008, bend: 0.35 })), mHorn);
+      const horn = new THREE.Mesh(this._geo(hornGeometry(0.48, 0.052, { radial: 6, curve: 0.35 })), mHorn);
       horn.position.set(s * 0.12, 0.14, -0.04);
       horn.rotation.set(-1.12, s * 0.28, -s * 0.22);
       this.headPivot.add(horn);
     }
 
-    // Tapered articulated tail (2 segments for graceful airborne whip)
+    // Tapered articulated tail (2 segments for graceful damped airborne whip)
     this.tailPivot = new THREE.Group();
     this.tailPivot.position.set(0, 1.12, -1.06);
     this.bodyGroup.add(this.tailPivot);
@@ -235,7 +258,7 @@ export class RideableDragon {
       this.legs.push({ piv, ph });
     }
 
-    // Articulated sleek ribbed wings (inner arm -> outer wrist + membrane panels)
+    // Articulated sleek ribbed wings (shoulder -> elbow/outer wrist + membrane panels)
     this.wings = [];
     const innerWingShape = new THREE.Shape();
     innerWingShape.moveTo(0, 0);
@@ -351,6 +374,96 @@ export class RideableDragon {
     return RIDE_DRAGON.saddleY * this.scale;
   }
 
+  _maxAltForMap(baseGround = 0) {
+    const stage = this.game.stage;
+    const lid = this.game.level?.id;
+    if (stage === 'lab') return RIDE_DRAGON.maxAltLab;
+    if (lid === 'ash' || lid === 'starless') return RIDE_DRAGON.maxAltArena;
+    return Math.max(40, RIDE_DRAGON.maxAltOpen - Math.max(0, baseGround));
+  }
+
+  _spawnPreference() {
+    const sp = this.game.CONFIG?.world?.playerSpawn ?? { x: 0, z: 22 };
+    const stage = this.game.stage;
+    const lid = this.game.level?.id;
+    if (stage === 'lab') return { x: sp.x + 4.8, z: sp.z - 5.2 };
+    if (lid === 'cinderwood') return { x: sp.x + 4.5, z: sp.z - 2.5 };
+    if (lid === 'ash' || lid === 'starless') return { x: sp.x + 4.0, z: sp.z - 2.0 };
+    if (lid === 'field' || lid === 'i++') return { x: sp.x + 5.0, z: sp.z - 3.5 };
+    return { x: sp.x + 5.0, z: sp.z - 3.5 };
+  }
+
+  _safeSpawn(pref) {
+    const w = this.game.world;
+    const bound = Number.isFinite(this.game.CONFIG?.world?.playerBound)
+      ? this.game.CONFIG.world.playerBound
+      : RIDE_DRAGON.boundFallback;
+    const bonfire = w?.bonfire ?? this.game.CONFIG?.world?.bonfire ?? null;
+    const circles = w?.colliders?.circles ?? [];
+    const r = RIDE_DRAGON.radius * this.scale;
+
+    const isClear = (x, z) => {
+      if (!Number.isFinite(x + z)) return false;
+      if (Math.hypot(x, z) > bound - r - 2.0) return false;
+      if (bonfire && Math.hypot(x - bonfire.x, z - bonfire.z) < 4.2 + r) return false;
+      const wd = w?.waterDepthAt?.(x, z) ?? 0;
+      if (wd > 0.35) return false;
+      for (let i = 0; i < circles.length; i++) {
+        const c = circles[i];
+        if (Math.hypot(x - c.x, z - c.z) < (c.r ?? 0) + r + 0.5) return false;
+      }
+      return true;
+    };
+
+    if (isClear(pref.x, pref.z)) {
+      this._spawnOut.x = pref.x;
+      this._spawnOut.z = pref.z;
+      return this._spawnOut;
+    }
+
+    // Spiral outward from preferred spot looking for the nearest dry, obstacle-free clearing.
+    for (let ring = 1; ring <= 10; ring++) {
+      const dist = ring * 2.2;
+      const steps = 12;
+      for (let s = 0; s < steps; s++) {
+        const a = (s / steps) * TAU;
+        const tx = pref.x + Math.cos(a) * dist;
+        const tz = pref.z + Math.sin(a) * dist;
+        if (isClear(tx, tz)) {
+          this._spawnOut.x = tx;
+          this._spawnOut.z = tz;
+          return this._spawnOut;
+        }
+      }
+    }
+
+    // Final guaranteed fallback clamped inside bounds near playerSpawn.
+    const sp = this.game.CONFIG?.world?.playerSpawn ?? { x: 0, z: 0 };
+    let fx = sp.x + 2.6, fz = sp.z - 2.6;
+    const rad = Math.hypot(fx, fz);
+    if (rad > bound - 3.0) {
+      const k = (bound - 3.0) / rad;
+      fx *= k; fz *= k;
+    }
+    this._spawnOut.x = fx;
+    this._spawnOut.z = fz;
+    return this._spawnOut;
+  }
+
+  _killBreathLight() {
+    if (this._breathLight) {
+      this._breathLight.kill?.();
+      this._breathLight = null;
+    }
+  }
+
+  _stopBreath() {
+    this.breathing = false;
+    this.breathCone.visible = false;
+    this.jawGlow.visible = false;
+    this._killBreathLight();
+  }
+
   setScale(s) {
     const k = clamp(Number(s) || 1.0, 0.7, 2.0);
     this.scale = k;
@@ -362,14 +475,40 @@ export class RideableDragon {
     if (this.enabled) {
       if (!this.group.parent && this.game.scene) this.game.scene.add(this.group);
       this.group.visible = true;
-      this.setScale(devState.dragonScale ?? 1.0);
+      this.setScale(effectiveDragonScale());
     } else {
       if (this.active) this.forceDismount();
       this.group.visible = false;
-      this.breathing = false;
-      this.breathCone.visible = false;
-      this.jawGlow.visible = false;
+      this._stopBreath();
     }
+  }
+
+  /** Automatically places the sleek perched drake in a clear spot on every map at boot/load. */
+  spawnForLevel() {
+    if (!isDragonMountOn()) {
+      this.enable(false);
+      return false;
+    }
+    this.forceDismount();
+    this.enable(true);
+    const spot = this._safeSpawn(this._spawnPreference());
+    const sp = this.game.CONFIG?.world?.playerSpawn ?? { x: 0, z: 0 };
+    this.position.set(spot.x, 0, spot.z);
+    this.yaw = Math.atan2(sp.x - spot.x, sp.z - spot.z);
+    this.alt = 0;
+    this.vAlt = 0;
+    this.speed = 0;
+    this.pitch = 0;
+    this.bank = 0;
+    this.wingFold = 1;
+    this.wingPhase = 0;
+    this._flare = 0;
+    this._takeoffT = 0;
+    this._wasAirborne = false;
+    this.mode = 'idle';
+    this.group.visible = true;
+    this._syncTransform();
+    return true;
   }
 
   summonNearPlayer() {
@@ -377,9 +516,12 @@ export class RideableDragon {
     if (!p) return false;
     this.enable(true);
     const yaw = p.yaw ?? 0;
-    const x = p.position.x + Math.sin(yaw + 0.9) * 3.1;
-    const z = p.position.z + Math.cos(yaw + 0.9) * 3.1;
-    this.position.set(x, 0, z);
+    const pref = {
+      x: p.position.x + Math.sin(yaw + 0.9) * 3.1,
+      z: p.position.z + Math.cos(yaw + 0.9) * 3.1,
+    };
+    const spot = this._safeSpawn(pref);
+    this.position.set(spot.x, 0, spot.z);
     this.yaw = yaw;
     this.alt = 0;
     this.vAlt = 0;
@@ -387,15 +529,17 @@ export class RideableDragon {
     this.pitch = 0;
     this.bank = 0;
     this.wingFold = 1;
+    this._flare = 0;
+    this._takeoffT = 0;
+    this._wasAirborne = false;
     this.mode = 'idle';
     this.group.visible = true;
     this._syncTransform();
-    this.game.events?.emit?.('dragonMount:summon', { x, z });
     return true;
   }
 
   tryMount() {
-    if (!this.enabled || !devState.devUnlocked || !devState.enableDragonMount) return false;
+    if (!this.enabled || !isDragonMountOn()) return false;
     if (this.mode !== 'idle' || !this.player?.alive) return false;
     const p = this.player;
     if (p.state === 'ride' || p.state === 'fly' || p.state === 'dragonRide') return false;
@@ -406,7 +550,7 @@ export class RideableDragon {
   }
 
   toggleMount() {
-    if (!devState.devUnlocked || !devState.enableDragonMount) return false;
+    if (!isDragonMountOn()) return false;
     if (!this.enabled) {
       this.summonNearPlayer();
       this._beginMount();
@@ -442,17 +586,15 @@ export class RideableDragon {
       p.stateT = 0;
       p.anim?.play?.('dragonRide', 0.16);
     }
-    this.game.events?.emit?.('dragonMount:mount', { scale: this.scale });
     this.game.hud?.log?.('Mounted obsidian-emerald drake.', 'system');
   }
 
   requestDismount() {
     if (this.mode !== 'ridden') return;
-    this.breathing = false;
-    this.breathCone.visible = false;
-    this.jawGlow.visible = false;
+    this._stopBreath();
+    this.boosting = false;
+    this.game.cameraRig?.setRideFeel?.(0);
     if (this.alt > 0.65) {
-      // Graceful swoop-to-land when dismounting mid-air so players never fall glitchily
       this.mode = 'swoopLand';
       this.modeT = 0;
       return;
@@ -465,16 +607,19 @@ export class RideableDragon {
   }
 
   forceDismount() {
-    this.breathing = false;
-    this.breathCone.visible = false;
-    this.jawGlow.visible = false;
+    this._stopBreath();
+    this.boosting = false;
     this.alt = 0;
     this.vAlt = 0;
     this.speed = 0;
     this.pitch = 0;
     this.bank = 0;
+    this._flare = 0;
+    this._takeoffT = 0;
+    this._wasAirborne = false;
     this.mode = 'idle';
     if (this.player?.state === 'dragonRide') {
+      this.game.cameraRig?.setRideFeel?.(0);
       this.player.position.y = 0;
       if (typeof this.player._toLoco === 'function') this.player._toLoco(0.14);
       else {
@@ -489,23 +634,74 @@ export class RideableDragon {
   }
 
   promptText() {
-    if (!this.enabled || !devState.devUnlocked || !devState.enableDragonMount) return null;
+    if (!this.enabled || !isDragonMountOn()) return null;
     if (this.mode !== 'idle' || !this.player?.alive) return null;
     const d = Math.hypot(this.player.position.x - this.position.x, this.player.position.z - this.position.z);
     if (d <= RIDE_DRAGON.mountRange * this.scale) return '[@interact] Mount Drake';
     return null;
   }
 
+  _emitDustBurst(baseGround, count, speed) {
+    const fxA = this.game.fx?.alpha;
+    const fxAdd = this.game.fx?.add;
+    const gx = this.position.x;
+    const gz = this.position.z;
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * TAU + Math.random() * 0.4;
+      const spd = speed * (0.65 + Math.random() * 0.6);
+      if (fxA?.spawn) {
+        fxA.spawn({
+          x: gx + Math.cos(a) * 0.7 * this.scale,
+          y: baseGround + 0.25,
+          z: gz + Math.sin(a) * 0.7 * this.scale,
+          vx: Math.cos(a) * spd,
+          vy: 0.7 + Math.random() * 1.4,
+          vz: Math.sin(a) * spd,
+          life: 0.52 + Math.random() * 0.35,
+          size: 0.45 * this.scale,
+          sizeEnd: 1.15 * this.scale,
+          color: DUST_COL,
+          colorEnd: DUST_END,
+          alpha: 0.58,
+          alphaEnd: 0,
+          glyph: '·°.:~',
+          drag: 2.2,
+          gravity: -0.25,
+        });
+      }
+      if (fxAdd?.spawn && i % 3 === 0) {
+        fxAdd.spawn({
+          x: gx + Math.cos(a) * 0.5 * this.scale,
+          y: baseGround + 0.4,
+          z: gz + Math.sin(a) * 0.5 * this.scale,
+          vx: Math.cos(a) * (spd * 1.2),
+          vy: 1.8 + Math.random() * 2.0,
+          vz: Math.sin(a) * (spd * 1.2),
+          life: 0.42 + Math.random() * 0.22,
+          size: 0.22,
+          sizeEnd: 0.08,
+          color: EMBER_HOT,
+          colorEnd: EMBER_END,
+          alpha: 0.85,
+          alphaEnd: 0,
+          glyph: '*+·',
+          drag: 1.6,
+          gravity: -1.4,
+        });
+      }
+    }
+    this.game.world?.gust?.(gx, gz, 1.35, 5.2 * this.scale);
+  }
+
   update(dt) {
     if (!this.enabled || !(dt > 0)) return;
-    this.setScale(devState.dragonScale ?? 1.0);
-    this.time += dt;
-
-    // Auto-disable cleanly if Dev Vault locks or Dragon flag toggles off
-    if (!devState.devUnlocked || !devState.enableDragonMount) {
+    if (!isDragonMountOn()) {
       this.enable(false);
       return;
     }
+    this.setScale(effectiveDragonScale());
+    this.time += dt;
+    if (this._takeoffT > 0) this._takeoffT = Math.max(0, this._takeoffT - dt);
 
     const p = this.player;
     const inp = this.game.input;
@@ -535,13 +731,14 @@ export class RideableDragon {
         p.position.y = 0;
         p.state = 'idle';
         p.stateT = 0;
-        this.game.events?.emit?.('dragonMount:dismount', {});
       }
     } else if (this.mode === 'swoopLand') {
-      // Safe aerial swoop straight down to terrain before dismounting
-      this.speed = damp(this.speed, RIDE_DRAGON.swoopSpeed * 0.55, 3.5, dt);
-      this.alt = Math.max(0, this.alt - Math.max(9.0, this.alt * 2.2) * dt);
-      this.pitch = damp(this.pitch, -0.22, 6, dt);
+      const baseGround = this.game.world?.heightAt?.(this.position.x, this.position.z) ?? 0;
+      this.speed = damp(this.speed, RIDE_DRAGON.swoopSpeed * 0.52, 3.5, dt);
+      const descendRate = this.alt < 3.5 ? Math.max(4.5, this.alt * 2.1) : Math.max(9.0, this.alt * 2.2);
+      this.alt = Math.max(0, this.alt - descendRate * dt);
+      this._flare = damp(this._flare, this.alt < 3.5 ? 1 : 0, 7.5, dt);
+      this.pitch = damp(this.pitch, this.alt < 3.5 ? 0.14 : -0.22, 6, dt);
       this.position.x += Math.sin(this.yaw) * this.speed * dt;
       this.position.z += Math.cos(this.yaw) * this.speed * dt;
       this._clampWorldBounds();
@@ -552,6 +749,9 @@ export class RideableDragon {
         this.vAlt = 0;
         this.pitch = 0;
         this.speed = 0;
+        this._flare = 0;
+        this._wasAirborne = false;
+        this._emitDustBurst(baseGround, 10, 4.2);
         this.mode = 'dismount';
         this.modeT = 0;
         this._from.copy(p.position);
@@ -564,7 +764,9 @@ export class RideableDragon {
       this.alt = damp(this.alt, 0, 8, dt);
       this.pitch = damp(this.pitch, 0, 6, dt);
       this.bank = damp(this.bank, 0, 6, dt);
-      this.breathing = false;
+      this._flare = damp(this._flare, 0, 6, dt);
+      this.boosting = false;
+      this._stopBreath();
     }
 
     this._animateRig(dt);
@@ -585,17 +787,31 @@ export class RideableDragon {
       return;
     }
 
-    // Climb / descend / smooth terrain auto-landing
+    const baseGround = this.game.world?.heightAt?.(this.position.x, this.position.z) ?? 0;
+
+    // Takeoff spring push-off with gust & dust/ember burst
+    if (ascend && !this._wasAirborne && this.alt < 0.25 && this._takeoffT <= 0) {
+      this._takeoffT = 0.38;
+      this.vAlt = Math.max(this.vAlt, 8.8);
+      this._emitDustBurst(baseGround, 14, 5.4);
+    }
+
+    // Climb / descend / auto-flare cushioning near terrain
+    const nearGroundFlare = !ascend && descend && this.alt > 0.25 && this.alt < 3.5;
+    this._flare = damp(this._flare, nearGroundFlare ? 1 : 0, 7.5, dt);
+
     if (ascend) {
       this.vAlt = damp(this.vAlt, RIDE_DRAGON.climbSpeed * (boost ? 1.25 : 1.0), 6.5, dt);
     } else if (descend) {
-      this.vAlt = damp(this.vAlt, -RIDE_DRAGON.descendSpeed * (boost ? 1.35 : 1.0), 6.5, dt);
+      const targetDown = nearGroundFlare
+        ? -Math.max(3.6, this.alt * 2.2)
+        : -RIDE_DRAGON.descendSpeed * (boost ? 1.32 : 1.0);
+      this.vAlt = damp(this.vAlt, targetDown, 6.8, dt);
     } else {
       this.vAlt = damp(this.vAlt, 0, 5.5, dt);
     }
 
-    const baseGround = this.game.world?.heightAt?.(this.position.x, this.position.z) ?? 0;
-    const maxAlt = Math.max(40, RIDE_DRAGON.maxAltOffset - Math.max(0, baseGround));
+    const maxAlt = this._maxAltForMap(baseGround);
     this.alt = clamp(this.alt + this.vAlt * dt, RIDE_DRAGON.minAlt, maxAlt);
     if (this.alt < 0.04 && this.vAlt < 0) {
       this.alt = 0;
@@ -603,16 +819,21 @@ export class RideableDragon {
     }
 
     const inAir = this.airborne;
+    if (!inAir && this._wasAirborne) {
+      this._emitDustBurst(baseGround, 10, 4.0);
+    }
+    this._wasAirborne = inAir;
+
     this.boosting = boost && (inAir || fwdIn > 0.1);
-    const mul = devState.speedMul ?? 1.0;
+    const mul = (devState.devUnlocked ? (devState.speedMul ?? 1.0) : 1.0);
 
     // Turning & dynamic banking
     const turnRate = (inAir ? RIDE_DRAGON.turnAir : RIDE_DRAGON.turnGround) * (this.boosting ? 0.78 : 1.0);
     if (Math.abs(turnIn) > 0.05) {
       this.yaw = wrapAngle(this.yaw - turnIn * turnRate * dt);
     }
-    const wantBank = inAir ? -turnIn * (this.boosting ? 0.56 : 0.40) : -turnIn * 0.08;
-    this.bank = damp(this.bank, wantBank, 6.2, dt);
+    const wantBank = inAir ? -turnIn * (this.boosting ? 0.56 : 0.42) : -turnIn * 0.09;
+    this.bank = damp(this.bank, wantBank, 6.4, dt);
 
     // Forward/reverse speed
     let targetSpd = 0;
@@ -623,37 +844,70 @@ export class RideableDragon {
         targetSpd = (fwdIn > 0 ? (this.boosting ? RIDE_DRAGON.groundRun : RIDE_DRAGON.groundWalk + 4.4) : -3.4) * Math.abs(fwdIn) * mul;
       }
     } else if (inAir && this.boosting) {
-      targetSpd = RIDE_DRAGON.boostSpeed * 0.78 * mul;
+      targetSpd = RIDE_DRAGON.boostSpeed * 0.8 * mul;
     }
     this.speed = damp(this.speed, targetSpd, inAir ? 3.8 : 6.0, dt);
 
-    // Nose pitch tracks climb / dive smoothly
-    const wantPitch = inAir ? clamp(-this.vAlt / 18, -0.45, 0.36) + (this.boosting && this.vAlt < -1 ? 0.12 : 0) : 0;
-    this.pitch = damp(this.pitch, wantPitch, 6.0, dt);
+    // Nose pitch tracks climb / dive / auto-flare smoothly
+    const wantPitch = inAir
+      ? (nearGroundFlare ? 0.16 : clamp(-this.vAlt / 18, -0.45, 0.36) + (this.boosting && this.vAlt < -1 ? 0.12 : 0))
+      : (this._takeoffT > 0 ? -0.18 : 0);
+    this.pitch = damp(this.pitch, wantPitch, 6.2, dt);
 
     this.position.x += Math.sin(this.yaw) * this.speed * dt;
     this.position.z += Math.cos(this.yaw) * this.speed * dt;
     this._clampWorldBounds();
 
-    // Subtle wind-streak particles during boost / high-speed flight
-    if (inAir && this.speed > 14 && this.game.fx?.add?.spawn) {
+    // Smooth camera ride feel during airborne boost/cruise
+    if (this.game.cameraRig?.setRideFeel) {
+      this.game.cameraRig.setRideFeel(this.boosting ? 0.95 : inAir ? 0.45 : 0.0);
+    }
+
+    // Wind-streak & ember wake particles during boost / high-speed flight
+    if (inAir && this.speed > 13.5) {
       this._windFxT -= dt;
       if (this._windFxT <= 0) {
-        this._windFxT = this.boosting ? 0.03 : 0.08;
-        const side = (Math.random() - 0.5) * 3.4 * this.scale;
+        this._windFxT = this.boosting ? 0.032 : 0.078;
+        const side = (Math.random() - 0.5) * 3.6 * this.scale;
         const cx = this.position.x + Math.cos(this.yaw) * side;
         const cz = this.position.z - Math.sin(this.yaw) * side;
-        const cy = baseGround + this.alt + 1.2;
-        this.game.fx.alpha?.spawn?.(cx, cy, cz, -Math.sin(this.yaw) * 4, 0, -Math.cos(this.yaw) * 4, 0.32, 0.18, 0.65, 0.85, 0.80, 0.35);
+        const cy = baseGround + this.alt + 1.25 * this.scale;
+        const fxA = this.game.fx?.alpha;
+        if (fxA?.spawn) {
+          fxA.spawn({
+            x: cx, y: cy, z: cz,
+            vx: -Math.sin(this.yaw) * 6, vy: 0.25, vz: -Math.cos(this.yaw) * 6,
+            life: 0.34,
+            size: 0.22, sizeEnd: 0.04,
+            color: WIND_COL, colorEnd: WIND_END,
+            alpha: 0.52, alphaEnd: 0,
+            glyph: '-=~',
+            drag: 1.5, stretch: 0.06,
+          });
+        }
+        if (this.boosting && this.game.fx?.add?.spawn) {
+          this.game.fx.add.spawn({
+            x: cx, y: cy - 0.1, z: cz,
+            vx: -Math.sin(this.yaw) * 9, vy: (Math.random() - 0.5) * 1.4, vz: -Math.cos(this.yaw) * 9,
+            life: 0.28,
+            size: 0.18, sizeEnd: 0.05,
+            color: EMBER_HOT, colorEnd: EMBER_END,
+            alpha: 0.72, alphaEnd: 0,
+            glyph: '*·+',
+            drag: 1.2,
+          });
+        }
       }
     }
 
-    // Dragon Flame Breath (amber-crimson ASCII cone)
-    this.breathing = wantBreath;
-    this.breathCone.visible = this.breathing;
-    this.jawGlow.visible = this.breathing;
-    if (this.breathing) {
+    // Dragon Flame Breath (amber-gold -> crimson ASCII cone + light + scorch + ripples + damage)
+    if (wantBreath) {
+      this.breathing = true;
+      this.breathCone.visible = true;
+      this.jawGlow.visible = true;
       this._tickFlameBreath(dt, baseGround);
+    } else if (this.breathing || this._breathLight) {
+      this._stopBreath();
     }
 
     // Lock seated player posture between the dragon's shoulders
@@ -664,74 +918,132 @@ export class RideableDragon {
   }
 
   _tickFlameBreath(dt, baseGround) {
-    this._fwd.set(Math.sin(this.yaw), -Math.sin(this.pitch) * 0.55, Math.cos(this.yaw)).normalize();
+    const sinY = Math.sin(this.yaw);
+    const cosY = Math.cos(this.yaw);
+    this._fwd.set(sinY, -Math.sin(this.pitch) * 0.55 - 0.12, cosY).normalize();
     this._jawPos.set(
-      this.position.x + Math.sin(this.yaw) * 1.65 * this.scale,
+      this.position.x + sinY * 1.65 * this.scale,
       baseGround + this.alt + 1.65 * this.scale,
-      this.position.z + Math.cos(this.yaw) * 1.65 * this.scale,
+      this.position.z + cosY * 1.65 * this.scale,
     );
 
-    // Emit high-density amber-crimson flame glyphs along cone
+    // Dynamic flickering orange point-light tracking the dragon's jaw
+    if (!this._breathLight && this.game.lights?.add) {
+      this._breathLight = this.game.lights.add({
+        x: this._jawPos.x,
+        y: this._jawPos.y,
+        z: this._jawPos.z,
+        color: [1.0, 0.46, 0.12],
+        intensity: 3.4,
+        radius: 12.5,
+        life: Infinity,
+        fade: 0.22,
+        fadeIn: 0.06,
+        flicker: 0.42,
+      });
+    } else if (this._breathLight?.set) {
+      this._breathLight.set(this._jawPos.x + sinY * 1.2, this._jawPos.y, this._jawPos.z + cosY * 1.2);
+    }
+
+    // High-density amber-gold -> crimson ASCII flame cone particles (object schema)
     this._breathFxT -= dt;
     if (this._breathFxT <= 0 && this.game.fx?.add?.spawn) {
-      this._breathFxT = 0.025;
+      this._breathFxT = 0.026;
+      const fxAdd = this.game.fx.add;
       for (let i = 0; i < 3; i++) {
         const spread = (Math.random() - 0.5) * 0.42;
-        const vx = (this._fwd.x + Math.cos(this.yaw) * spread) * (16 + Math.random() * 8);
-        const vy = (this._fwd.y + (Math.random() - 0.5) * 0.16) * 14;
-        const vz = (this._fwd.z - Math.sin(this.yaw) * spread) * (16 + Math.random() * 8);
-        const hot = Math.random() > 0.45;
-        this.game.fx.add.spawn(
-          this._jawPos.x, this._jawPos.y, this._jawPos.z,
-          vx, vy, vz,
-          0.42 + Math.random() * 0.25, 0.22,
-          hot ? 1.55 : 1.15, hot ? 0.85 : 0.26, hot ? 0.22 : 0.08, 0.9,
-        );
+        const speed = 16 + Math.random() * 8;
+        const hot = Math.random() > 0.42;
+        fxAdd.spawn({
+          x: this._jawPos.x,
+          y: this._jawPos.y,
+          z: this._jawPos.z,
+          vx: (this._fwd.x + cosY * spread) * speed,
+          vy: (this._fwd.y + (Math.random() - 0.5) * 0.16) * 14,
+          vz: (this._fwd.z - sinY * spread) * speed,
+          life: 0.40 + Math.random() * 0.26,
+          size: hot ? 0.34 : 0.48,
+          sizeEnd: hot ? 0.85 : 1.35,
+          color: hot ? FLAME_CORE : FLAME_MID,
+          colorEnd: hot ? FLAME_MID : FLAME_END,
+          alpha: 0.92,
+          alphaEnd: 0,
+          glyph: hot ? '*^#@' : '%&~#',
+          drag: 1.4,
+          gravity: 1.8,
+          flicker: 0.55,
+          stretch: 0.035,
+        });
       }
     }
 
-    // Scorch ground or raise water steam wisps under the breath cone
+    // Scorch ground/ignite grass, ripple water + steam wisps, strike destructibles
     this._scorchT -= dt;
     if (this._scorchT <= 0) {
       this._scorchT = 0.09;
+      const w = this.game.world;
       const hitDist = clamp(7.5 + this.alt * 0.45, 5, RIDE_DRAGON.breathRange);
-      const sx = this.position.x + Math.sin(this.yaw) * hitDist;
-      const sz = this.position.z + Math.cos(this.yaw) * hitDist;
-      const wd = this.game.world?.waterDepthAt?.(sx, sz) ?? 0;
+      const sx = this.position.x + sinY * hitDist;
+      const sz = this.position.z + cosY * hitDist;
+      const wd = w?.waterDepthAt?.(sx, sz) ?? 0;
       if (wd > 0.05) {
-        this.game.fx?.alpha?.spawn?.(sx, (this.game.world?.heightAt?.(sx, sz) ?? 0) + wd + 0.35, sz, 0, 2.8, 0, 0.9, 0.55, 0.72, 0.86, 0.90, 0.55);
+        w?.water?.addRipple?.(sx, sz, 1.35);
+        this.game.fx?.alpha?.spawn?.({
+          x: sx,
+          y: (w?.heightAt?.(sx, sz) ?? 0) + wd + 0.35,
+          z: sz,
+          vx: (Math.random() - 0.5) * 1.1,
+          vy: 2.6 + Math.random() * 1.2,
+          vz: (Math.random() - 0.5) * 1.1,
+          life: 0.85 + Math.random() * 0.3,
+          size: 0.55,
+          sizeEnd: 1.55,
+          color: STEAM_COL,
+          colorEnd: STEAM_END,
+          alpha: 0.58,
+          alphaEnd: 0,
+          glyph: '°~·.',
+          drag: 1.2,
+          gravity: -0.4,
+        });
       } else if (this.alt < 16) {
-        this.game.world?.scorch?.stamp?.(sx, sz, 2.4, 0.65);
+        w?.scorch?.burnCircle?.(sx, sz, 2.6, 0.55, 0.95);
+        w?.ignite?.(sx, sz, 2.2, 0.7);
       }
+      w?.destructibles?.strike?.(sx, sz, 3.0, 2.2, { by: 'player', fire: 0.7 });
     }
 
-    // Damage enemies / skeletons / boss inside the flame cone
+    // Damage + knockback on boss and skeleton units inside the flame cone
     this._breathDmgT -= dt;
     if (this._breathDmgT <= 0) {
       this._breathDmgT = 0.16;
       const dmg = RIDE_DRAGON.breathDps * 0.16;
       const range = RIDE_DRAGON.breathRange * Math.max(0.85, this.scale * 0.95);
       const cosCut = Math.cos(RIDE_DRAGON.breathHalfAngle);
-      const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
 
       const boss = this.game.boss ?? this.game.dragon;
       if (boss?.alive && boss.position) {
         const dx = boss.position.x - this.position.x;
         const dz = boss.position.z - this.position.z;
         const dist = Math.hypot(dx, dz);
-        if (dist > 0.2 && dist <= range + 3.5 && (dx * fx + dz * fz) / dist >= cosCut) {
+        if (dist > 0.2 && dist <= range + 3.5 && (dx * sinY + dz * cosY) / dist >= cosCut) {
           boss.takeDamage?.(dmg, { source: 'dragonBreath', point: boss.position });
         }
       }
       const units = this.game.world?.ambience?.skeletons?.units;
       if (Array.isArray(units)) {
-        for (const u of units) {
+        for (let i = 0; i < units.length; i++) {
+          const u = units[i];
           if (!u?.alive) continue;
           const dx = u.x - this.position.x;
           const dz = u.z - this.position.z;
           const dist = Math.hypot(dx, dz);
-          if (dist > 0.1 && dist <= range && (dx * fx + dz * fz) / dist >= cosCut) {
+          if (dist > 0.1 && dist <= range && (dx * sinY + dz * cosY) / dist >= cosCut) {
             u.hp = (u.hp ?? 40) - dmg;
+            // Knockback away from drake along flame stream
+            const nx = dx / dist, nz = dz / dist;
+            u.x += nx * 0.45;
+            u.z += nz * 0.45;
             if (u.hp <= 0) u.alive = false;
           }
         }
@@ -753,35 +1065,48 @@ export class RideableDragon {
 
   _animateRig(dt) {
     const inAir = this.airborne;
-    this.wingFold = damp(this.wingFold, inAir ? 0 : 1, 5.2, dt);
+    this.wingFold = damp(this.wingFold, inAir ? 0 : 1, 5.4, dt);
 
-    const flapRate = this.boosting ? 7.8 : this.vAlt > 1.0 ? 6.6 : 4.2;
-    if (inAir) this.wingPhase = (this.wingPhase + flapRate * dt) % TAU;
+    const flapRate = this._takeoffT > 0 ? 11.2 : this._flare > 0.2 ? 8.6 : this.boosting ? 7.8 : this.vAlt > 1.0 ? 6.6 : 4.2;
+    if (inAir || this._takeoffT > 0) this.wingPhase = (this.wingPhase + flapRate * dt) % TAU;
     else this.wingPhase = damp(this.wingPhase, 0, 4, dt);
 
-    const gliding = inAir && this.vAlt < -1.5 && this.boosting;
-    const flap = inAir ? (gliding ? 0.12 : Math.sin(this.wingPhase)) : 0;
+    const gliding = inAir && this.vAlt < -1.5 && this.boosting && this._flare < 0.25;
+    const shoulderSin = inAir || this._takeoffT > 0 ? (gliding ? 0.12 : Math.sin(this.wingPhase)) : 0;
+    // Outer wrist lags behind shoulder stroke for organic feathered/membranous lift wave
+    const wristLagSin = inAir || this._takeoffT > 0 ? (gliding ? 0.08 : Math.sin(this.wingPhase - 0.65)) : 0;
 
-    // Smart wing folding: tightly tucked on flanks on the ground; wide articulated sweep in flight
-    for (const w of this.wings) {
-      const foldZ = 1.18;
-      const foldY = -1.12;
-      const foldOuterZ = -1.65;
-      const flyRootZ = flap * 0.62 + (gliding ? -0.18 : 0.08);
-      const flyRootY = gliding ? -0.45 : -0.14 - Math.cos(this.wingPhase) * 0.12;
-      const flyOuterZ = flap * 0.42 - 0.16;
+    // Ground breathing chest expansion & takeoff crouch bob
+    const breath = Math.sin(this.time * 2.1);
+    const takeoffLift = this._takeoffT > 0 ? Math.sin((this._takeoffT / 0.38) * Math.PI) * -0.14 : 0;
+    this.bodyGroup.position.y = inAir ? -shoulderSin * 0.08 : takeoffLift + breath * 0.025;
+    if (this.chestMesh) {
+      const sc = inAir ? 1.0 : 1.0 + breath * 0.032;
+      this.chestMesh.scale.set(sc, 1.0 + breath * 0.022, 1.0);
+    }
+
+    // Smart wing folding: tightly tucked on flanks on the ground; articulated sweep & flare in flight
+    for (let i = 0; i < this.wings.length; i++) {
+      const w = this.wings[i];
+      const foldZ = 1.22;
+      const foldY = -1.16;
+      const foldOuterZ = -1.72;
+      const flyRootZ = shoulderSin * 0.62 + (gliding ? -0.18 : 0.08) + this._flare * 0.36;
+      const flyRootY = gliding ? -0.48 : (-0.14 - Math.cos(this.wingPhase) * 0.12 + this._flare * 0.32);
+      const flyOuterZ = wristLagSin * 0.52 - 0.16;
 
       w.root.rotation.z = lerp(flyRootZ, foldZ, this.wingFold);
       w.root.rotation.y = lerp(flyRootY, foldY, this.wingFold);
       w.outer.rotation.z = lerp(flyOuterZ, foldOuterZ, this.wingFold);
-      w.outer.rotation.y = lerp(gliding ? -0.25 : 0, -0.35, this.wingFold);
+      w.outer.rotation.y = lerp(gliding ? -0.28 : 0, -0.36, this.wingFold);
     }
 
-    // Legs walk on ground, tuck sleekly under belly in flight
+    // Legs walk on ground in diagonal trot, tuck sleekly under belly in flight
     const gaitPh = this.time * (this.speed > 5 ? 9.5 : 5.5);
-    for (const l of this.legs) {
+    for (let i = 0; i < this.legs.length; i++) {
+      const l = this.legs[i];
       if (inAir) {
-        l.piv.rotation.x = damp(l.piv.rotation.x, -1.18, 6.5, dt);
+        l.piv.rotation.x = damp(l.piv.rotation.x, this._flare > 0.25 ? 0.38 : -1.18, 6.5, dt);
       } else if (Math.abs(this.speed) > 0.3) {
         l.piv.rotation.x = Math.sin(gaitPh + l.ph) * Math.min(0.55, Math.abs(this.speed) * 0.08);
       } else {
@@ -789,25 +1114,36 @@ export class RideableDragon {
       }
     }
 
-    // Jaw opens smoothly when breathing fire
+    // Jaw opens smoothly when breathing fire; neck steadies forward
     this.jawPivot.rotation.x = damp(this.jawPivot.rotation.x, this.breathing ? 0.52 : 0.02, 12, dt);
-    this.neckPivot.rotation.x = damp(this.neckPivot.rotation.x, this.breathing ? -0.14 : (inAir ? 0.12 : 0.03 * Math.sin(this.time * 2.0)), 6, dt);
+    this.neckPivot.rotation.x = damp(
+      this.neckPivot.rotation.x,
+      this.breathing ? -0.14 : (inAir ? 0.12 - this._flare * 0.12 : 0.03 * breath),
+      6,
+      dt,
+    );
 
-    // Subtle undulating tail
-    const whip = Math.sin(this.time * (inAir ? 5.2 : 2.1)) * (inAir ? 0.18 : 0.07);
-    this.tailPivot.rotation.y = whip + this.bank * 0.45;
-    this.tailTipPivot.rotation.y = Math.sin(this.time * (inAir ? 5.2 : 2.1) - 0.9) * (inAir ? 0.25 : 0.09);
+    // 2-segment damped spring tail lag reacting smoothly to yaw banking & airborne whip
+    const targetTail = Math.sin(this.time * (inAir ? 5.2 : 2.1)) * (inAir ? 0.18 : 0.07) + this.bank * 0.55;
+    const acc = (targetTail - this._tailLagY) * 28 - this._tailLagV * 6.5;
+    this._tailLagV += acc * Math.min(dt, 0.05);
+    this._tailLagY += this._tailLagV * Math.min(dt, 0.05);
+    const targetTip = Math.sin(this.time * (inAir ? 5.2 : 2.1) - 0.95) * (inAir ? 0.28 : 0.10) + this._tailLagY * 0.65;
+    this._tailTipLagY = damp(this._tailTipLagY, targetTip, 8.5, dt);
+    this.tailPivot.rotation.y = this._tailLagY;
+    this.tailTipPivot.rotation.y = this._tailTipLagY;
   }
 
   _syncTransform() {
     this.group.rotation.y = this.yaw;
     this.bodyGroup.rotation.x = this.pitch;
     this.bodyGroup.rotation.z = this.bank;
-    // Local y holds altitude relative to terrain; main.js applies world.heightAt(x, z) during render!
+    // Local y holds altitude relative to terrain; main.js applies world.heightAt(x, z) during render.
     this.group.position.y = this.alt;
   }
 
   dispose() {
+    this._killBreathLight();
     if (this.group.parent) this.group.parent.remove(this.group);
     for (const g of this._geos) g?.dispose?.();
     for (const m of this._mats) m?.dispose?.();

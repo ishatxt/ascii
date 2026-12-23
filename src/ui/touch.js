@@ -4,7 +4,7 @@ import { injectTouchStyle } from './touchStyle.js';
 import { aimWithoutCursor } from './aim.js';
 import { makeTouchIcon } from './svgArt.js';
 import { getBreathingStyle } from '../entities/player/breathing.js';
-import { isDevFeatureOn } from '../core/devState.js';
+import { isDevFeatureOn, isDragonMountOn } from '../core/devState.js';
 
 // Touch controls for phones / tablets (contract: docs/ARCHITECTURE.md → Touch controls).
 // A thin layer ON TOP of core/input.js: the left-thumb stick feeds input.setVirtualAxis(), the
@@ -50,6 +50,7 @@ const BUTTONS = [
   { id: 'cast', code: '@spell3', glyph: '✦', label: 'CAST', extra: true },
   { id: 'stance', code: '@stance', glyph: '◈', label: 'STANCE', extra: true },
   { id: 'broom', code: '@mount', glyph: '~', label: 'BROOM', extra: true },
+  { id: 'dragon', code: '@dragonMount', glyph: 'W', label: 'DRGN', extra: true },
   { id: 'ascend', code: '@dodge', glyph: '▲', label: 'UP', flight: true, extra: true },
   { id: 'descend', code: '@sprint', glyph: '▼', label: 'DOWN', flight: true, extra: true },
   { id: 'dAscend', code: '@dodge', glyph: '▲', label: 'CLIMB', dragon: true, extra: true },
@@ -558,6 +559,14 @@ export class TouchControls {
         this._hapticPulse(12);
         return;
       }
+      if (def.id === 'dragon') {
+        if (!isDragonMountOn()) return;
+        this.game.player?.dragonMount?.toggleMount?.();
+        b.classList.add('on');
+        setTimeout(() => b.classList.remove('on'), 140);
+        this._hapticPulse(12);
+        return;
+      }
       if (def.id === 'dLand') {
         this.game.player?.dragonMount?.requestDismount?.();
         this._hapticPulse(10);
@@ -957,6 +966,14 @@ export class TouchControls {
         }
       }
     }
+    // DRGN on-foot summon/mount button (shown whenever dragon mount is enabled and not yet mounted)
+    if (B.dragon) {
+      const drgOn = isDragonMountOn();
+      if (drgOn !== this._drgBtnOn) {
+        this._drgBtnOn = drgOn;
+        B.dragon.el.style.display = drgOn ? '' : 'none';
+      }
+    }
   }
 
   /** The spell box, CAST / BROOM / UP / DOWN labels and states, read from the same spell data the
@@ -988,7 +1005,7 @@ export class TouchControls {
       u.root.classList.toggle('dragon', dragonRide);
       // Safely release held buttons when swapping between ground pad and dragon flight arc
       if (dragonRide) {
-        for (const id of ['attack', 'heavy', 'block', 'dodge', 'cast', 'broom', 'ascend', 'descend']) {
+        for (const id of ['attack', 'heavy', 'block', 'dodge', 'cast', 'broom', 'dragon', 'ascend', 'descend']) {
           if (B[id]?.hold) this._releaseButton(B[id]);
         }
         this.padHeld.clear();
@@ -1325,6 +1342,7 @@ export class TouchControls {
     put('descend', 'descend');
     put('cast', 'cast');
     put('stance', 'stance');
+    put('dragon', 'dragon');
     put('broom', 'broom');
     // Contextual Dragon flight arc anchored inside the right-thumb zone
     const dSize = Math.round(58 * bs);

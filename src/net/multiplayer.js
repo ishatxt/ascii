@@ -265,6 +265,7 @@ export class Multiplayer {
       mounted: horseMounted || dmActive,
       mountType: dmActive ? 'dragon' : horseMounted ? 'horse' : null,
       mountAlt: dmActive ? (dm.alt ?? 0) : 0,
+      mountPitch: dmActive ? (dm.pitch ?? 0) : 0,
       mountBank: dmActive ? (dm.bank ?? 0) : 0,
       mountScale: dmActive ? (dm.scale ?? 1) : 1,
       wingPhase: dmActive ? (dm.wingPhase ?? 0) : 0,

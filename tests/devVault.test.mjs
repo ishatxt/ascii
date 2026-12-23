@@ -8,6 +8,8 @@ import {
   changeDevPassphrase,
   setDevFlag,
   isDevFeatureOn,
+  isDragonMountOn,
+  effectiveDragonScale,
   lockDevMode,
   getLockoutRemainingMs,
   resetDevFlagsForTests,
@@ -22,10 +24,14 @@ test('hashPassphrase matches Node SHA-256 digest', async () => {
   assert.equal(h, nodeSha256('avadra2026'));
 });
 
-test('locked default hides all gated dev features', () => {
+test('locked default exposes dragon mount at 1.0x and hides all dev-vault features including horse', () => {
   resetDevFlagsForTests();
   assert.equal(devState.devUnlocked, false);
-  for (const key of ['enableCraft', 'enableBreathingStyles', 'enableOwl', 'enableDragonMount', 'godMode']) {
+  assert.equal(devState.enableDragonMount, true);
+  assert.equal(isDragonMountOn(), true);
+  assert.equal(effectiveDragonScale(), 1.0);
+  assert.equal(devState.enableHorseMount, false);
+  for (const key of ['enableCraft', 'enableBreathingStyles', 'enableOwl', 'enableHorseMount', 'godMode']) {
     assert.equal(isDevFeatureOn(key), false, `${key} should be off when locked`);
   }
 });
@@ -43,23 +49,26 @@ test('verifyDevPassphrase rejects wrong password and triggers cooldown after 3 f
   resetDevFlagsForTests();
 });
 
-test('verifyDevPassphrase unlocks with default passphrase and toggles flags safely', async () => {
+test('verifyDevPassphrase unlocks with default passphrase, enables horse/scale tuning, and restores defaults on lock', async () => {
   resetDevFlagsForTests();
   const res = await verifyDevPassphrase('avadra2026');
   assert.equal(res.ok, true);
   assert.equal(devState.devUnlocked, true);
 
   setDevFlag('enableCraft', true);
-  setDevFlag('enableDragonMount', true);
+  setDevFlag('enableHorseMount', true);
   setDevFlag('dragonScale', 1.45);
   assert.equal(isDevFeatureOn('enableCraft'), true);
-  assert.equal(isDevFeatureOn('enableDragonMount'), true);
+  assert.equal(isDevFeatureOn('enableHorseMount'), true);
   assert.equal(devState.dragonScale, 1.45);
+  assert.equal(effectiveDragonScale(), 1.45);
 
   lockDevMode();
   assert.equal(devState.devUnlocked, false);
   assert.equal(isDevFeatureOn('enableCraft'), false);
-  assert.equal(isDevFeatureOn('enableDragonMount'), false);
+  assert.equal(isDevFeatureOn('enableHorseMount'), false);
+  assert.equal(isDragonMountOn(), true, 'dragon mount remains enabled in Normal Mode after lock');
+  assert.equal(effectiveDragonScale(), 1.0, 'dragon scale locks back to sleek 1.0x when locked');
   assert.equal(devState.enableBreathingStyles, false);
   assert.equal(devState.enableOwl, false);
   assert.equal(devState.godMode, false);
