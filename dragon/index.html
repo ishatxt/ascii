@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>AVADRA — 3D ASCII Dragon Showcase</title>
+    <meta name="description" content="Interactive standalone 3D ASCII dragon showcase with autonomous flight, keyboard controls, and sweeping flame breath." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <script>
+      if (new URLSearchParams(location.search).get('embed') === '1') {
+        document.documentElement.classList.add('embed');
+      }
+    </script>
+    <link rel="stylesheet" href="./style.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "../node_modules/three/build/three.module.js",
+          "three/addons/": "../node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <canvas id="dragon" aria-label="Interactive 3D ASCII Dragon"></canvas>
+    <div class="hint" id="hint" aria-hidden="true">
+      <span class="dot" id="statusDot"></span>
+      <span><kbd>WASD</kbd> Move</span>
+      <span class="sep">·</span>
+      <span><kbd>Q</kbd>/<kbd>E</kbd> Lift</span>
+      <span class="sep">·</span>
+      <span><kbd>F</kbd> Flame</span>
+      <span class="sep">·</span>
+      <span><kbd>Space</kbd> Flap</span>
+      <span class="sep">·</span>
+      <span><kbd>R</kbd> <span id="modeLabel">Auto</span></span>
+    </div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

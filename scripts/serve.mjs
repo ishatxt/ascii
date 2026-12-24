@@ -12,7 +12,11 @@ const distDir = path.join(projectRoot, 'dist');
 const distIndex = path.join(distDir, 'index.html');
 const useDist = !forceSrc && fs.existsSync(distIndex);
 const root = useDist ? distDir : projectRoot;
-const port = Number(process.env.PORT) || 3000;
+const portArgIdx = process.argv.indexOf('--port');
+const cliPort = portArgIdx >= 0 ? Number(process.argv[portArgIdx + 1]) : NaN;
+const port = Number.isFinite(cliPort) && cliPort > 0
+  ? cliPort
+  : (Number(process.env.PORT) || 3000);
 const host = process.env.HOST || '0.0.0.0';
 
 const types = {

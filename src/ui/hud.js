@@ -98,7 +98,7 @@ export class Hud {
       account,
       {
         onStart: () => game.flow?._startGame?.(),
-        onOptions: () => this.pauseUi.openOptions('controls'),
+        onOptions: () => this.pauseUi.openOptions('visuals'),
         isModalOpen: () =>
           Boolean(this.pauseUi?.on || this.newsUi?.on || this.accountUi?.on || this.lobbyUi?.on || this.remapUi?.on || this.devUi?.on),
       },

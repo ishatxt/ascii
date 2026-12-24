@@ -128,6 +128,10 @@ export class Pipeline {
     const S = CONFIG.render.shadowSize;
     /** Live shadow map size in texels (setShadowSize; the quality presets' `shadow`). */
     this.shadowSize = S;
+    this.shadowsEnabled = true;
+    this.bloomEnabled = true;
+    this.reflectionsEnabled = true;
+    this.fpsBoost = false;
     this.shadowRT = new THREE.WebGLRenderTarget(S, S, {
       depthTexture: new THREE.DepthTexture(S, S),
       minFilter: THREE.NearestFilter,
@@ -1282,7 +1286,7 @@ export class Pipeline {
     if (this.U?.uDenseMode) this.U.uDenseMode.value = dense ? 1.0 : 0.0;
     const fm = this.finalMat?.uniforms;
     if (fm) {
-      fm.uBloom.value = p.bloomStrength ?? CONFIG.render.bloomStrength;
+      fm.uBloom.value = this.bloomEnabled && !this.fpsBoost ? (p.bloomStrength ?? CONFIG.render.bloomStrength) : 0;
       fm.uExposure.value = p.exposure ?? CONFIG.render.exposure;
       fm.uContrast.value = p.contrast ?? 1.0;
       fm.uVignetteDark.value = p.vignetteDark ?? 0.45;
@@ -1623,6 +1627,34 @@ export class Pipeline {
     this.U.uShadowTexel.value = 1 / S;
   }
 
+  /** Enable/disable expensive render passes for Potato PC & Max FPS Booster. */
+  setPerformanceMode({ shadows = true, bloom = true, reflections = true, fpsBoost = false } = {}) {
+    this.fpsBoost = Boolean(fpsBoost);
+    this.shadowsEnabled = Boolean(shadows) && !this.fpsBoost;
+    this.bloomEnabled = Boolean(bloom) && !this.fpsBoost;
+    this.reflectionsEnabled = Boolean(reflections) && !this.fpsBoost;
+    if (!this.shadowsEnabled) {
+      const r = this.renderer;
+      const prev = r.getRenderTarget();
+      r.setRenderTarget(this.shadowRT);
+      r.setClearColor(0xffffff, 1);
+      r.clear();
+      r.setRenderTarget(prev);
+    }
+    if (!this.reflectionsEnabled && this._waterReflector) {
+      this._waterReflector.onUpdate?.(null, null, false);
+    }
+    const p = CONFIG.renderPresets?.[this.renderPreset] ?? CONFIG.renderPresets?.classic ?? {};
+    if (this.finalMat?.uniforms?.uBloom) {
+      this.finalMat.uniforms.uBloom.value = this.bloomEnabled
+        ? (p.bloomStrength ?? CONFIG.render.bloomStrength)
+        : 0;
+    }
+    if (this.fpsBoost && this.asciiMat?.uniforms?.uSeen) {
+      this.asciiMat.uniforms.uSeen.value.w = 0;
+    }
+  }
+
   updateShadowCamera(center) {
     const E = CONFIG.render.shadowExtent;
     const dir = this.U.uMoonDir.value;
@@ -1672,6 +1704,10 @@ export class Pipeline {
   }
 
   _renderWaterReflection() {
+    if (!this.reflectionsEnabled) {
+      this._waterReflector?.onUpdate?.(null, null, false);
+      return;
+    }
     const refl = this._waterReflector;
     if (!refl || !this.reflectRT || !this.renderer?.capabilities) return;
     const r = this.renderer;
@@ -1863,23 +1899,25 @@ export class Pipeline {
     this.rigid.sync();
     scene.matrixWorldAutoUpdate = false;
     try {
-      // 1. shadows: the plain casters, then the batched actors (one draw each) into the same map
-      scene.overrideMaterial = this.shadowMat;
-      r.setRenderTarget(this.shadowRT);
-      r.setClearColor(0xffffff, 1);
-      r.clear();
-      r.render(scene, this.shadowCam);
-      if (this.rigid.casting) {
-        scene.overrideMaterial = this.rigidShadowMat;
-        this.shadowCam.layers.set(LAYER_CASTER_RIGID);
-        r.autoClear = false;
+      // 1. shadows: skipped on Potato PC / Max FPS Booster for huge GPU savings
+      if (this.shadowsEnabled) {
+        scene.overrideMaterial = this.shadowMat;
+        r.setRenderTarget(this.shadowRT);
+        r.setClearColor(0xffffff, 1);
+        r.clear();
         r.render(scene, this.shadowCam);
+        if (this.rigid.casting) {
+          scene.overrideMaterial = this.rigidShadowMat;
+          this.shadowCam.layers.set(LAYER_CASTER_RIGID);
+          r.autoClear = false;
+          r.render(scene, this.shadowCam);
+        }
       }
 
       // 1b. planar mirror reflection pass (i++ river, waterfalls, Mirror Lake)
       scene.overrideMaterial = null;
       r.autoClear = prevAutoClear;
-      this._renderWaterReflection();
+      if (this.reflectionsEnabled) this._renderWaterReflection();
 
       // 2. world
       scene.overrideMaterial = null;
@@ -1889,8 +1927,9 @@ export class Pipeline {
       r.setClearColor(fog, 0);
       r.clear();
       r.render(scene, this.camera);
-      // 2b. the hero where something covers him, back into the scene target
-      this._renderSeen();
+      // 2b. the hero where something covers him, back into the scene target (skipped in FPS Boost)
+      if (!this.fpsBoost) this._renderSeen();
+      else if (this.asciiMat?.uniforms?.uSeen) this.asciiMat.uniforms.uSeen.value.w = 0;
     } finally {
       scene.overrideMaterial = null;
       this.shadowCam.layers.set(LAYER_CASTER);
@@ -1919,18 +1958,20 @@ export class Pipeline {
     r.render(this.fxScene, this.camera);
     r.autoClear = prevAutoClear;
 
-    // 5. bloom
-    this.brightMat.uniforms.tSrc.value = this.compRT.texture;
-    this.fs.render(r, this.brightMat, this.brightRT);
-    const blurPass = (src, dst, dx, dy) => {
-      this.blurMat.uniforms.tSrc.value = src.texture;
-      this.blurMat.uniforms.uDir.value.set(dx / src.width, dy / src.height);
-      this.fs.render(r, this.blurMat, dst);
-    };
-    blurPass(this.brightRT, this.blur[0], 1, 0);
-    blurPass(this.blur[0], this.blur[1], 0, 1);
-    blurPass(this.blur[1], this.blur[2], 1, 0);
-    blurPass(this.blur[2], this.blur[3], 0, 1);
+    // 5. bloom (skipped on Potato PC / Max FPS Booster)
+    if (this.bloomEnabled) {
+      this.brightMat.uniforms.tSrc.value = this.compRT.texture;
+      this.fs.render(r, this.brightMat, this.brightRT);
+      const blurPass = (src, dst, dx, dy) => {
+        this.blurMat.uniforms.tSrc.value = src.texture;
+        this.blurMat.uniforms.uDir.value.set(dx / src.width, dy / src.height);
+        this.fs.render(r, this.blurMat, dst);
+      };
+      blurPass(this.brightRT, this.blur[0], 1, 0);
+      blurPass(this.blur[0], this.blur[1], 0, 1);
+      blurPass(this.blur[1], this.blur[2], 1, 0);
+      blurPass(this.blur[2], this.blur[3], 0, 1);
+    }
 
     // 6. final
     this.fs.render(r, this.finalMat, null);

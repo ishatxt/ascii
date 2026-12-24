@@ -11,7 +11,7 @@ import {
   validateProfileName,
 } from '../net/profile.js';
 
-const QUALITY_LABELS = ['LOW', 'MED', 'HIGH', 'ULTRA', 'MAX'];
+const QUALITY_LABELS = ['POTATO', 'LOW', 'MID', 'HIGH', 'ULTRA', 'MAX'];
 
 export class AccountPanel {
   constructor(game, parent) {
@@ -116,7 +116,9 @@ export class AccountPanel {
     for (let i = 0; i < qCount; i++) {
       const b = button(qSeg, 'ab-acct-seg-btn', () => {
         this._draftQuality = i;
-        if (this.game.settings) {
+        if (typeof this.game.setQuality === 'function') {
+          try { this.game.setQuality(i); } catch { /* ignore */ }
+        } else if (this.game.settings) {
           this.game.settings.quality = i;
           try { this.game.applyQuality?.(); } catch { /* ignore */ }
         }

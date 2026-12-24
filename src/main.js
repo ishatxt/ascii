@@ -32,8 +32,7 @@ import { Multiplayer } from './net/multiplayer.js';
 
 // Boot + main loop. Builds the shared `game` context every module receives (see ARCHITECTURE.md).
 
-/** `?quality=low|medium|high` (or 0..2): the preset the page starts on; F2 cycles it at any time.
- *  For weak machines and for a repeatable headless run (software WebGL). Unknown → the default. */
+/** `?quality=potato|low|mid|medium|high|ultra|max` (or 0..5): falls back to saved localStorage choice. */
 function qualityFromSearch(search) {
   let raw = null;
   try {
@@ -41,12 +40,35 @@ function qualityFromSearch(search) {
   } catch {
     raw = null;
   }
-  if (raw == null) return CONFIG.defaultQuality;
-  const k = String(raw).trim().toLowerCase();
-  const i = ['low', 'medium', 'high', 'ultra', 'max'].indexOf(k);
-  if (i >= 0) return i;
-  const n = Number(k);
-  return Number.isInteger(n) && n >= 0 && n < CONFIG.quality.length ? n : CONFIG.defaultQuality;
+  const parse = (val) => {
+    if (val == null || val === '') return null;
+    const k = String(val).trim().toLowerCase();
+    if (k === 'medium') return 2;
+    const i = ['potato', 'low', 'mid', 'high', 'ultra', 'max'].indexOf(k);
+    if (i >= 0) return i;
+    const n = Number(k);
+    return Number.isInteger(n) && n >= 0 && n < CONFIG.quality.length ? n : null;
+  };
+  const fromUrl = parse(raw);
+  if (fromUrl !== null) return fromUrl;
+  try {
+    const fromStore = parse(globalThis.localStorage?.getItem('avadra.quality'));
+    if (fromStore !== null) return fromStore;
+  } catch { /* ignore */ }
+  return CONFIG.defaultQuality;
+}
+
+/** `?fpsBoost=1|0` or saved localStorage preference. */
+function fpsBoostFromSearch(search) {
+  try {
+    const raw = new URLSearchParams(search ?? '').get('fpsBoost');
+    if (raw === '1' || raw === 'true') return true;
+    if (raw === '0' || raw === 'false') return false;
+  } catch { /* ignore */ }
+  try {
+    return globalThis.localStorage?.getItem('avadra.fpsBoost') === '1';
+  } catch { /* ignore */ }
+  return false;
 }
 
 /** `?render=classic|dense` overrides saved localStorage preference (default: 'dense'). */
@@ -144,8 +166,40 @@ async function boot() {
     state: 'title',
     settings: {
       quality: qualityFromSearch(location.search),
+      fpsBoost: fpsBoostFromSearch(location.search),
       showFps: false,
       renderPreset: renderPresetFromSearch(location.search),
+    },
+    setQuality(index, { save = true } = {}) {
+      const n = CONFIG.quality.length;
+      if (!n) return this.settings.quality;
+      const q = Math.max(0, Math.min(n - 1, Math.round(Number(index) || 0)));
+      this.settings.quality = q;
+      if (save) {
+        try {
+          globalThis.localStorage?.setItem('avadra.quality', CONFIG.quality[q].name.toLowerCase());
+        } catch { /* ignore */ }
+      }
+      this.applyQuality?.();
+      this.hud?.pauseUi?.refresh?.();
+      this.hud?.accountUi?._syncView?.();
+      return q;
+    },
+    setFpsBoost(on, { save = true } = {}) {
+      const next = Boolean(on);
+      this.settings.fpsBoost = next;
+      if (save) {
+        try {
+          globalThis.localStorage?.setItem('avadra.fpsBoost', next ? '1' : '0');
+        } catch { /* ignore */ }
+      }
+      this.applyQuality?.();
+      this.hud?.pauseUi?.refresh?.();
+      this.hud?.accountUi?._syncView?.();
+      return next;
+    },
+    toggleFpsBoost() {
+      return this.setFpsBoost(!this.settings.fpsBoost);
     },
     setRenderPreset(mode) {
       const m = mode === 'classic' ? 'classic' : 'dense';
@@ -229,14 +283,26 @@ async function boot() {
   game.lab = new Lab(game);
 
   const applyQuality = () => {
-    const q = CONFIG.quality[game.settings.quality];
-    game.world.setGrassQuality?.(q.grass);
-    pipeline.setShadowSize(q.shadow ?? CONFIG.render.shadowSize);
-    const dpr = Math.min(q.dpr, devicePixelRatio || 1, CONFIG.render.maxPixelRatio);
+    const q = CONFIG.quality[game.settings.quality] ?? CONFIG.quality[CONFIG.defaultQuality];
+    const boost = Boolean(game.settings.fpsBoost);
+    const grass = boost ? Math.min(q.grass, 18000) : q.grass;
+    const shadow = boost ? 512 : (q.shadow ?? CONFIG.render.shadowSize);
+    const budget = boost ? 0.3 : (q.qualityBudget ?? 1);
+    game.world.setGrassQuality?.(grass);
+    game.world.setQuality?.(budget);
+    pipeline.setShadowSize(shadow);
+    pipeline.setPerformanceMode?.({
+      shadows: !boost && q.shadows !== false,
+      bloom: !boost && q.bloom !== false,
+      reflections: !boost && q.reflections !== false,
+      fpsBoost: boost,
+    });
+    const nativeDpr = devicePixelRatio || 1;
+    const dprCap = boost ? Math.min(q.dpr, 0.75) : q.dpr;
+    const dpr = Math.min(dprCap, nativeDpr, CONFIG.render.maxPixelRatio);
     pipeline.setSize(innerWidth, innerHeight, dpr);
-    // an upscaled canvas (LOW on a phone: a 1x render on a 3x screen) stays crisp: the hero's
-    // 3x5 pixel letters blur into grey under the browser's smooth upscale
-    game.renderer.domElement.style.imageRendering = dpr < (devicePixelRatio || 1) - 0.01 ? 'pixelated' : '';
+    // an upscaled canvas (POTATO/LOW or FPS Boost: sub-1x render) stays crisp: pixel letters blur under smooth upscale
+    game.renderer.domElement.style.imageRendering = dpr < nativeDpr - 0.01 ? 'pixelated' : '';
     camera.aspect = innerWidth / innerHeight;
     camera.fov = fovFor(camera.aspect); // a window held upright opens the view (CONFIG.camera.portraitMaxFov)
     camera.updateProjectionMatrix();

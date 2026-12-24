@@ -195,16 +195,19 @@ export const CONFIG = {
   },
   defaultRenderPreset: 'dense',
 
-  // Quality presets (cycle with F2). grass = blade instances drawn, shadow = moon shadow map size.
+  // Quality presets (selectable in Options -> Visuals or cycled with F2).
+  // grass = blade instances drawn, shadow = moon shadow map size,
+  // shadows/bloom/reflections = optional pipeline passes toggled for weak GPUs.
   quality: [
-    { name: 'LOW', grass: 90000, dpr: 1, shadow: 1024 },
-    { name: 'MEDIUM', grass: 170000, dpr: 1.25, shadow: 2048 },
-    { name: 'HIGH', grass: 260000, dpr: 2, shadow: 2048 },
-    { name: 'ULTRA', grass: 350000, dpr: 2.5, shadow: 4096 },
-    { name: 'MAX', grass: 500000, dpr: 3, shadow: 8192 },
+    { name: 'POTATO', grass: 18000, dpr: 0.75, shadow: 512, shadows: false, bloom: false, reflections: false, qualityBudget: 0.3 },
+    { name: 'LOW', grass: 90000, dpr: 1, shadow: 1024, shadows: true, bloom: true, reflections: true, qualityBudget: 0.5 },
+    { name: 'MID', grass: 170000, dpr: 1.25, shadow: 2048, shadows: true, bloom: true, reflections: true, qualityBudget: 0.75 },
+    { name: 'HIGH', grass: 260000, dpr: 2, shadow: 2048, shadows: true, bloom: true, reflections: true, qualityBudget: 1 },
+    { name: 'ULTRA', grass: 350000, dpr: 2.5, shadow: 4096, shadows: true, bloom: true, reflections: true, qualityBudget: 1 },
+    { name: 'MAX', grass: 500000, dpr: 3, shadow: 8192, shadows: true, bloom: true, reflections: true, qualityBudget: 1 },
   ],
-  defaultQuality: 2,
-  defaultQualityTouch: 0, // touch devices start on LOW (phones with DPR 3 + 260k blades crawl)
+  defaultQuality: 3, // HIGH
+  defaultQualityTouch: 1, // touch devices start on LOW (POTATO is always available in Options)
 
   // Self-hosted WebSocket multiplayer defaults (Solo mode never opens a socket).
   // Override via URL (?server=wss://...) or the Lobby server input (saved in localStorage).

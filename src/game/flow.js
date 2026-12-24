@@ -285,8 +285,12 @@ export class GameFlow {
     const n = CONFIG.quality.length;
     if (!g.settings || !n) return;
     const q = ((Math.round(finite(g.settings.quality)) % n) + n + 1) % n;
-    g.settings.quality = q;
-    this._try(() => g.applyQuality?.(), 'applyQuality');
+    if (typeof g.setQuality === 'function') {
+      g.setQuality(q);
+    } else {
+      g.settings.quality = q;
+      this._try(() => g.applyQuality?.(), 'applyQuality');
+    }
     this._log(`Quality: ${CONFIG.quality[q].name}`, 'system');
   }
 

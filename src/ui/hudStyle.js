@@ -2200,6 +2200,91 @@ html.avadra-pad .kb-only, html.avadra-pad .tp-only { display: none !important; }
   color: #fff7dc;
 }
 
+/* ---- Direct Graphics Quality Selector & Max FPS Booster (Options -> Visuals) ---- */
+.ab-gfx-block {
+  border: 1px solid rgba(226, 222, 208, 0.16);
+  background: rgba(2, 6, 5, 0.5);
+  padding: 10px 12px;
+  margin-bottom: 6px;
+}
+.ab-gfx-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: #e6e3d8;
+  margin-bottom: 8px;
+}
+.ab-gfx-head .v {
+  color: var(--ab-gold);
+  font-variant-numeric: tabular-nums;
+}
+.ab-gfx-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+}
+.ab-gfx-btn {
+  min-height: 36px;
+  padding: 6px 4px;
+  background: rgba(226, 222, 208, 0.04);
+  border: 1px solid rgba(226, 222, 208, 0.16);
+  color: rgba(226, 222, 208, 0.8);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.ab-gfx-btn:hover {
+  border-color: rgba(242, 238, 224, 0.55);
+  color: #ffffff;
+}
+.ab-gfx-btn.on {
+  border-color: var(--ab-gold);
+  background: rgba(216, 184, 106, 0.18);
+  color: #fff7dc;
+  box-shadow: inset 0 0 12px rgba(216, 184, 106, 0.14);
+}
+.ab-gfx-btn[data-preset='potato'].on {
+  border-color: #9ce6cf;
+  background: rgba(112, 204, 174, 0.16);
+  color: #e6fff6;
+}
+.ab-gfx-spec {
+  margin-top: 8px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: rgba(182, 204, 196, 0.72);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.ab-gfx-boost {
+  align-items: center !important;
+  gap: 10px;
+}
+.ab-gfx-boost-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+.ab-gfx-sub {
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: rgba(186, 202, 196, 0.65);
+  font-weight: 400;
+}
+.ab-gfx-boost.on {
+  border-color: rgba(112, 224, 182, 0.72) !important;
+  background: rgba(68, 172, 136, 0.16) !important;
+}
+.ab-gfx-boost.on .v {
+  color: #9ce6cf !important;
+}
+
 /* ---- Clean Recording Quick-Toggle, Toast & Safe Exit Zone ---- */
 .ab-rec-quick {
   position: absolute;

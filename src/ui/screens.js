@@ -311,6 +311,8 @@ export class PauseMenu {
     this.tab = 'game';
     this.on = false;
     this._q = null;
+    this._boost = null;
+    this._fpsOn = null;
     this._r = null;
     this._m = null;
     this._acct = null;
@@ -432,18 +434,55 @@ export class PauseMenu {
 
     // ---------------- VISUALS TAB ----------------
     const vPane = this.tabPanes.visuals;
-    this.btnQuality = button(vPane, '', () => {
-      game.flow?.cycleQuality?.();
+    const gfxBlock = el('div', 'ab-gfx-block', null, vPane);
+    const gfxHead = el('div', 'ab-gfx-head', null, gfxBlock);
+    el('span', '', 'GRAPHICS PRESET', gfxHead);
+    this.qualityVal = el('span', 'v', '', gfxHead);
+
+    const gfxGrid = el('div', 'ab-gfx-grid', null, gfxBlock);
+    this.qualityBtns = CONFIG.quality.map((preset, i) => {
+      const b = button(gfxGrid, 'ab-gfx-btn', () => {
+        if (typeof game.setQuality === 'function') game.setQuality(i);
+        else if (game.settings) {
+          game.settings.quality = i;
+          game.applyQuality?.();
+        }
+        this.refresh();
+      });
+      b.type = 'button';
+      b.textContent = preset.name;
+      b.dataset.preset = preset.name.toLowerCase();
+      return b;
+    });
+    this.qualitySpecEl = el('div', 'ab-gfx-spec', '', gfxBlock);
+    // Keep btnQuality valid for legacy references / gamepad array
+    this.btnQuality = this.qualityBtns[0] ?? null;
+
+    this.btnFpsBoost = button(vPane, 'ab-gfx-boost', () => {
+      if (typeof game.toggleFpsBoost === 'function') game.toggleFpsBoost();
+      else if (game.settings) {
+        game.settings.fpsBoost = !game.settings.fpsBoost;
+        game.applyQuality?.();
+      }
       this.refresh();
     });
-    fillKeyText(el('span', '', null, this.btnQuality), 'QUALITY [F2]');
-    this.qualityVal = el('span', 'v', '', this.btnQuality);
+    const boostTitle = el('span', 'ab-gfx-boost-label', null, this.btnFpsBoost);
+    el('span', '', 'MAX FPS BOOSTER', boostTitle);
+    el('span', 'ab-gfx-sub', 'Cuts shadows, bloom, reflections & caps DPR to 0.75x + 18K grass', boostTitle);
+    this.fpsBoostVal = el('span', 'v', 'OFF', this.btnFpsBoost);
+
+    this.btnShowFps = button(vPane, '', () => {
+      if (game.settings) game.settings.showFps = !game.settings.showFps;
+      this.refresh();
+    });
+    el('span', '', 'FPS COUNTER', this.btnShowFps);
+    this.showFpsVal = el('span', 'v', 'OFF', this.btnShowFps);
 
     this.btnShading = button(vPane, '', () => {
       game.toggleRenderPreset?.();
       this.refresh();
     });
-    el('span', '', 'SHADING [F4]', this.btnShading);
+    el('span', '', 'SHADING', this.btnShading);
     this.shadingVal = el('span', 'v', '', this.btnShading);
 
     el('div', 'ab-sep', null, vPane);
@@ -522,6 +561,8 @@ export class PauseMenu {
     this.buttons = [
       resume,
       this.btnQuality,
+      this.btnFpsBoost,
+      this.btnShowFps,
       this.btnShading,
       this.btnMute,
       this.btnControls,
@@ -627,9 +668,34 @@ export class PauseMenu {
     if (!this.on) return;
     if (this.quitArmed > 0 && Number(globalThis.performance?.now?.() ?? Date.now()) / 1000 - this.quitArmed > QUIT_CONFIRM) this._disarm();
     const q = this.game.settings?.quality;
-    if (q !== this._q) {
+    const boost = Boolean(this.game.settings?.fpsBoost);
+    if (q !== this._q || boost !== this._boost) {
       this._q = q;
-      this.qualityVal.textContent = CONFIG.quality[q]?.name ?? '—';
+      this._boost = boost;
+      const preset = CONFIG.quality[q];
+      this.qualityVal.textContent = preset ? (boost ? `${preset.name} + BOOST` : preset.name) : '—';
+      this.qualityBtns?.forEach((b, i) => {
+        const active = i === q;
+        b.classList.toggle('on', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      if (this.qualitySpecEl && preset) {
+        const effDpr = boost ? Math.min(preset.dpr, 0.75) : preset.dpr;
+        const effGrass = Math.round((boost ? Math.min(preset.grass, 18000) : preset.grass) / 1000);
+        const effShadow = boost || preset.shadows === false ? 'NO SHADOWS' : `${preset.shadow}PX`;
+        const effBloom = boost || preset.bloom === false ? 'NO BLOOM' : 'BLOOM';
+        this.qualitySpecEl.textContent = `${effDpr}x RES · ${effGrass}K GRASS · ${effShadow} · ${effBloom}`;
+      }
+      if (this.btnFpsBoost) {
+        this.btnFpsBoost.classList.toggle('on', boost);
+        this.btnFpsBoost.setAttribute('aria-pressed', boost ? 'true' : 'false');
+      }
+      if (this.fpsBoostVal) this.fpsBoostVal.textContent = boost ? 'ON' : 'OFF';
+    }
+    const fpsOn = Boolean(this.game.settings?.showFps);
+    if (fpsOn !== this._fpsOn) {
+      this._fpsOn = fpsOn;
+      if (this.showFpsVal) this.showFpsVal.textContent = fpsOn ? 'ON' : 'OFF';
     }
     const r = this.game.settings?.renderPreset ?? 'dense';
     if (r !== this._r) {
